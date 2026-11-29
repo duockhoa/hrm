@@ -12,7 +12,6 @@ import useSearchStore from "@/store/search.store";
 import {
   formatVerificationDay,
   formatVerificationTime,
-  recordSubjectLabel,
 } from "./verification-record-format";
 
 const route = "/verification-records";
@@ -83,37 +82,52 @@ export default function VerificationRecords({
                 <h2 className="border-b bg-gray-50 px-3 py-2 text-sm font-semibold text-gray-900">
                   {day}
                 </h2>
-                {entries.map((record) => (
-                  <Link
-                    key={record.id}
-                    href={`${route}/${record.id}`}
-                    scroll={false}
-                    aria-current={selectedId === record.id ? "page" : undefined}
-                    onClick={() =>
-                      saveScrollPosition({ restoreOnNextFrame: true })
-                    }
-                    className="flex min-h-[100px] items-center gap-3 border-b border-gray-200 px-3 py-4 hover:bg-gray-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-600 aria-[current=page]:bg-blue-50 aria-[current=page]:hover:bg-blue-100"
-                  >
-                    <div className="min-w-0 flex-1 space-y-1 break-words">
-                      <p className="text-sm font-bold text-gray-900">
-                        {record.record_code}
-                      </p>
-                      <p className="text-sm text-gray-700">
-                        {recordSubjectLabel(record)}
-                      </p>
-                      <p className="text-xs text-gray-600">
-                        {record.location} ·{" "}
-                        {record.createdBy.name || record.createdBy.username}
-                      </p>
-                    </div>
-                    <time
-                      dateTime={record.created_at}
-                      className="shrink-0 text-xs text-gray-600"
+                {entries.map((record) => {
+                  const receipt = record.warehouseReceiptItem;
+                  const order = record.productionOrder;
+                  const subject = receipt ?? order;
+                  const lot = receipt?.lot_number ?? order?.lot_no;
+                  const subjectLabel = receipt
+                    ? "Hàng nhập kho"
+                    : order && `Lệnh sản xuất ${order.production_order_code || `#${order.id}`}`;
+                  return (
+                    <Link
+                      key={record.id}
+                      href={`${route}/${record.id}`}
+                      scroll={false}
+                      aria-current={selectedId === record.id ? "page" : undefined}
+                      onClick={() =>
+                        saveScrollPosition({ restoreOnNextFrame: true })
+                      }
+                      className="flex min-h-[100px] items-center gap-3 border-b border-gray-200 px-3 py-4 hover:bg-gray-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-600 aria-[current=page]:bg-blue-50 aria-[current=page]:hover:bg-blue-100"
                     >
-                      {formatVerificationTime(record.created_at)}
-                    </time>
-                  </Link>
-                ))}
+                      <div className="min-w-0 flex-1 space-y-1 wrap-anywhere">
+                        {subject && (
+                          <p className="text-sm font-bold text-gray-900">
+                            {[subject.item_code, subject.item?.item_name]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </p>
+                        )}
+                        {lot && (
+                          <p className="text-sm font-bold text-gray-900">
+                            Lô {lot}
+                          </p>
+                        )}
+                        <p className="text-xs text-gray-600">
+                          {record.record_code}
+                          {subjectLabel && ` · ${subjectLabel}`}
+                        </p>
+                      </div>
+                      <div className="max-w-[40%] shrink-0 space-y-1 text-right text-xs text-gray-600 wrap-anywhere">
+                        <p>{record.createdBy.name || record.createdBy.username}</p>
+                        <time dateTime={record.created_at} className="block">
+                          {formatVerificationTime(record.created_at)}
+                        </time>
+                      </div>
+                    </Link>
+                  );
+                })}
               </section>
             ))}
         {!isLoading && !records.length && !error && !hasMore && (

@@ -848,6 +848,7 @@ model WarehouseVerificationRecords {
   created_by_id             Int
   qa_approved_by_id         Int?
   qa_approved_at            DateTime?              @db.DateTime(3)
+  email_sent_at             DateTime?              @db.DateTime(3)
   updated_at                DateTime               @default(now()) @updatedAt @db.DateTime(3)
   warehouseReceiptItem      WarehouseReceiptItems? @relation(fields: [warehouse_receipt_item_id], references: [id], onDelete: Restrict, onUpdate: Restrict)
   productionOrder           ProductionOrders?     @relation(fields: [production_order_id], references: [id], onDelete: Restrict, onUpdate: Restrict)

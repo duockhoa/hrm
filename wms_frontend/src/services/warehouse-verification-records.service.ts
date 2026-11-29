@@ -95,6 +95,7 @@ type VerificationQaApproval = {
 };
 
 export type VerificationRecordDetail = VerificationRecord & VerificationQaApproval & {
+  email_sent_at: string | null;
   can_approve_qa: boolean;
   participants: { user: VerificationParticipant; approved_at: string | null }[];
   details: VerificationDefect[];
@@ -281,7 +282,10 @@ const warehouseVerificationRecordsService = {
     return data;
   },
   async sendPdfEmail(id: number) {
-    const { data } = await axiosClient.post<{ recipients: string[] }>(routes.email(id));
+    const { data } = await axiosClient.post<{
+      recipients: string[];
+      email_sent_at: string;
+    }>(routes.email(id));
     return data;
   },
 };

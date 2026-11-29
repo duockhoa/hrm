@@ -178,15 +178,27 @@ describe('Warehouse verification records HTTP API', () => {
       const pdf = Buffer.from('%PDF-test');
       renderPdf.mockResolvedValue(pdf);
       sendEmail.mockResolvedValue({ provider: { status: 'success' } });
+      prisma.warehouseVerificationRecords.update.mockImplementation(
+        ({ data }) => ({ email_sent_at: data.email_sent_at }),
+      );
       prisma.emailTypes.findUnique.mockResolvedValue({
         userRecipients: personal ? [{ email: personal }] : [],
         defaultRecipients: defaults ? { email: defaults } : null,
       });
       prisma.users.findUnique.mockResolvedValue({ email: account });
 
-      await request(app.getHttpServer())
+      const response = await request(app.getHttpServer())
         .post(`${route}/9/email`)
-        .expect(200, { recipients });
+        .expect(200);
+      expect(response.body).toEqual({
+        recipients,
+        email_sent_at: expect.any(String),
+      });
+      expect(prisma.warehouseVerificationRecords.update).toHaveBeenCalledWith({
+        where: { id: 9 },
+        data: { email_sent_at: new Date(response.body.email_sent_at as string) },
+        select: { email_sent_at: true },
+      });
 
       expect(prisma.emailTypes.findUnique).toHaveBeenCalledWith({
         where: { code: 'warehouse_verification_record' },
@@ -222,6 +234,7 @@ describe('Warehouse verification records HTTP API', () => {
 
       sendEmail.mockResolvedValue({ provider: '<html>Sign in</html>' });
       await request(app.getHttpServer()).post(`${route}/9/email`).expect(502);
+      expect(prisma.warehouseVerificationRecords.update).toHaveBeenCalledTimes(1);
     },
   );
 
@@ -247,6 +260,7 @@ describe('Warehouse verification records HTTP API', () => {
       });
     expect(sendEmail).not.toHaveBeenCalled();
     expect(renderPdf).not.toHaveBeenCalled();
+    expect(prisma.warehouseVerificationRecords.update).not.toHaveBeenCalled();
   });
 
   it('downloads the receipt verification PDF with source data and escaped text', async () => {
@@ -366,6 +380,9 @@ describe('Warehouse verification records HTTP API', () => {
       const pdf = Buffer.from('%PDF-appendix');
       renderPdf.mockResolvedValue(pdf);
       sendEmail.mockResolvedValue({ provider: { status: 'success' } });
+      prisma.warehouseVerificationRecords.update.mockResolvedValue({
+        email_sent_at: stamp,
+      });
 
       await request(app.getHttpServer()).get(`${route}/9/pdf`).expect(200);
       await request(app.getHttpServer()).post(`${route}/9/email`).expect(200);

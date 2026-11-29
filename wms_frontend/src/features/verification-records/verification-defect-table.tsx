@@ -78,7 +78,6 @@ export default function VerificationDefectTable({
         </h3>
         <Button
           type="button"
-          variant="outline"
           size="sm"
           disabled={disabled}
           aria-haspopup="dialog"

@@ -255,6 +255,14 @@ export class WarehouseVerificationRecordsService {
     return { ...record, warehouseReceiptItem: record.warehouseReceiptItem };
   }
 
+  recordEmailSent(id: number) {
+    return this.prisma.warehouseVerificationRecords.update({
+      where: { id },
+      data: { email_sent_at: new Date() },
+      select: { email_sent_at: true },
+    });
+  }
+
   async update(
     id: number,
     { location, participant_user_ids }: UpdateVerificationRecordDto,

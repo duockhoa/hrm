@@ -13,15 +13,20 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { cn } from "@/lib/utils";
 import service from "@/services/warehouse-verification-records.service";
 import { verificationError } from "./verification-record-format";
 
 export default function VerificationReceiptEmailButton({
   id,
   recordCode,
+  sent,
+  onSent,
 }: {
   id: number;
   recordCode: string;
+  sent: boolean;
+  onSent: (sentAt: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [sending, setSending] = useState(false);
@@ -41,7 +46,8 @@ export default function VerificationReceiptEmailButton({
     setSending(true);
     setError("");
     try {
-      const { recipients } = await service.sendPdfEmail(id);
+      const { recipients, email_sent_at } = await service.sendPdfEmail(id);
+      onSent(email_sent_at);
       setOpen(false);
       toast.success(
         recipients.length <= 2
@@ -68,10 +74,22 @@ export default function VerificationReceiptEmailButton({
           type="button"
           className="group inline-flex cursor-pointer flex-col items-center rounded-md p-0.5 md:p-1"
         >
-          <span className="flex size-9 items-center justify-center rounded-full bg-blue-500 text-white group-hover:bg-blue-600 md:size-10">
+          <span
+            className={cn(
+              "flex size-9 items-center justify-center rounded-full text-white md:size-10",
+              sent
+                ? "bg-green-600 group-hover:bg-green-700"
+                : "bg-blue-500 group-hover:bg-blue-600",
+            )}
+          >
             <Mail className="size-5" aria-hidden="true" />
           </span>
-          <span className="mt-1 w-[90px] text-center text-xs font-semibold leading-tight text-gray-700 md:text-sm">
+          <span
+            className={cn(
+              "mt-1 w-[90px] text-center text-xs font-semibold leading-tight md:text-sm",
+              sent ? "text-green-700" : "text-gray-700",
+            )}
+          >
             Gửi email
           </span>
         </button>
@@ -87,7 +105,9 @@ export default function VerificationReceiptEmailButton({
         }}
       >
         <DialogHeader>
-          <DialogTitle>Gửi biên bản qua email</DialogTitle>
+          <DialogTitle>
+            {sent ? "Gửi lại biên bản qua email" : "Gửi biên bản qua email"}
+          </DialogTitle>
           <DialogDescription>
             Hệ thống ưu tiên người nhận cá nhân, sau đó đến người nhận mặc định và email tài khoản của bạn.
           </DialogDescription>
@@ -103,7 +123,7 @@ export default function VerificationReceiptEmailButton({
             </Button>
             <Button type="submit" disabled={sending}>
               {sending && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
-              {sending ? "Đang gửi…" : "Gửi email"}
+              {sending ? "Đang gửi…" : sent ? "Gửi lại email" : "Gửi email"}
             </Button>
           </DialogFooter>
         </form>

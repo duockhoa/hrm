@@ -1,9 +1,6 @@
 import { isAxiosError } from "axios";
 import { API_ROUTES } from "@/lib/api-routes";
-import type {
-  VerificationDefect,
-  VerificationRecord,
-} from "@/services/warehouse-verification-records.service";
+import type { VerificationDefect } from "@/services/warehouse-verification-records.service";
 
 export function verificationImageGallery(
   recordId: number,
@@ -73,14 +70,4 @@ export function verificationError(error: unknown, fallback: string) {
     if (status && status < 500 && typeof message === "string") return message;
   }
   return fallback;
-}
-
-export function recordSubjectLabel(record: VerificationRecord) {
-  const receipt = record.warehouseReceiptItem;
-  if (receipt)
-    return `Hàng nhập kho · ${receipt.item_code} · Lô ${receipt.lot_number}`;
-  const order = record.productionOrder;
-  if (order)
-    return `Lệnh sản xuất · ${order.production_order_code || "#" + order.id}`;
-  return "—";
 }

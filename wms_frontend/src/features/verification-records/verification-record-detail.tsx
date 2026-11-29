@@ -358,6 +358,13 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
                   <VerificationReceiptEmailButton
                     id={id}
                     recordCode={record.record_code}
+                    sent={Boolean(record.email_sent_at)}
+                    onSent={(email_sent_at) => {
+                      void mutate(
+                        (current) => current && { ...current, email_sent_at },
+                        { revalidate: false },
+                      );
+                    }}
                   />
                 </div>
               )}
@@ -381,6 +388,21 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
                 lable="Thời điểm tạo"
                 value={formatVerificationDate(record.created_at)}
               />
+              {receipt && (
+                <FieldDisplay
+                  lable="Trạng thái gửi email"
+                  value={
+                    record.email_sent_at ? (
+                      <span className="font-medium text-green-700">
+                        Đã gửi thành công ·{" "}
+                        {formatVerificationDate(record.email_sent_at)}
+                      </span>
+                    ) : (
+                      "Chưa ghi nhận gửi thành công"
+                    )
+                  }
+                />
+              )}
               {record.qa_approved_at && (
                 <>
                   <FieldDisplay
