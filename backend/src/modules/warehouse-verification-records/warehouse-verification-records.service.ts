@@ -184,11 +184,17 @@ export class WarehouseVerificationRecordsService {
           ],
         }
       : scope;
-    const [data, total] = await this.prisma.$transaction(
+    const [records, total] = await this.prisma.$transaction(
       [
         this.prisma.warehouseVerificationRecords.findMany({
           where,
-          include: recordInclude,
+          include: {
+            ...recordInclude,
+            details: {
+              select: { defect_type: true },
+              orderBy: { id: 'asc' },
+            },
+          },
           orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
           skip: (page - 1) * limit,
           take: limit,
@@ -197,6 +203,10 @@ export class WarehouseVerificationRecordsService {
       ],
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
     );
+    const data = records.map(({ details, ...record }) => ({
+      ...record,
+      defect_types: [...new Set(details.map(({ defect_type }) => defect_type))],
+    }));
     return { data, total, page, limit };
   }
 
@@ -263,6 +273,39 @@ export class WarehouseVerificationRecordsService {
     });
   }
 
+  private async editUnconfirmedRecord<T>(
+    id: number,
+    user: VerificationUser,
+    edit: (tx: Prisma.TransactionClient) => Promise<T>,
+  ) {
+    try {
+      return await this.prisma.$transaction(
+        async (tx) => {
+          // Keep the approval check and the write in one transaction.
+          const record = await tx.warehouseVerificationRecords.findFirst({
+            where: { AND: [{ id }, recordScope(user)] },
+            select: { qa_approved_at: true },
+          });
+          if (!record) {
+            throw new NotFoundException('Không tìm thấy biên bản xác minh.');
+          }
+          if (record.qa_approved_at) {
+            throw new ConflictException(
+              'ĐBCL đã xác nhận. Không thể chỉnh sửa biên bản hoặc chi tiết lỗi.',
+            );
+          }
+          return edit(tx);
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      );
+    } catch (error) {
+      if (isPrismaError(error, 'P2034')) {
+        throw new ConflictException('Biên bản đã thay đổi. Vui lòng tải lại.');
+      }
+      throw error;
+    }
+  }
+
   async update(
     id: number,
     { location, participant_user_ids }: UpdateVerificationRecordDto,
@@ -270,79 +313,70 @@ export class WarehouseVerificationRecordsService {
   ) {
     const where = { id, AND: [recordScope(user)] };
     try {
-      const record = await this.prisma.$transaction(
-        async (tx) => {
-          const participantIds =
-            participant_user_ids && new Set(participant_user_ids);
-          let added: number[] = [];
-          let removed: number[] = [];
-          if (participantIds) {
-            const current = await tx.warehouseVerificationRecords.findUnique({
-              where,
-              select: { participants: { select: { user_id: true } } },
-            });
-            if (!current) {
-              throw new NotFoundException('Không tìm thấy biên bản xác minh.');
-            }
-            const existingIds = new Set(
-              current.participants.map(({ user_id }) => user_id),
-            );
-            added = [...participantIds].filter(
-              (userId) => !existingIds.has(userId),
-            );
-            removed = [...existingIds].filter(
-              (userId) => !participantIds.has(userId),
-            );
-            await validateParticipantIds(tx, added);
-          }
-          const updated = await tx.warehouseVerificationRecords.update({
+      const record = await this.editUnconfirmedRecord(id, user, async (tx) => {
+        const participantIds =
+          participant_user_ids && new Set(participant_user_ids);
+        let added: number[] = [];
+        let removed: number[] = [];
+        if (participantIds) {
+          const current = await tx.warehouseVerificationRecords.findUnique({
             where,
-            data: {
-              location,
-              ...(removed.length || added.length
-                ? {
-                    participants: {
-                      ...(removed.length && {
-                        deleteMany: {
-                          user_id: { in: removed },
-                          approved_at: null,
-                        },
-                      }),
-                      ...(added.length && {
-                        createMany: {
-                          data: added.map((user_id) => ({ user_id })),
-                        },
-                      }),
-                    },
-                  }
-                : {}),
-            },
-            include: recordDetailInclude,
+            select: { participants: { select: { user_id: true } } },
           });
-          if (
-            participantIds &&
-            updated.participants.some(
-              ({ user }) => !participantIds.has(user.id),
-            )
-          ) {
-            throw new ConflictException(
-              'Không thể bỏ người tham gia đã ký xác minh.',
-            );
+          if (!current) {
+            throw new NotFoundException('Không tìm thấy biên bản xác minh.');
           }
-          return updated;
-        },
-        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
-      );
+          const existingIds = new Set(
+            current.participants.map(({ user_id }) => user_id),
+          );
+          added = [...participantIds].filter(
+            (userId) => !existingIds.has(userId),
+          );
+          removed = [...existingIds].filter(
+            (userId) => !participantIds.has(userId),
+          );
+          await validateParticipantIds(tx, added);
+        }
+        const updated = await tx.warehouseVerificationRecords.update({
+          where,
+          data: {
+            location,
+            ...(removed.length || added.length
+              ? {
+                  participants: {
+                    ...(removed.length && {
+                      deleteMany: {
+                        user_id: { in: removed },
+                        approved_at: null,
+                      },
+                    }),
+                    ...(added.length && {
+                      createMany: {
+                        data: added.map((user_id) => ({ user_id })),
+                      },
+                    }),
+                  },
+                }
+              : {}),
+          },
+          include: recordDetailInclude,
+        });
+        if (
+          participantIds &&
+          updated.participants.some(({ user }) => !participantIds.has(user.id))
+        ) {
+          throw new ConflictException(
+            'Không thể bỏ người tham gia đã ký xác minh.',
+          );
+        }
+        return updated;
+      });
       return { ...record, can_approve_qa: true };
     } catch (error) {
       if (isPrismaError(error, 'P2025')) {
         throw new NotFoundException('Không tìm thấy biên bản xác minh.');
       }
-      if (
-        isPrismaError(error, 'P2034') ||
-        isPrismaError(error, 'P2002') ||
-        isPrismaError(error, 'P2003')
-      ) {
+      if (isPrismaError(error, 'P2002') || isPrismaError(error, 'P2003')) {
         throw new ConflictException(
           'Biên bản hoặc danh sách người tham gia đã thay đổi. Vui lòng tải lại.',
         );
@@ -432,24 +466,20 @@ export class WarehouseVerificationRecordsService {
     files: Express.Multer.File[] = [],
   ) {
     validateVerifiedQuantity(dto.verified_quantity);
-    const record = await this.prisma.warehouseVerificationRecords.findFirst({
-      where: { AND: [{ id }, recordScope(user)] },
-      select: { id: true },
-    });
-    if (!record)
-      throw new NotFoundException('Không tìm thấy biên bản xác minh.');
 
     try {
       return await saveVerificationImages(files, user.id, (images) =>
-        this.prisma.warehouseVerificationRecordDetails.create({
-          data: {
-            ...dto,
-            verification_record_id: record.id,
-            created_by_id: user.id,
-            ...(images.length && { images: { create: images } }),
-          },
-          include: detailInclude,
-        }),
+        this.editUnconfirmedRecord(id, user, (tx) =>
+          tx.warehouseVerificationRecordDetails.create({
+            data: {
+              ...dto,
+              verification_record_id: id,
+              created_by_id: user.id,
+              ...(images.length && { images: { create: images } }),
+            },
+            include: detailInclude,
+          }),
+        ),
       );
     } catch (error) {
       if (isPrismaError(error, 'P2003')) {
@@ -483,41 +513,39 @@ export class WarehouseVerificationRecordsService {
       throw new BadRequestException('Mã ảnh không hợp lệ.');
     }
     let removed: { id: number; storage_key: string }[] = [];
-    if (files.length || removeIds.length) {
-      const current =
-        await this.prisma.warehouseVerificationRecordDetails.findUnique({
-          where,
-          select: {
-            id: true,
-            ...(removeIds.length && {
-              images: {
-                where: { id: { in: removeIds } },
-                select: { id: true, storage_key: true },
-              },
-            }),
-          },
-        });
-      if (!current)
-        throw new NotFoundException('Không tìm thấy chi tiết biên bản.');
-      removed = current.images ?? [];
-    }
-
     try {
       const saved = await saveVerificationImages(files, user.id, (images) =>
-        this.prisma.warehouseVerificationRecordDetails.update({
-          where,
-          data: {
-            ...dto,
-            ...((images.length || removed.length) && {
-              images: {
-                create: images,
-                ...(removed.length && {
-                  deleteMany: { id: { in: removed.map(({ id }) => id) } },
-                }),
-              },
-            }),
-          },
-          include: detailInclude,
+        this.editUnconfirmedRecord(id, user, async (tx) => {
+          if (removeIds.length) {
+            const current =
+              await tx.warehouseVerificationRecordDetails.findUnique({
+                where,
+                select: {
+                  images: {
+                    where: { id: { in: removeIds } },
+                    select: { id: true, storage_key: true },
+                  },
+                },
+              });
+            if (!current)
+              throw new NotFoundException('Không tìm thấy chi tiết biên bản.');
+            removed = current.images;
+          }
+          return tx.warehouseVerificationRecordDetails.update({
+            where,
+            data: {
+              ...dto,
+              ...((images.length || removed.length) && {
+                images: {
+                  create: images,
+                  ...(removed.length && {
+                    deleteMany: { id: { in: removed.map(({ id }) => id) } },
+                  }),
+                },
+              }),
+            },
+            include: detailInclude,
+          });
         }),
       );
       await removeVerificationImages(removed);
@@ -555,7 +583,7 @@ export class WarehouseVerificationRecordsService {
   async deleteDetail(id: number, detailId: number, user: VerificationUser) {
     const where = verificationDetailWhere(id, detailId, user);
     try {
-      const images = await this.prisma.$transaction(async (tx) => {
+      const images = await this.editUnconfirmedRecord(id, user, async (tx) => {
         const detail = await tx.warehouseVerificationRecordDetails.findUnique({
           where,
           select: { images: { select: { id: true, storage_key: true } } },

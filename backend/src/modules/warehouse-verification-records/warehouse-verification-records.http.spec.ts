@@ -113,6 +113,9 @@ describe('Warehouse verification records HTTP API', () => {
 
   beforeEach(() => {
     jest.resetAllMocks();
+    prisma.warehouseVerificationRecords.findFirst.mockResolvedValue({
+      qa_approved_at: null,
+    });
     prisma.userApplications.findFirst.mockResolvedValue({ id: 1 });
     prisma.warehouseVerificationCodeSequence.update.mockResolvedValue({
       last_number: 1n,
@@ -196,7 +199,9 @@ describe('Warehouse verification records HTTP API', () => {
       });
       expect(prisma.warehouseVerificationRecords.update).toHaveBeenCalledWith({
         where: { id: 9 },
-        data: { email_sent_at: new Date(response.body.email_sent_at as string) },
+        data: {
+          email_sent_at: new Date(response.body.email_sent_at as string),
+        },
         select: { email_sent_at: true },
       });
 
@@ -234,7 +239,9 @@ describe('Warehouse verification records HTTP API', () => {
 
       sendEmail.mockResolvedValue({ provider: '<html>Sign in</html>' });
       await request(app.getHttpServer()).post(`${route}/9/email`).expect(502);
-      expect(prisma.warehouseVerificationRecords.update).toHaveBeenCalledTimes(1);
+      expect(prisma.warehouseVerificationRecords.update).toHaveBeenCalledTimes(
+        1,
+      );
     },
   );
 
@@ -507,6 +514,33 @@ describe('Warehouse verification records HTTP API', () => {
     );
   });
 
+  it('lists each defect classification once without including detail rows', async () => {
+    prisma.warehouseVerificationRecords.findMany.mockResolvedValue([
+      {
+        id: 9,
+        details: [
+          { defect_type: 'QUALITY' },
+          { defect_type: 'QUANTITY' },
+          { defect_type: 'QUALITY' },
+        ],
+      },
+      { id: 10, details: [] },
+    ]);
+    prisma.warehouseVerificationRecords.count.mockResolvedValue(2);
+
+    await request(app.getHttpServer())
+      .get(route)
+      .expect(200, {
+        data: [
+          { id: 9, defect_types: ['QUALITY', 'QUANTITY'] },
+          { id: 10, defect_types: [] },
+        ],
+        total: 2,
+        page: 1,
+        limit: 20,
+      });
+  });
+
   it('returns searchable receipts and restricts production lookup and create', async () => {
     prisma.warehouseReceiptItems.findMany.mockResolvedValue([receipt]);
     prisma.warehouseReceiptItems.count.mockResolvedValue(1);
@@ -765,6 +799,33 @@ describe('Warehouse verification records HTTP API', () => {
     await request(app.getHttpServer())
       .post(`${route}/9/qa-approval`)
       .expect(404);
+  });
+
+  it('blocks record and defect mutations after QA confirmation', async () => {
+    prisma.warehouseVerificationRecords.findFirst.mockResolvedValue({
+      qa_approved_at: new Date('2026-11-29T08:00:00Z'),
+    });
+    const http = request(app.getHttpServer());
+    await http.patch(`${route}/9`).send({ location: 'Kho B' }).expect(409);
+    await http.post(`${route}/9/details`).send(detailPayload).expect(409);
+    await http
+      .patch(`${route}/9/details/7`)
+      .send({ note: 'Changed' })
+      .expect(409);
+    await http.delete(`${route}/9/details/7`).expect(409);
+    expect(prisma.warehouseVerificationRecords.update).not.toHaveBeenCalled();
+    expect(
+      prisma.warehouseVerificationRecordDetails.create,
+    ).not.toHaveBeenCalled();
+    expect(
+      prisma.warehouseVerificationRecordDetails.update,
+    ).not.toHaveBeenCalled();
+    expect(
+      prisma.warehouseVerificationRecordDetails.delete,
+    ).not.toHaveBeenCalled();
+    expect(
+      prisma.warehouseVerificationDetailImages.deleteMany,
+    ).not.toHaveBeenCalled();
   });
 
   it('creates multiple inline defects and assigns each uploaded image to the right row', async () => {

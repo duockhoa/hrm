@@ -68,6 +68,10 @@ export const verificationDefectLabels = {
   OTHER: "Khác",
 } as const;
 
+export type VerificationRecordListRow = VerificationRecord & {
+  defect_types: (keyof typeof verificationDefectLabels)[];
+};
+
 export type VerificationDefectInput = {
   verified_quantity: string;
   defect_description: string;

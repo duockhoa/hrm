@@ -142,13 +142,12 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
   const [exportingPdf, setExportingPdf] = useState(false);
   const receipt = record?.warehouseReceiptItem;
   const order = record?.productionOrder;
+  const subject = receipt ?? order;
+  const itemName = subject?.item.item_name;
+  const itemCode = subject?.item_code;
+  const canEdit = Boolean(record && !error && !record.qa_approved_at);
   const unit = receipt?.item.unit ?? order?.item.unit;
   const defects = record?.details ?? [];
-  const subjectFields = [
-    ["Mã hàng", receipt?.item_code ?? order?.item_code],
-    ["Tên hàng", receipt?.item.item_name ?? order?.item.item_name],
-    ["Số lô", receipt?.lot_number ?? order?.lot_no],
-  ] as const;
 
   function updateDefects(saved: VerificationDefect | null, removedId?: number) {
     setAction(null);
@@ -165,6 +164,9 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
         };
       },
       { revalidate: false },
+    );
+    void refreshItemCatalog(API_ROUTES.warehouseVerificationRecords.base).catch(
+      () => {},
     );
   }
 
@@ -251,7 +253,7 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
           </span>
         </div>
         <div className="flex shrink-0 items-center gap-1 sm:gap-2">
-          {record && !error && (
+          {record && canEdit && (
             <Dialog open={editing} onOpenChange={setEditing}>
               <DialogTrigger asChild>
                 <Button
@@ -280,7 +282,7 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
               )}
             </Dialog>
           )}
-          {record && !error && (
+          {canEdit && (
             <Button
               type="button"
               className="h-9 bg-gray-950 px-2 text-white hover:bg-gray-800 sm:px-3"
@@ -375,50 +377,27 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
               className={fieldPanelClass}
             >
               <FieldDisplay lable="Mã biên bản" value={record.record_code} />
-              {(receipt || order) &&
-                subjectFields.map(([label, value]) => (
-                  <FieldDisplay key={label} lable={label} value={value || "—"} />
-                ))}
-              <FieldDisplay lable="Địa điểm lập" value={record.location} />
-              <FieldDisplay
-                lable="Người lập"
-                value={record.createdBy.name || record.createdBy.username}
-              />
-              <FieldDisplay
-                lable="Thời điểm tạo"
-                value={formatVerificationDate(record.created_at)}
-              />
-              {receipt && (
-                <FieldDisplay
-                  lable="Trạng thái gửi email"
-                  value={
-                    record.email_sent_at ? (
-                      <span className="font-medium text-green-700">
-                        Đã gửi thành công ·{" "}
-                        {formatVerificationDate(record.email_sent_at)}
-                      </span>
-                    ) : (
-                      "Chưa ghi nhận gửi thành công"
-                    )
-                  }
-                />
-              )}
-              {record.qa_approved_at && (
+              {subject && (
                 <>
                   <FieldDisplay
-                    lable="Người duyệt ĐBCL"
-                    value={
-                      record.qaApprovedBy?.name ||
-                      record.qaApprovedBy?.username ||
-                      "—"
-                    }
+                    lable="Hàng hoá"
+                    value={itemName && itemCode ? `${itemName} (${itemCode})` : itemName || itemCode || "—"}
                   />
                   <FieldDisplay
-                    lable="Thời điểm ĐBCL duyệt"
-                    value={formatVerificationDate(record.qa_approved_at)}
+                    lable="Số lô"
+                    value={(receipt?.lot_number ?? order?.lot_no) || "—"}
                   />
                 </>
               )}
+              <FieldDisplay lable="Địa điểm xác minh" value={record.location} />
+              <FieldDisplay
+                lable="Người lập phiếu"
+                value={record.createdBy.name || record.createdBy.username}
+              />
+              <FieldDisplay
+                lable="Thời điểm xác minh"
+                value={formatVerificationDate(record.created_at)}
+              />
               {order && (
                 <div className="flex flex-col gap-3 border-t pt-3 md:gap-4 md:pt-4">
                   <FieldDisplay
@@ -431,7 +410,7 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
                   />
                 </div>
               )}
-              {!receipt && !order && (
+              {!subject && (
                 <FieldDisplay lable="Đối tượng xác minh" value="—" />
               )}
             </section>
@@ -446,7 +425,9 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
               <div className="rounded-md border">
                 <Table
                   aria-labelledby="verification-defects-heading"
-                  className="min-w-[800px] table-fixed"
+                  className={
+                    canEdit ? "min-w-[800px] table-fixed" : "min-w-[724px] table-fixed"
+                  }
                 >
                   <TableHeader>
                     <TableRow>
@@ -472,15 +453,20 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
                       <TableHead scope="col" className="w-24 whitespace-normal">
                         Ảnh minh chứng
                       </TableHead>
-                      <TableHead scope="col" className="w-[76px]">
-                        <span className="sr-only">Thao tác</span>
-                      </TableHead>
+                      {canEdit && (
+                        <TableHead scope="col" className="w-[76px]">
+                          <span className="sr-only">Thao tác</span>
+                        </TableHead>
+                      )}
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {defects.length === 0 && (
                       <TableRow>
-                        <TableCell colSpan={9} className="text-muted-foreground">
+                        <TableCell
+                          colSpan={canEdit ? 9 : 8}
+                          className="text-muted-foreground"
+                        >
                           Chưa có chi tiết lỗi.
                         </TableCell>
                       </TableRow>
@@ -529,29 +515,31 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
                               "—"
                             )}
                           </TableCell>
-                          <TableCell className="px-1 text-right align-top">
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon-sm"
-                              aria-label={`Sửa lỗi ${defect.defect_description}`}
-                              title="Sửa chi tiết lỗi"
-                              onClick={() => setAction({ type: "edit", defect })}
-                            >
-                              <Pencil className="size-4" />
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon-sm"
-                              className="text-red-600"
-                              aria-label={`Xóa lỗi ${defect.defect_description}`}
-                              title="Xóa chi tiết lỗi"
-                              onClick={() => setAction({ type: "delete", defect })}
-                            >
-                              <Trash2 className="size-4" />
-                            </Button>
-                          </TableCell>
+                          {canEdit && (
+                            <TableCell className="px-1 text-right align-top">
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon-sm"
+                                aria-label={`Sửa lỗi ${defect.defect_description}`}
+                                title="Sửa chi tiết lỗi"
+                                onClick={() => setAction({ type: "edit", defect })}
+                              >
+                                <Pencil className="size-4" />
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon-sm"
+                                className="text-red-600"
+                                aria-label={`Xóa lỗi ${defect.defect_description}`}
+                                title="Xóa chi tiết lỗi"
+                                onClick={() => setAction({ type: "delete", defect })}
+                              >
+                                <Trash2 className="size-4" />
+                              </Button>
+                            </TableCell>
+                          )}
                         </TableRow>
                       );
                     })}
@@ -697,12 +685,12 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
       </div>
 
       <Dialog
-        open={action !== null}
+        open={canEdit && action !== null}
         onOpenChange={(open) => {
           if (!open) setAction(null);
         }}
       >
-        {action && (
+        {canEdit && action && (
           <VerificationDefectDialog
             recordId={id}
             action={action}

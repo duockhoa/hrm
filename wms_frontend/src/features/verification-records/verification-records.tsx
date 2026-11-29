@@ -7,7 +7,10 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useInfiniteRecordList } from "@/hooks/use-infinite-record-list";
 import { API_ROUTES } from "@/lib/api-routes";
-import type { VerificationRecord } from "@/services/warehouse-verification-records.service";
+import {
+  type VerificationRecordListRow,
+  verificationDefectLabels,
+} from "@/services/warehouse-verification-records.service";
 import useSearchStore from "@/store/search.store";
 import {
   formatVerificationDay,
@@ -34,13 +37,13 @@ export default function VerificationRecords({
     loadMore,
     retry,
     saveScrollPosition,
-  } = useInfiniteRecordList<VerificationRecord>({
+  } = useInfiniteRecordList<VerificationRecordListRow>({
     url: API_ROUTES.warehouseVerificationRecords.base,
     filters: { search: query || undefined },
     storageKey: "verificationRecordListScroll",
     revalidateOnMount: true,
   });
-  const groups = new Map<string, VerificationRecord[]>();
+  const groups = new Map<string, VerificationRecordListRow[]>();
   for (const record of records) {
     const day = formatVerificationDay(record.created_at);
     const group = groups.get(day);
@@ -87,9 +90,9 @@ export default function VerificationRecords({
                   const order = record.productionOrder;
                   const subject = receipt ?? order;
                   const lot = receipt?.lot_number ?? order?.lot_no;
-                  const subjectLabel = receipt
-                    ? "Hàng nhập kho"
-                    : order && `Lệnh sản xuất ${order.production_order_code || `#${order.id}`}`;
+                  const defectTypes = record.defect_types
+                    ?.map((type) => verificationDefectLabels[type])
+                    .join(" · ");
                   return (
                     <Link
                       key={record.id}
@@ -115,11 +118,13 @@ export default function VerificationRecords({
                           </p>
                         )}
                         <p className="text-xs text-gray-600">
-                          {record.record_code}
-                          {subjectLabel && ` · ${subjectLabel}`}
+                          {defectTypes || "Chưa có phân loại lỗi"}
                         </p>
                       </div>
                       <div className="max-w-[40%] shrink-0 space-y-1 text-right text-xs text-gray-600 wrap-anywhere">
+                        <p className="font-semibold text-gray-900">
+                          {record.record_code}
+                        </p>
                         <p>{record.createdBy.name || record.createdBy.username}</p>
                         <time dateTime={record.created_at} className="block">
                           {formatVerificationTime(record.created_at)}
