@@ -6,6 +6,7 @@ import request from 'supertest';
 import { jwtAuthGuard } from 'src/guards/jwt-auth.guard';
 import { NetworkPolicyGuard } from 'src/guards/network-policy.guard';
 import { PrismaService } from 'src/prisma.service';
+import { EmailService } from '../email/email.service';
 import { ProductionOrderPdfRendererService } from '../production-orders/exports/production-order-pdf-renderer.service';
 import {
   findVerificationImage,
@@ -33,6 +34,7 @@ const receipt = {
 
 describe('Warehouse verification records HTTP API', () => {
   const renderPdf = jest.fn();
+  const sendEmail = jest.fn();
   let app: INestApplication;
   const prisma = {
     users: { findMany: jest.fn(), count: jest.fn() },
@@ -82,6 +84,8 @@ describe('Warehouse verification records HTTP API', () => {
       .useValue(prisma)
       .overrideProvider(ProductionOrderPdfRendererService)
       .useValue({ render: renderPdf })
+      .overrideProvider(EmailService)
+      .useValue({ sendEmail })
       .overrideGuard(jwtAuthGuard)
       .useValue({
         canActivate(context: ExecutionContext) {
@@ -118,6 +122,103 @@ describe('Warehouse verification records HTTP API', () => {
 
   afterAll(() => app.close());
 
+  it('emails the generated receipt PDF to the validated recipient', async () => {
+    const stamp = new Date('2026-11-29T08:00:00Z');
+    prisma.warehouseVerificationRecords.findFirst.mockResolvedValue({
+      record_code: 'BMXM00009',
+      location: 'Kho A',
+      created_at: stamp,
+      createdBy: { id: 5, name: 'Người lập' },
+      warehouseReceiptItem: {
+        ...receipt,
+        received_at: stamp,
+        unit: 'Cái',
+        actual_quantity: '16',
+      },
+      participants: [],
+      details: [
+        detailPayload,
+        {
+          ...detailPayload,
+          defect_type: 'QUANTITY',
+          defect_description: 'Thiếu hàng',
+          defect_rate: '0.001',
+          proposed_action: 'Bổ sung hàng',
+        },
+        {
+          ...detailPayload,
+          defect_description: 'Bao bì bẩn',
+          defect_rate: '2',
+          proposed_action: null,
+        },
+      ],
+    });
+    const pdf = Buffer.from('%PDF-test');
+    renderPdf.mockResolvedValue(pdf);
+    sendEmail.mockResolvedValue({ provider: { status: 'success' } });
+
+    await request(app.getHttpServer())
+      .post(`${route}/9/email`)
+      .send({ recipient: '  supplier@example.com  ' })
+      .expect(204);
+
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+    expect(sendEmail).toHaveBeenCalledWith({
+      recipients: ['supplier@example.com'],
+      subject:
+        'BBXM - BMXM00009 - Nguyên liệu A - LOT-01 - Sai lỗi chất lượng, Sai lỗi số lượng',
+      message: [
+        'Gửi anh chị,',
+        'Phòng KHKV gửi biên bản Nguyên liệu A - LOT-01 - Sai lỗi chất lượng, Sai lỗi số lượng như sau:',
+        '1. Seal bị rách: 19,6%',
+        'Yêu cầu: Cách ly',
+        '2. Thiếu hàng: <0,01%',
+        'Yêu cầu: Bổ sung hàng',
+        '3. Bao bì bẩn: 2%',
+        'Yêu cầu: Chưa có đề nghị xử lý.',
+        'Trân trọng!',
+      ].join('\n'),
+      attachments: [
+        {
+          filename: 'bien-ban-xac-minh-BMXM00009.pdf',
+          contentType: 'application/pdf',
+          contentBase64: pdf.toString('base64'),
+        },
+      ],
+    });
+
+    sendEmail.mockResolvedValue({ provider: '<html>Sign in</html>' });
+    await request(app.getHttpServer())
+      .post(`${route}/9/email`)
+      .send({ recipient: 'supplier@example.com' })
+      .expect(502);
+  });
+
+  it('rejects invalid recipients, invisible records and production records before sending', async () => {
+    prisma.warehouseVerificationRecords.findFirst
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ warehouseReceiptItem: null });
+    await request(app.getHttpServer())
+      .post(`${route}/9/email`)
+      .send({ recipient: 'supplier@example.com, other@example.com' })
+      .expect(400);
+    await request(app.getHttpServer())
+      .post(`${route}/9/email`)
+      .send({ recipient: '"one,two"@example.com' })
+      .expect(400);
+    await request(app.getHttpServer())
+      .post(`${route}/9/email`)
+      .send({ recipient: 'supplier@example.com' })
+      .expect(404);
+    await request(app.getHttpServer())
+      .post(`${route}/9/email`)
+      .set('x-test-orders', 'true')
+      .send({ recipient: 'supplier@example.com' })
+      .expect(400);
+    expect(sendEmail).not.toHaveBeenCalled();
+    expect(renderPdf).not.toHaveBeenCalled();
+  });
+
   it('downloads the receipt verification PDF with source data and escaped text', async () => {
     const approvedAt = new Date('2026-11-29T08:00:00Z');
     const creator = {
@@ -129,7 +230,7 @@ describe('Warehouse verification records HTTP API', () => {
     prisma.warehouseVerificationRecords.findFirst.mockResolvedValue({
       record_code: 'BMXM00009',
       location: 'Kho <A>',
-      created_at: approvedAt,
+      created_at: new Date('2026-11-28T18:04:05Z'),
       createdBy: creator,
       warehouseReceiptItem: {
         ...receipt,
@@ -169,6 +270,7 @@ describe('Warehouse verification records HTTP API', () => {
       'Kho &lt;A&gt;',
       'Nguyên liệu A (NL-01)',
       '28/11/2026',
+      'Hôm nay ngày:</strong> 29/11/2026 01:04:05',
       '0 Cái',
       '17,6 Cái',
       '19,6%',

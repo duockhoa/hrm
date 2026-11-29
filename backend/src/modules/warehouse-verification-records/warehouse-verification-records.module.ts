@@ -1,7 +1,9 @@
 import { Module } from '@nestjs/common';
 import { PrismaService } from 'src/prisma.service';
+import { EmailModule } from '../email/email.module';
 import { NetworkPoliciesModule } from '../network-policies/network-policies.module';
 import { ProductionOrderPdfRendererModule } from '../production-orders/exports/production-order-pdf-renderer.module';
+import { VerificationReceiptEmailService } from './verification-receipt-email.service';
 import { VerificationReceiptPdfService } from './verification-receipt-pdf.service';
 import {
   VerificationRecordsWmsGuard,
@@ -10,10 +12,11 @@ import {
 import { WarehouseVerificationRecordsService } from './warehouse-verification-records.service';
 
 @Module({
-  imports: [NetworkPoliciesModule, ProductionOrderPdfRendererModule],
+  imports: [NetworkPoliciesModule, ProductionOrderPdfRendererModule, EmailModule],
   controllers: [WarehouseVerificationRecordsController],
   providers: [
     WarehouseVerificationRecordsService,
+    VerificationReceiptEmailService,
     VerificationReceiptPdfService,
     VerificationRecordsWmsGuard,
     PrismaService,

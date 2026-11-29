@@ -36,12 +36,14 @@ import {
   receiptAttachmentUploadOptions,
 } from '../warehouse-receipt-items/receipt-attachment-files';
 import { VerificationReceiptPdfService } from './verification-receipt-pdf.service';
+import { VerificationReceiptEmailService } from './verification-receipt-email.service';
 import {
   CreateVerificationDetailDto,
   UpdateVerificationDetailDto,
 } from './warehouse-verification-record-details.dto';
 import {
   CreateVerificationRecordDto,
+  SendVerificationReceiptEmailDto,
   UpdateVerificationRecordDto,
   VerificationDetailParamsDto,
   VerificationImageParamsDto,
@@ -141,6 +143,7 @@ export class WarehouseVerificationRecordsController {
   constructor(
     private readonly service: WarehouseVerificationRecordsService,
     private readonly receiptPdf: VerificationReceiptPdfService,
+    private readonly receiptEmail: VerificationReceiptEmailService,
   ) {}
 
   @Get()
@@ -188,6 +191,16 @@ export class WarehouseVerificationRecordsController {
     @Request() req: { user: VerificationUser },
   ) {
     return this.service.detail(params.id, req.user);
+  }
+
+  @Post(':id/email')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  sendReceiptEmail(
+    @Param() params: VerificationRecordIdDto,
+    @Body() dto: SendVerificationReceiptEmailDto,
+    @Request() req: { user: VerificationUser },
+  ) {
+    return this.receiptEmail.send(params.id, req.user, dto);
   }
 
   @Post()

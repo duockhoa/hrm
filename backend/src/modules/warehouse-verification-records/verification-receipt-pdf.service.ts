@@ -3,6 +3,10 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ProductionOrderPdfRendererService } from '../production-orders/exports/production-order-pdf-renderer.service';
 import {
+  formatReceiptDefectRate,
+  receiptDefectLabels,
+} from './verification-receipt-format';
+import {
   WarehouseVerificationRecordsService,
   type VerificationUser,
 } from './warehouse-verification-records.service';
@@ -19,15 +23,13 @@ const dateTime = new Intl.DateTimeFormat('vi-VN', {
   hour: '2-digit',
   minute: '2-digit',
 });
+const timeWithSeconds = new Intl.DateTimeFormat('vi-VN', {
+  timeZone: dateOptions.timeZone,
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+});
 const number = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 3 });
-const rate = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 });
-const defectTypes = [
-  ['QUALITY', 'Sai lỗi chất lượng'],
-  ['QUANTITY', 'Sai lỗi số lượng'],
-  ['DOCUMENTATION', 'Sai lỗi chứng từ'],
-  ['DELIVERY', 'Giao sai hàng'],
-  ['OTHER', 'Khác'],
-] as const;
 const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;' };
 
 function escapeHtml(value: string) {
@@ -56,6 +58,14 @@ export class VerificationReceiptPdfService {
 
   async export(id: number, user: VerificationUser) {
     const record = await this.records.detailForReceiptPdf(id, user);
+    return this.render(record);
+  }
+
+  async render(
+    record: Awaited<
+      ReturnType<WarehouseVerificationRecordsService['detailForReceiptPdf']>
+    >,
+  ) {
     const assets = join(process.cwd(), 'templates', 'batch-report');
     const [logo, watermark] = await Promise.all([
       readFile(join(assets, 'logo.png'), 'base64'),
@@ -75,10 +85,10 @@ export class VerificationReceiptPdfService {
       <tr><td>${memberName(member)}</td>
       <td>${escapeHtml(member.department?.trim() || member.position?.trim() || '')}</td></tr>`,
     );
-    const activeTypes = new Set(
+    const activeTypes = new Set<string>(
       record.details.map((detail) => detail.defect_type),
     );
-    const categories = defectTypes
+    const categories = Object.entries(receiptDefectLabels)
       .filter(([type]) => type !== 'OTHER' || activeTypes.has(type))
       .map(
         ([type, label]) =>
@@ -89,7 +99,7 @@ export class VerificationReceiptPdfService {
       (detail, index) => `
       <tr><td class="center">${index + 1}</td>
       <td class="multiline">${escapeHtml(detail.defect_description)}</td>
-      <td class="center">${rate.format(Number(detail.defect_rate))}%</td>
+      <td class="center">${escapeHtml(formatReceiptDefectRate(Number(detail.defect_rate)))}</td>
       <td class="multiline">${escapeHtml(detail.proposed_action ?? '')}</td></tr>`,
     );
     const notes = record.details.flatMap(({ note }, index) => {
@@ -134,6 +144,8 @@ export class VerificationReceiptPdfService {
           tr { break-inside: avoid; }
           p, td, th { overflow-wrap: anywhere; }
           p { margin: 0 0 1.2mm; }
+          /* Inset the collapsed borders from Chromium's print clipping edge. */
+          .form-header, .defects { width: calc(100% - 2mm); margin-inline: auto; }
           .form-header { margin-bottom: 6mm; }
           .form-header td { padding: .6mm 1.5mm; vertical-align: middle; }
           .form-header .logo { width: 31mm; text-align: center; }
@@ -173,7 +185,7 @@ export class VerificationReceiptPdfService {
             <tr><td class="meta">Lần ban hành: 02</td></tr>
           </tbody></table>
           <p><strong>Mã biên bản:</strong> ${recordCode}</p>
-          <p><strong>Hôm nay ngày:</strong> ${date.format(record.created_at)}</p>
+          <p><strong>Hôm nay ngày:</strong> ${date.format(record.created_at)} ${timeWithSeconds.format(record.created_at)}</p>
           <p><strong>Tại địa điểm:</strong> ${escapeHtml(record.location)}</p>
           <p class="section-caption">Chúng tôi, thành viên tham gia xác minh gồm:</p>
           <table class="members">
@@ -209,6 +221,9 @@ export class VerificationReceiptPdfService {
         </main>
       </body></html>`;
     const filename = `bien-ban-xac-minh-${record.record_code.replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`;
-    return { filename, buffer: await this.renderer.render(html) };
+    return {
+      filename,
+      buffer: await this.renderer.render(html),
+    };
   }
 }

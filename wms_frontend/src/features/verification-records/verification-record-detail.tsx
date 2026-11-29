@@ -38,6 +38,7 @@ import VerificationDefectDialog, {
   type DefectAction,
 } from "./verification-defect-dialog";
 import VerificationParticipantAvatar from "./verification-participant-avatar";
+import VerificationReceiptEmailButton from "./verification-receipt-email-button";
 import VerificationRecordEditDialog from "./verification-record-edit-dialog";
 import {
   formatVerificationDate,
@@ -267,6 +268,9 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
               )}
               <span className="hidden sm:inline">Xuất PDF</span>
             </Button>
+          )}
+          {receipt && record && !error && (
+            <VerificationReceiptEmailButton id={id} recordCode={record.record_code} />
           )}
           {record && !error && (
             <Dialog open={editing} onOpenChange={setEditing}>
