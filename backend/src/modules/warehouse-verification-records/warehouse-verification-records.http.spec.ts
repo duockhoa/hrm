@@ -201,6 +201,7 @@ describe('Warehouse verification records HTTP API', () => {
         where: { id: 9 },
         data: {
           email_sent_at: new Date(response.body.email_sent_at as string),
+          email_sent_by_id: 5,
         },
         select: { email_sent_at: true },
       });

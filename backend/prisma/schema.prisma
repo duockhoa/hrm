@@ -36,6 +36,7 @@ model Users {
   createdWarehouseVerificationRecordDetails WarehouseVerificationRecordDetails[] @relation("WarehouseVerificationRecordDetailCreator")
   createdWarehouseVerificationRecords WarehouseVerificationRecords[] @relation("WarehouseVerificationRecordCreator")
   qaApprovedWarehouseVerificationRecords WarehouseVerificationRecords[] @relation("WarehouseVerificationRecordQaApprover")
+  emailedWarehouseVerificationRecords WarehouseVerificationRecords[] @relation("WarehouseVerificationRecordEmailSender")
   createdWarehouseStocktakes   WarehouseStocktakes[] @relation("WarehouseStocktakeCreator")
   completedWarehouseStocktakes WarehouseStocktakes[] @relation("WarehouseStocktakeCompleter")
   network_policy_code String @default("OPEN") @db.VarChar(20)
@@ -849,11 +850,13 @@ model WarehouseVerificationRecords {
   qa_approved_by_id         Int?
   qa_approved_at            DateTime?              @db.DateTime(3)
   email_sent_at             DateTime?              @db.DateTime(3)
+  email_sent_by_id          Int?
   updated_at                DateTime               @default(now()) @updatedAt @db.DateTime(3)
   warehouseReceiptItem      WarehouseReceiptItems? @relation(fields: [warehouse_receipt_item_id], references: [id], onDelete: Restrict, onUpdate: Restrict)
   productionOrder           ProductionOrders?     @relation(fields: [production_order_id], references: [id], onDelete: Restrict, onUpdate: Restrict)
   createdBy                 Users                  @relation("WarehouseVerificationRecordCreator", fields: [created_by_id], references: [id], onDelete: Restrict)
   qaApprovedBy              Users?                 @relation("WarehouseVerificationRecordQaApprover", fields: [qa_approved_by_id], references: [id], onDelete: Restrict, map: "verification_records_qa_approver_fkey")
+  emailSentBy               Users?                 @relation("WarehouseVerificationRecordEmailSender", fields: [email_sent_by_id], references: [id], onDelete: SetNull, map: "verification_records_email_sender_fkey")
   details                   WarehouseVerificationRecordDetails[]
   participants              WarehouseVerificationRecordParticipants[]
 
@@ -861,6 +864,7 @@ model WarehouseVerificationRecords {
   @@index([production_order_id])
   @@index([created_by_id])
   @@index([qa_approved_by_id], map: "verification_records_qa_approver_idx")
+  @@index([email_sent_by_id], map: "verification_records_email_sender_idx")
   @@map("warehouse_verification_records")
 }
 

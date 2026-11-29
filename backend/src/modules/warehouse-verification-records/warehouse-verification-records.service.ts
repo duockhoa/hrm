@@ -70,6 +70,8 @@ const recordInclude = {
   productionOrder: { select: orderSelect },
 } satisfies Prisma.WarehouseVerificationRecordsInclude;
 
+const recordOmit = { email_sent_by_id: true } as const;
+
 const qaApprovalSelect = {
   qa_approved_at: true,
   qaApprovedBy: { select: creatorSelect },
@@ -188,6 +190,7 @@ export class WarehouseVerificationRecordsService {
       [
         this.prisma.warehouseVerificationRecords.findMany({
           where,
+          omit: recordOmit,
           include: {
             ...recordInclude,
             details: {
@@ -213,6 +216,7 @@ export class WarehouseVerificationRecordsService {
   async detail(id: number, user: VerificationUser) {
     const record = await this.prisma.warehouseVerificationRecords.findFirst({
       where: { AND: [{ id }, recordScope(user)] },
+      omit: recordOmit,
       include: recordDetailInclude,
     });
     if (!record)
@@ -265,10 +269,10 @@ export class WarehouseVerificationRecordsService {
     return { ...record, warehouseReceiptItem: record.warehouseReceiptItem };
   }
 
-  recordEmailSent(id: number) {
+  recordEmailSent(id: number, userId: number) {
     return this.prisma.warehouseVerificationRecords.update({
       where: { id },
-      data: { email_sent_at: new Date() },
+      data: { email_sent_at: new Date(), email_sent_by_id: userId },
       select: { email_sent_at: true },
     });
   }
@@ -360,6 +364,7 @@ export class WarehouseVerificationRecordsService {
               : {}),
           },
           include: recordDetailInclude,
+          omit: recordOmit,
         });
         if (
           participantIds &&
@@ -786,6 +791,7 @@ export class WarehouseVerificationRecordsService {
                 }),
               },
               include: { ...recordInclude, participants: participantsInclude },
+              omit: recordOmit,
             });
           });
         } catch (error) {

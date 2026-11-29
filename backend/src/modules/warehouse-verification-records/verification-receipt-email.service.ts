@@ -82,7 +82,7 @@ export class VerificationReceiptEmailService {
           'Dịch vụ email chưa xác nhận đã gửi thư.',
         );
       }
-      const { email_sent_at } = await this.records.recordEmailSent(id);
+      const { email_sent_at } = await this.records.recordEmailSent(id, user.id);
       return { recipients, email_sent_at };
     } finally {
       this.pending.delete(id);
