@@ -319,6 +319,10 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
               className={fieldPanelClass}
             >
               <FieldDisplay lable="Mã biên bản" value={record.record_code} />
+              {(receipt || order) &&
+                subjectFields.map(([label, value]) => (
+                  <FieldDisplay key={label} lable={label} value={value || "—"} />
+                ))}
               <FieldDisplay lable="Địa điểm lập" value={record.location} />
               <FieldDisplay
                 lable="Người lập"
@@ -327,10 +331,6 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
               <FieldDisplay
                 lable="Thời điểm tạo"
                 value={formatVerificationDate(record.created_at)}
-              />
-              <FieldDisplay
-                lable="ĐBCL phê duyệt"
-                value={record.qa_approved_at ? "Đã duyệt" : "Chưa duyệt"}
               />
               {record.qa_approved_at && (
                 <>
@@ -348,29 +348,19 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
                   />
                 </>
               )}
-              {receipt || order ? (
+              {order && (
                 <div className="flex flex-col gap-3 border-t pt-3 md:gap-4 md:pt-4">
-                  {order && (
-                    <FieldDisplay
-                      lable="Mã lệnh sản xuất"
-                      value={order.production_order_code || `#${order.id}`}
-                    />
-                  )}
-                  {subjectFields.map(([label, value]) => (
-                    <FieldDisplay
-                      key={label}
-                      lable={label}
-                      value={value || "—"}
-                    />
-                  ))}
-                  {order && (
-                    <FieldDisplay
-                      lable="Thời điểm tạo lệnh"
-                      value={formatVerificationDate(order.creation_date)}
-                    />
-                  )}
+                  <FieldDisplay
+                    lable="Mã lệnh sản xuất"
+                    value={order.production_order_code || `#${order.id}`}
+                  />
+                  <FieldDisplay
+                    lable="Thời điểm tạo lệnh"
+                    value={formatVerificationDate(order.creation_date)}
+                  />
                 </div>
-              ) : (
+              )}
+              {!receipt && !order && (
                 <FieldDisplay lable="Đối tượng xác minh" value="—" />
               )}
             </section>
