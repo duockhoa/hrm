@@ -274,6 +274,12 @@ const warehouseVerificationRecordsService = {
   async deleteDefect(id: number, detailId: number) {
     await axiosClient.delete(routes.defectDetail(id, detailId));
   },
+  async exportPdf(id: number) {
+    const { data } = await axiosClient.get<Blob>(routes.pdf(id), {
+      responseType: "blob",
+    });
+    return data;
+  },
 };
 
 export default warehouseVerificationRecordsService;

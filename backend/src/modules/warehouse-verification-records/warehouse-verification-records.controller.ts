@@ -35,6 +35,7 @@ import {
   MAX_RECEIPT_ATTACHMENT_FILES,
   receiptAttachmentUploadOptions,
 } from '../warehouse-receipt-items/receipt-attachment-files';
+import { VerificationReceiptPdfService } from './verification-receipt-pdf.service';
 import {
   CreateVerificationDetailDto,
   UpdateVerificationDetailDto,
@@ -137,7 +138,10 @@ export class VerificationRecordsWmsGuard implements CanActivate {
 )
 @Controller('warehouse-verification-records')
 export class WarehouseVerificationRecordsController {
-  constructor(private readonly service: WarehouseVerificationRecordsService) {}
+  constructor(
+    private readonly service: WarehouseVerificationRecordsService,
+    private readonly receiptPdf: VerificationReceiptPdfService,
+  ) {}
 
   @Get()
   list(
@@ -161,6 +165,21 @@ export class WarehouseVerificationRecordsController {
     @Request() req: { user: VerificationUser },
   ) {
     return this.service.participantOptions(query, req.user);
+  }
+
+  @Get(':id/pdf')
+  async exportReceiptPdf(
+    @Param() params: VerificationRecordIdDto,
+    @Request() req: { user: VerificationUser },
+  ) {
+    const { buffer, filename } = await this.receiptPdf.export(
+      params.id,
+      req.user,
+    );
+    return new StreamableFile(buffer, {
+      type: 'application/pdf',
+      disposition: `attachment; filename="${filename}"`,
+    });
   }
 
   @Get(':id')

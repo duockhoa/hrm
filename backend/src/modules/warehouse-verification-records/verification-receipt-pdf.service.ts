@@ -1,0 +1,214 @@
+import { Injectable } from '@nestjs/common';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { ProductionOrderPdfRendererService } from '../production-orders/exports/production-order-pdf-renderer.service';
+import {
+  WarehouseVerificationRecordsService,
+  type VerificationUser,
+} from './warehouse-verification-records.service';
+
+const dateOptions = {
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+  timeZone: 'Asia/Ho_Chi_Minh',
+} as const;
+const date = new Intl.DateTimeFormat('vi-VN', dateOptions);
+const dateTime = new Intl.DateTimeFormat('vi-VN', {
+  ...dateOptions,
+  hour: '2-digit',
+  minute: '2-digit',
+});
+const number = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 3 });
+const rate = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 });
+const defectTypes = [
+  ['QUALITY', 'Sai lỗi chất lượng'],
+  ['QUANTITY', 'Sai lỗi số lượng'],
+  ['DOCUMENTATION', 'Sai lỗi chứng từ'],
+  ['DELIVERY', 'Giao sai hàng'],
+  ['OTHER', 'Khác'],
+] as const;
+const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;' };
+
+function escapeHtml(value: string) {
+  return value.replace(
+    /[&<>]/g,
+    (character: keyof typeof entities) => entities[character],
+  );
+}
+
+function quantity(value: { toString(): string } | null, unit: string) {
+  return value === null
+    ? ''
+    : escapeHtml(
+        [number.format(Number(value.toString())), unit]
+          .filter(Boolean)
+          .join(' '),
+      );
+}
+
+@Injectable()
+export class VerificationReceiptPdfService {
+  constructor(
+    private readonly records: WarehouseVerificationRecordsService,
+    private readonly renderer: ProductionOrderPdfRendererService,
+  ) {}
+
+  async export(id: number, user: VerificationUser) {
+    const record = await this.records.detailForReceiptPdf(id, user);
+    const assets = join(process.cwd(), 'templates', 'batch-report');
+    const [logo, watermark] = await Promise.all([
+      readFile(join(assets, 'logo.png'), 'base64'),
+      readFile(join(assets, 'logo-removebg.png'), 'base64'),
+    ]);
+    const receipt = record.warehouseReceiptItem;
+    const unit = receipt.unit?.trim() || receipt.item.unit?.trim() || '';
+    const memberName = (member: { name: string; username: string }) =>
+      escapeHtml(member.name || member.username);
+    const members = new Map([[record.createdBy.id, record.createdBy]]);
+    for (const { user: participant } of record.participants) {
+      members.set(participant.id, participant);
+    }
+    const memberRows = Array.from(
+      members.values(),
+      (member) => `
+      <tr><td>${memberName(member)}</td>
+      <td>${escapeHtml(member.department?.trim() || member.position?.trim() || '')}</td></tr>`,
+    );
+    const activeTypes = new Set(
+      record.details.map((detail) => detail.defect_type),
+    );
+    const categories = defectTypes
+      .filter(([type]) => type !== 'OTHER' || activeTypes.has(type))
+      .map(
+        ([type, label]) =>
+          `<span>${label} <b class="box">${activeTypes.has(type) ? '✓' : ''}</b></span>`,
+      )
+      .join('');
+    const defectRows = record.details.map(
+      (detail, index) => `
+      <tr><td class="center">${index + 1}</td>
+      <td class="multiline">${escapeHtml(detail.defect_description)}</td>
+      <td class="center">${rate.format(Number(detail.defect_rate))}%</td>
+      <td class="multiline">${escapeHtml(detail.proposed_action ?? '')}</td></tr>`,
+    );
+    const notes = record.details.flatMap(({ note }, index) => {
+      const content = note?.trim();
+      return content
+        ? [`<p class="multiline">${index + 1}. ${escapeHtml(content)}</p>`]
+        : [];
+    });
+    const participantSignatures = record.participants.flatMap(
+      ({ user: member, approved_at }) =>
+        approved_at
+          ? [
+              `<p>${memberName(member)} <small>(${dateTime.format(approved_at)})</small></p>`,
+            ]
+          : [],
+    );
+    const qaSignature =
+      record.qa_approved_at && record.qaApprovedBy
+        ? `<p>${memberName(record.qaApprovedBy)} <small>(${dateTime.format(record.qa_approved_at)})</small></p>`
+        : '';
+    const recordCode = escapeHtml(record.record_code);
+    const html = `<!doctype html>
+      <html lang="vi">
+      <head>
+        <meta charset="utf-8">
+        <title>Biên bản xác minh ${recordCode}</title>
+        <style>
+          @page {
+            size: A4 portrait;
+            margin: 10mm 17mm 14mm;
+            @bottom-right { content: counter(page) "/" counter(pages); font: 9pt serif; color: #666; }
+          }
+          * { box-sizing: border-box; }
+          html { font: 11pt/1.24 "Times New Roman", "Liberation Serif", "Noto Serif", serif; color: #111; }
+          body { margin: 0; }
+          main { position: relative; }
+          .watermark { position: fixed; left: 50%; top: 49%; width: 122mm;
+            transform: translate(-50%, -50%) rotate(-28deg); opacity: .12; }
+          table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+          td, th { border: 1px solid #333; padding: 1mm 1.8mm; vertical-align: top; }
+          thead { display: table-header-group; }
+          tr { break-inside: avoid; }
+          p, td, th { overflow-wrap: anywhere; }
+          p { margin: 0 0 1.2mm; }
+          .form-header { margin-bottom: 6mm; }
+          .form-header td { padding: .6mm 1.5mm; vertical-align: middle; }
+          .form-header .logo { width: 31mm; text-align: center; }
+          .logo img { width: 25mm; display: block; margin: auto; }
+          .form-header .form-title { text-align: center; font-weight: bold; font-size: 13pt; line-height: 1.45; }
+          .form-header .meta { width: 46mm; color: #444; font-size: 9pt; }
+          .section-caption { font-weight: bold; margin-top: 2mm; break-after: avoid; }
+          .members, .goods { width: 96%; margin: 0 auto 2mm; }
+          .members col:first-child, .goods th { width: 30%; }
+          .goods th { text-align: left; }
+          .center { text-align: center; }
+          .multiline { white-space: pre-wrap; }
+          .categories { display: flex; flex-wrap: wrap; justify-content: space-evenly; gap: 2mm 4mm;
+            margin: 3mm 0; font-size: 10pt; font-weight: bold; font-style: italic; }
+          .categories span { white-space: nowrap; }
+          .box { display: inline-block; width: 2.7mm; height: 2.7mm; border: 1px solid #333;
+            font: 8pt/2.4mm "Arial", sans-serif; text-align: center; vertical-align: middle; }
+          .defects { margin-bottom: 5mm; }
+          .defects td { height: 8mm; }
+          .note-line { border-bottom: 1px dotted #555; min-height: 6mm; }
+          .note-line + p { margin-top: 2mm; }
+          .signature-headings, .signature-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8mm; text-align: center; }
+          .signature-headings { break-after: avoid; margin: 2mm 0; }
+          .signature-row { break-inside: avoid; min-height: 12mm; }
+        </style>
+      </head>
+      <body>
+        <img class="watermark" src="data:image/png;base64,${watermark}" alt="">
+        <main class="report-page">
+          <table class="form-header" aria-label="Thông tin biểu mẫu"><tbody>
+            <tr>
+              <td rowspan="3" class="logo"><img src="data:image/png;base64,${logo}" alt="DKPharma"></td>
+              <td rowspan="3" class="form-title">BIÊN BẢN XÁC MINH<br>TÌNH TRẠNG HÀNG HÓA</td>
+              <td class="meta">Mã số: BMSX301.02</td>
+            </tr>
+            <tr><td class="meta">Ngày hiệu lực: 29/11/2026</td></tr>
+            <tr><td class="meta">Lần ban hành: 02</td></tr>
+          </tbody></table>
+          <p><strong>Mã biên bản:</strong> ${recordCode}</p>
+          <p><strong>Hôm nay ngày:</strong> ${date.format(record.created_at)}</p>
+          <p><strong>Tại địa điểm:</strong> ${escapeHtml(record.location)}</p>
+          <p class="section-caption">Chúng tôi, thành viên tham gia xác minh gồm:</p>
+          <table class="members">
+            <colgroup><col><col></colgroup>
+            <thead><tr><th>Họ và tên</th><th>Bộ phận</th></tr></thead>
+            <tbody>${memberRows.join('')}</tbody>
+          </table>
+          <p class="section-caption">Tiến hành xác minh tình trạng hàng hóa sau:</p>
+          <table class="goods"><tbody>
+            <tr><th scope="row">Tên hàng hóa</th><td>${escapeHtml(receipt.item.item_name)} (${escapeHtml(receipt.item_code)})</td></tr>
+            <tr><th scope="row">Số lô</th><td>${escapeHtml(receipt.lot_number)}</td></tr>
+            <tr><th scope="row">Ngày giao nhận</th><td>${date.format(receipt.received_at)}</td></tr>
+            <tr><th scope="row">Số lượng thực tế</th><td>${quantity(receipt.actual_quantity, unit)}</td></tr>
+            <tr><th scope="row">Chứng từ</th><td>${quantity(receipt.quantity, unit)}</td></tr>
+          </tbody></table>
+          <p>Sau khi kiểm tra cảm quan hàng nhập kho, xác định các sai lỗi</p>
+          <div class="categories">${categories}</div>
+          <p>Các sai lỗi cụ thể và đề nghị phía nhà cung ứng khắc phục như sau:</p>
+          <table class="defects">
+            <colgroup><col style="width:8%"><col style="width:35%"><col style="width:21%"><col style="width:36%"></colgroup>
+            <thead><tr><th>STT</th><th>Sai lỗi phát hiện</th><th>Tỷ lệ sai lỗi</th><th>Đề nghị xử lý</th></tr></thead>
+            <tbody>${defectRows.length ? defectRows.join('') : '<tr><td colspan="4" class="center">Không có chi tiết lỗi.</td></tr>'}</tbody>
+          </table>
+          <p>Ghi chú khác:</p>
+          ${notes.length ? notes.join('') : '<div class="note-line"></div>'}
+          <p>Đề nghị nhà cung ứng xác minh và khắc phục các sai lỗi trên, và xem xét việc khắc phục cho các đơn hàng tiếp theo.</p>
+          <div class="signature-headings"><strong>CÁC THÀNH VIÊN</strong><strong>PHÒNG ĐBCL</strong></div>
+          ${Array.from(
+            { length: Math.max(1, participantSignatures.length) },
+            (_, index) =>
+              `<div class="signature-row"><div>${participantSignatures[index] ?? ''}</div><div>${index === 0 ? qaSignature : ''}</div></div>`,
+          ).join('')}
+        </main>
+      </body></html>`;
+    const filename = `bien-ban-xac-minh-${record.record_code.replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`;
+    return { filename, buffer: await this.renderer.render(html) };
+  }
+}

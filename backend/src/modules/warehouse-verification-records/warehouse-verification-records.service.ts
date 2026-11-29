@@ -210,6 +210,47 @@ export class WarehouseVerificationRecordsService {
     return { ...record, can_approve_qa: true };
   }
 
+  async detailForReceiptPdf(id: number, user: VerificationUser) {
+    const memberSelect = {
+      ...creatorSelect,
+      department: true,
+      position: true,
+    } as const;
+    const record = await this.prisma.warehouseVerificationRecords.findFirst({
+      where: { AND: [{ id }, recordScope(user)] },
+      select: {
+        record_code: true,
+        location: true,
+        created_at: true,
+        createdBy: { select: memberSelect },
+        warehouseReceiptItem: {
+          select: { ...receiptSelect, actual_quantity: true, unit: true },
+        },
+        participants: {
+          ...participantsInclude,
+          select: { user: { select: memberSelect }, approved_at: true },
+        },
+        details: {
+          orderBy: { id: 'asc' },
+          select: {
+            defect_type: true,
+            defect_description: true,
+            defect_rate: true,
+            proposed_action: true,
+            note: true,
+          },
+        },
+        ...qaApprovalSelect,
+      },
+    });
+    if (!record)
+      throw new NotFoundException('Không tìm thấy biên bản xác minh.');
+    if (!record.warehouseReceiptItem) {
+      throw new BadRequestException('Chỉ hỗ trợ xuất PDF cho hàng nhập kho.');
+    }
+    return { ...record, warehouseReceiptItem: record.warehouseReceiptItem };
+  }
+
   async update(
     id: number,
     { location, participant_user_ids }: UpdateVerificationRecordDto,

@@ -3,6 +3,7 @@
 import {
   Check,
   ChevronRight,
+  Download,
   Loader2,
   Pencil,
   Plus,
@@ -137,6 +138,7 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
   const [approvalError, setApprovalError] = useState("");
   const [qaApproving, setQaApproving] = useState(false);
   const [qaApprovalError, setQaApprovalError] = useState("");
+  const [exportingPdf, setExportingPdf] = useState(false);
   const receipt = record?.warehouseReceiptItem;
   const order = record?.productionOrder;
   const unit = receipt?.item.unit ?? order?.item.unit;
@@ -211,6 +213,26 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
     }
   }
 
+  async function exportPdf() {
+    if (!record || !receipt || exportingPdf) return;
+    setExportingPdf(true);
+    try {
+      const pdf = await service.exportPdf(id);
+      const url = URL.createObjectURL(pdf);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `bien-ban-xac-minh-${record.record_code}.pdf`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch {
+      toast.error("Không thể xuất biên bản PDF. Vui lòng thử lại.");
+    } finally {
+      setExportingPdf(false);
+    }
+  }
+
   return (
     <section aria-label="Chi tiết biên bản xác minh">
       <header className="flex w-full items-center justify-between gap-2 border-b border-gray-200 pb-2">
@@ -228,6 +250,24 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
           </span>
         </div>
         <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+          {receipt && !error && (
+            <Button
+              type="button"
+              variant="outline"
+              className="px-2 sm:px-3"
+              aria-label="Xuất PDF"
+              title="Xuất PDF"
+              disabled={exportingPdf}
+              onClick={() => void exportPdf()}
+            >
+              {exportingPdf ? (
+                <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <Download className="size-4" aria-hidden="true" />
+              )}
+              <span className="hidden sm:inline">Xuất PDF</span>
+            </Button>
+          )}
           {record && !error && (
             <Dialog open={editing} onOpenChange={setEditing}>
               <DialogTrigger asChild>

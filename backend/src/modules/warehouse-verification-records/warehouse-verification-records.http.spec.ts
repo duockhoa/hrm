@@ -6,6 +6,7 @@ import request from 'supertest';
 import { jwtAuthGuard } from 'src/guards/jwt-auth.guard';
 import { NetworkPolicyGuard } from 'src/guards/network-policy.guard';
 import { PrismaService } from 'src/prisma.service';
+import { ProductionOrderPdfRendererService } from '../production-orders/exports/production-order-pdf-renderer.service';
 import {
   findVerificationImage,
   removeVerificationImages,
@@ -31,6 +32,7 @@ const receipt = {
 };
 
 describe('Warehouse verification records HTTP API', () => {
+  const renderPdf = jest.fn();
   let app: INestApplication;
   const prisma = {
     users: { findMany: jest.fn(), count: jest.fn() },
@@ -78,6 +80,8 @@ describe('Warehouse verification records HTTP API', () => {
     })
       .overrideProvider(PrismaService)
       .useValue(prisma)
+      .overrideProvider(ProductionOrderPdfRendererService)
+      .useValue({ render: renderPdf })
       .overrideGuard(jwtAuthGuard)
       .useValue({
         canActivate(context: ExecutionContext) {
@@ -113,6 +117,84 @@ describe('Warehouse verification records HTTP API', () => {
   });
 
   afterAll(() => app.close());
+
+  it('downloads the receipt verification PDF with source data and escaped text', async () => {
+    const approvedAt = new Date('2026-11-29T08:00:00Z');
+    const creator = {
+      id: 5,
+      name: 'Người lập',
+      username: 'creator',
+      department: 'Kho',
+    };
+    prisma.warehouseVerificationRecords.findFirst.mockResolvedValue({
+      record_code: 'BMXM00009',
+      location: 'Kho <A>',
+      created_at: approvedAt,
+      createdBy: creator,
+      warehouseReceiptItem: {
+        ...receipt,
+        received_at: new Date(receipt.received_at),
+        actual_quantity: '0',
+        unit: null,
+      },
+      participants: [{ user: creator, approved_at: approvedAt }],
+      qa_approved_at: approvedAt,
+      qaApprovedBy: { name: 'Người duyệt', username: 'qa' },
+      details: [{ ...detailPayload, note: 'Ghi chú A & B' }],
+    });
+    renderPdf.mockResolvedValue(Buffer.from('%PDF-test'));
+
+    await request(app.getHttpServer())
+      .get(`${route}/9/pdf`)
+      .expect(200)
+      .expect('Content-Type', /application\/pdf/)
+      .expect(
+        'Content-Disposition',
+        'attachment; filename="bien-ban-xac-minh-BMXM00009.pdf"',
+      );
+
+    expect(prisma.warehouseVerificationRecords.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          AND: [
+            { id: 9 },
+            { OR: [{ warehouseReceiptItem: { is: { entered_by_id: 5 } } }] },
+          ],
+        },
+      }),
+    );
+    const html = renderPdf.mock.calls[0][0] as string;
+    for (const value of [
+      'BMXM00009',
+      'Kho &lt;A&gt;',
+      'Nguyên liệu A (NL-01)',
+      '28/11/2026',
+      '0 Cái',
+      '17,6 Cái',
+      '19,6%',
+      '✓',
+      'Ghi chú A &amp; B',
+      'Người duyệt',
+      'class="watermark" src="data:image/png;base64,',
+    ]) {
+      expect(html).toContain(value);
+    }
+    expect(html.match(/<td>Người lập<\/td>/g)).toHaveLength(1);
+  });
+
+  it('rejects PDF export for production records and respects record visibility', async () => {
+    prisma.warehouseVerificationRecords.findFirst
+      .mockResolvedValueOnce({
+        warehouseReceiptItem: null,
+      })
+      .mockResolvedValueOnce(null);
+    await request(app.getHttpServer())
+      .get(`${route}/9/pdf`)
+      .set('x-test-orders', 'true')
+      .expect(400);
+    await request(app.getHttpServer()).get(`${route}/9/pdf`).expect(404);
+    expect(renderPdf).not.toHaveBeenCalled();
+  });
 
   it.each([
     [1n, 'BMXM00001'],
