@@ -1862,7 +1862,7 @@ export class ProductionOrderExportService {
       ],
     );
     return {
-      buffer: await this.pdfRenderer.render(html),
+      buffer: await this.pdfRenderer.render(html, 120_000),
       contentType: 'application/pdf',
       filename: getProductionOrderFilename(productionOrder)
         .replace(/^Lenh san xuat/, 'Bao cao lo san xuat')

@@ -17,7 +17,7 @@ export class ProductionOrderPdfRendererService {
   private readonly logger = new Logger(ProductionOrderPdfRendererService.name);
   private rendering = false;
 
-  async render(html: string): Promise<Buffer> {
+  async render(html: string, renderTimeoutMs = 30_000): Promise<Buffer> {
     // Bound memory usage on this API process; callers can retry a busy export.
     if (this.rendering) {
       throw new ServiceUnavailableException(
@@ -30,7 +30,7 @@ export class ProductionOrderPdfRendererService {
     try {
       browser = await chromium.launch({ headless: true, timeout: 60_000 });
       const page = await browser.newPage({ javaScriptEnabled: false });
-      page.setDefaultTimeout(60_000);
+      page.setDefaultTimeout(Math.max(60_000, renderTimeoutMs));
       // No URLs from document contents may access the network or local files, except for web fonts.
       await page.route('**/*', (route) => {
         const url = route.request().url();
@@ -318,7 +318,7 @@ export class ProductionOrderPdfRendererService {
         new Promise<never>((_, reject) => {
           timer = setTimeout(
             () => reject(new Error('PDF rendering timed out')),
-            30_000,
+            renderTimeoutMs,
           );
         }),
       ]);
