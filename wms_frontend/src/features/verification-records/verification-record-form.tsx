@@ -26,18 +26,12 @@ import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import type { RecordListPage } from "@/hooks/use-infinite-record-list";
 import { API_ROUTES } from "@/lib/api-routes";
 import service, {
-  type VerificationDefectDraft,
   type VerificationParticipant,
   type VerificationSubject,
 } from "@/services/warehouse-verification-records.service";
 import useUserStore from "@/store/user.store";
-import {
-  readVerificationDefect,
-  validateVerificationDefect,
-} from "./verification-defect-fields";
 import VerificationDefectTable, {
   type VerificationDefectRow,
-  verificationDefectRowPrefix,
 } from "./verification-defect-table";
 import VerificationParticipantPicker from "./verification-participant-picker";
 import {
@@ -103,7 +97,6 @@ export default function VerificationRecordForm({
     [],
   );
   const [defectRows, setDefectRows] = useState<VerificationDefectRow[]>([]);
-  const [expandedDefectId, setExpandedDefectId] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
   const formRef = useRef<HTMLFormElement>(null);
@@ -167,24 +160,10 @@ export default function VerificationRecordForm({
       );
       return;
     }
-    const form = new FormData(event.currentTarget);
-    const defects: VerificationDefectDraft[] = [];
-    let imageCount = 0;
-    for (const [index, { id, files }] of defectRows.entries()) {
-      const detail = readVerificationDefect(
-        form,
-        verificationDefectRowPrefix(id),
-      );
-      if (!files.length && !Object.values(detail).some(Boolean)) continue;
-      const error = validateVerificationDefect(detail);
-      if (error) {
-        setExpandedDefectId(id);
-        setSaveError(`Lỗi ${index + 1}. ${error}`);
-        return;
-      }
-      defects.push({ detail, files });
-      imageCount += files.length;
-    }
+    const imageCount = defectRows.reduce(
+      (count, { files }) => count + files.length,
+      0,
+    );
     if (imageCount > MAX_RECEIPT_IMAGES_PER_UPLOAD) {
       setSaveError(
         `Mỗi biên bản được lưu tối đa ${MAX_RECEIPT_IMAGES_PER_UPLOAD} ảnh minh chứng trong lần tạo.`,
@@ -203,7 +182,7 @@ export default function VerificationRecordForm({
             ? { warehouse_receipt_item_id: subject.id }
             : { production_order_id: subject.id }),
         },
-        defects,
+        defectRows,
       );
       toast.success(`Đã tạo biên bản ${record.record_code}.`);
       onSaved();
@@ -411,8 +390,6 @@ export default function VerificationRecordForm({
           <VerificationDefectTable
             rows={defectRows}
             setRows={setDefectRows}
-            expandedId={expandedDefectId}
-            onExpandedChange={setExpandedDefectId}
             disabled={saving}
           />
           <div className="space-y-2">

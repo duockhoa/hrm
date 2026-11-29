@@ -1,8 +1,9 @@
 "use client";
 
-import { ChevronUp, Pencil, Plus, Trash2 } from "lucide-react";
-import { Fragment, useRef, type Dispatch, type SetStateAction } from "react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
+import { useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
 import {
   Table,
   TableBody,
@@ -12,50 +13,51 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import {
-  type VerificationDefectInput,
+  type VerificationDefectDraft,
   verificationDefectLabels,
 } from "@/services/warehouse-verification-records.service";
-import VerificationDefectFields, {
-  readVerificationDefect,
-} from "./verification-defect-fields";
+import VerificationDefectDialog from "./verification-defect-dialog";
 
-export type VerificationDefectRow = {
-  id: number;
-  files: File[];
-  preview?: VerificationDefectInput;
-};
+export type VerificationDefectRow = VerificationDefectDraft & { id: number };
 
-export const verificationDefectRowPrefix = (id: number) => `defect-${id}.`;
+type Editor = { row: VerificationDefectRow | null };
 
 export default function VerificationDefectTable({
   rows,
   setRows,
-  expandedId,
-  onExpandedChange,
   disabled,
 }: {
   rows: VerificationDefectRow[];
   setRows: Dispatch<SetStateAction<VerificationDefectRow[]>>;
-  expandedId: number | null;
-  onExpandedChange: (id: number | null) => void;
   disabled: boolean;
 }) {
+  const [editor, setEditor] = useState<Editor | null>(null);
+  const opener = useRef<HTMLButtonElement | null>(null);
   const nextId = useRef(1);
 
-  function addRow() {
-    const id = nextId.current;
-    nextId.current = id + 1;
-    setRows((current) => [...current, { id, files: [] }]);
-    onExpandedChange(id);
+  function openEditor(
+    button: HTMLButtonElement,
+    row: VerificationDefectRow | null,
+  ) {
+    opener.current = button;
+    setEditor({ row });
   }
 
-  function updateRow(
-    id: number,
-    changes: Partial<Omit<VerificationDefectRow, "id">>,
-  ) {
-    setRows((current) =>
-      current.map((row) => (row.id === id ? { ...row, ...changes } : row)),
-    );
+  function saveDraft(draft: VerificationDefectDraft) {
+    if (!editor) return;
+    const row = editor.row;
+    if (row) {
+      setRows((current) =>
+        current.map((entry) =>
+          entry.id === row.id ? { id: row.id, ...draft } : entry,
+        ),
+      );
+    } else {
+      const id = nextId.current;
+      nextId.current = id + 1;
+      setRows((current) => [...current, { id, ...draft }]);
+    }
+    setEditor(null);
   }
 
   return (
@@ -75,7 +77,8 @@ export default function VerificationDefectTable({
           variant="outline"
           size="sm"
           disabled={disabled}
-          onClick={addRow}
+          aria-haspopup="dialog"
+          onClick={(event) => openEditor(event.currentTarget, null)}
         >
           <Plus className="size-4" /> Thêm lỗi
         </Button>
@@ -110,100 +113,71 @@ export default function VerificationDefectTable({
                 </TableCell>
               </TableRow>
             )}
-            {rows.map(({ id, files, preview }, index) => {
-              const expanded = expandedId === id;
-              const number = index + 1;
-              const editorId = `verification-create-defect-${id}`;
-              const namePrefix = verificationDefectRowPrefix(id);
-              return (
-                <Fragment key={id}>
-                  <TableRow>
-                    <TableCell>{number}</TableCell>
-                    <TableCell className="whitespace-normal wrap-anywhere">
-                      <span className="line-clamp-2">
-                        {preview?.defect_description || "—"}
-                      </span>
-                    </TableCell>
-                    <TableCell className="hidden sm:table-cell">
-                      {preview?.defect_quantity || "—"}
-                    </TableCell>
-                    <TableCell className="hidden whitespace-normal sm:table-cell">
-                      {preview?.defect_type
-                        ? verificationDefectLabels[preview.defect_type]
-                        : "—"}
-                    </TableCell>
-                    <TableCell className="px-1 text-right">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={
-                          expanded
-                            ? `Thu gọn lỗi ${number}`
-                            : `Nhập chi tiết lỗi ${number}`
-                        }
-                        aria-controls={editorId}
-                        aria-expanded={expanded}
-                        disabled={disabled}
-                        onClick={() => onExpandedChange(expanded ? null : id)}
-                      >
-                        {expanded ? <ChevronUp /> : <Pencil />}
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        className="text-destructive"
-                        aria-label={`Bỏ lỗi ${number}`}
-                        disabled={disabled}
-                        onClick={() => {
-                          setRows((current) =>
-                            current.filter((row) => row.id !== id),
-                          );
-                          if (expanded) onExpandedChange(null);
-                        }}
-                      >
-                        <Trash2 />
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                  <TableRow
-                    id={editorId}
-                    hidden={!expanded}
-                    onChange={(event) => {
-                      const form = event.currentTarget.closest("form");
-                      if (form) {
-                        updateRow(id, {
-                          preview: readVerificationDefect(
-                            new FormData(form),
-                            namePrefix,
-                          ),
-                        });
-                      }
-                    }}
+            {rows.map((row, index) => (
+              <TableRow key={row.id}>
+                <TableCell>{index + 1}</TableCell>
+                <TableCell className="whitespace-normal wrap-anywhere">
+                  <span className="line-clamp-2">
+                    {row.detail.defect_description}
+                  </span>
+                </TableCell>
+                <TableCell className="hidden whitespace-normal wrap-anywhere sm:table-cell">
+                  {row.detail.defect_quantity}
+                </TableCell>
+                <TableCell className="hidden whitespace-normal sm:table-cell">
+                  {verificationDefectLabels[row.detail.defect_type]}
+                </TableCell>
+                <TableCell className="px-1 text-right">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={`Sửa lỗi ${index + 1}`}
+                    aria-haspopup="dialog"
+                    disabled={disabled}
+                    onClick={(event) => openEditor(event.currentTarget, row)}
                   >
-                    <TableCell
-                      colSpan={5}
-                      className="bg-muted/30 p-3 whitespace-normal"
-                    >
-                      <VerificationDefectFields
-                        idPrefix={editorId}
-                        namePrefix={namePrefix}
-                        files={files}
-                        disabled={disabled}
-                        required={false}
-                        onFilesChange={(nextFiles) =>
-                          updateRow(id, { files: nextFiles })
-                        }
-                      />
-                    </TableCell>
-                  </TableRow>
-                </Fragment>
-              );
-            })}
+                    <Pencil />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    className="text-destructive"
+                    aria-label={`Bỏ lỗi ${index + 1}`}
+                    disabled={disabled}
+                    onClick={() =>
+                      setRows((current) =>
+                        current.filter((entry) => entry.id !== row.id),
+                      )
+                    }
+                  >
+                    <Trash2 />
+                  </Button>
+                </TableCell>
+              </TableRow>
+            ))}
           </TableBody>
         </Table>
       </div>
+      <Dialog
+        open={editor !== null}
+        onOpenChange={(open) => {
+          if (!open) setEditor(null);
+        }}
+      >
+        {editor && (
+          <VerificationDefectDialog
+            initialDraft={editor.row ?? undefined}
+            onClose={() => setEditor(null)}
+            onSaveDraft={saveDraft}
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              opener.current?.focus();
+            }}
+          />
+        )}
+      </Dialog>
     </section>
   );
 }

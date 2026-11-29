@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 import useSWR from "swr";
+import AuthenticatedImage from "@/components/authenticated-image/authenticated-image";
 import FieldDisplay from "@/components/field-display/field-display";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -17,7 +18,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { ReceiptImageGallery } from "@/features/warehouse-receipt-items/receipt-image-picker";
 import { API_ROUTES } from "@/lib/api-routes";
 import service, {
   type VerificationDefect,
@@ -39,6 +39,10 @@ const fieldPanelClass =
 
 const quantityFormatter = new Intl.NumberFormat("vi-VN", {
   maximumFractionDigits: 3,
+});
+const defectRateFormatter = new Intl.NumberFormat("vi-VN", {
+  style: "percent",
+  maximumFractionDigits: 2,
 });
 
 export default function VerificationRecordDetail({ id }: { id: number }) {
@@ -192,6 +196,170 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
                 lable="Người lập"
                 value={record.createdBy.name || record.createdBy.username}
               />
+              <FieldDisplay
+                lable="Thời điểm tạo"
+                value={formatVerificationDate(record.created_at)}
+              />
+              {receipt || order ? (
+                <div className="flex flex-col gap-3 border-t pt-3 md:gap-4 md:pt-4">
+                  {order && (
+                    <FieldDisplay
+                      lable="Mã lệnh sản xuất"
+                      value={order.production_order_code || `#${order.id}`}
+                    />
+                  )}
+                  {subjectFields.map(([label, value]) => (
+                    <FieldDisplay
+                      key={label}
+                      lable={label}
+                      value={value || "—"}
+                    />
+                  ))}
+                  {order && (
+                    <FieldDisplay
+                      lable="Thời điểm tạo lệnh"
+                      value={formatVerificationDate(order.creation_date)}
+                    />
+                  )}
+                </div>
+              ) : (
+                <FieldDisplay lable="Đối tượng xác minh" value="—" />
+              )}
+            </section>
+
+            <section
+              aria-labelledby="verification-defects-heading"
+              className={fieldPanelClass}
+            >
+              <h2 id="verification-defects-heading" className="font-semibold">
+                Chi tiết lỗi
+              </h2>
+              <div className="rounded-md border">
+                <Table
+                  aria-labelledby="verification-defects-heading"
+                  className="min-w-[800px] table-fixed"
+                >
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead scope="col">Lỗi phát hiện</TableHead>
+                      <TableHead
+                        scope="col"
+                        className="w-20 text-right whitespace-normal"
+                      >
+                        Số lượng xác minh
+                      </TableHead>
+                      <TableHead
+                        scope="col"
+                        className="w-16 text-right whitespace-normal"
+                      >
+                        Số lượng lỗi
+                      </TableHead>
+                      <TableHead
+                        scope="col"
+                        className="w-16 text-right whitespace-normal"
+                      >
+                        Tỉ lệ lỗi
+                      </TableHead>
+                      <TableHead scope="col" className="w-24">Loại sai lỗi</TableHead>
+                      <TableHead scope="col" className="w-28">Đề nghị xử lý</TableHead>
+                      <TableHead scope="col" className="w-24">Ghi chú</TableHead>
+                      <TableHead scope="col" className="w-24 whitespace-normal">
+                        Ảnh minh chứng
+                      </TableHead>
+                      <TableHead scope="col" className="w-[76px]">
+                        <span className="sr-only">Thao tác</span>
+                      </TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {defects.length === 0 && (
+                      <TableRow>
+                        <TableCell colSpan={9} className="text-muted-foreground">
+                          Chưa có chi tiết lỗi.
+                        </TableCell>
+                      </TableRow>
+                    )}
+                    {defects.map((defect) => {
+                      const verified = Number(defect.verified_quantity);
+                      const defective = Number(defect.defect_quantity);
+                      const images = verificationImageGallery(id, defect);
+                      return (
+                        <TableRow key={defect.id}>
+                          <TableCell className="align-top font-medium whitespace-pre-wrap wrap-anywhere">
+                            {defect.defect_description}
+                          </TableCell>
+                          <TableCell className="text-right align-top whitespace-normal wrap-anywhere tabular-nums">
+                            {quantityFormatter.format(verified)}
+                          </TableCell>
+                          <TableCell className="text-right align-top whitespace-normal wrap-anywhere tabular-nums">
+                            {quantityFormatter.format(defective)}
+                          </TableCell>
+                          <TableCell className="text-right align-top tabular-nums">
+                            {verified > 0 && Number.isFinite(defective)
+                              ? defectRateFormatter.format(defective / verified)
+                              : "—"}
+                          </TableCell>
+                          <TableCell className="align-top whitespace-normal">
+                            {verificationDefectLabels[defect.defect_type]}
+                          </TableCell>
+                          <TableCell className="align-top whitespace-pre-wrap wrap-anywhere">
+                            {defect.proposed_action || "—"}
+                          </TableCell>
+                          <TableCell className="align-top whitespace-pre-wrap wrap-anywhere">
+                            {defect.note || "—"}
+                          </TableCell>
+                          <TableCell className="align-top">
+                            {images.length ? (
+                              <div className="flex flex-wrap gap-1">
+                                {images.map((image) => (
+                                  <AuthenticatedImage
+                                    key={image.id}
+                                    src={`${image.file_path}?thumbnail=true`}
+                                    alt={image.original_name}
+                                    width={36}
+                                    height={36}
+                                    className="size-9"
+                                  />
+                                ))}
+                              </div>
+                            ) : (
+                              "—"
+                            )}
+                          </TableCell>
+                          <TableCell className="px-1 text-right align-top">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label={`Sửa lỗi ${defect.defect_description}`}
+                              title="Sửa chi tiết lỗi"
+                              onClick={() => setAction({ type: "edit", defect })}
+                            >
+                              <Pencil className="size-4" />
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-sm"
+                              className="text-red-600"
+                              aria-label={`Xóa lỗi ${defect.defect_description}`}
+                              title="Xóa chi tiết lỗi"
+                              onClick={() => setAction({ type: "delete", defect })}
+                            >
+                              <Trash2 className="size-4" />
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </div>
+            </section>
+            <section
+              aria-label="Phê duyệt biên bản xác minh"
+              className={fieldPanelClass}
+            >
               <div className="rounded-md border">
                 <Table aria-label="Người tham gia xác minh">
                   <TableHeader>
@@ -264,118 +432,7 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
                   {approvalError}
                 </p>
               )}
-              <FieldDisplay
-                lable="Thời điểm tạo"
-                value={formatVerificationDate(record.created_at)}
-              />
-              {receipt || order ? (
-                <div className="flex flex-col gap-3 border-t pt-3 md:gap-4 md:pt-4">
-                  {order && (
-                    <FieldDisplay
-                      lable="Mã lệnh sản xuất"
-                      value={order.production_order_code || `#${order.id}`}
-                    />
-                  )}
-                  {subjectFields.map(([label, value]) => (
-                    <FieldDisplay
-                      key={label}
-                      lable={label}
-                      value={value || "—"}
-                    />
-                  ))}
-                  {order && (
-                    <FieldDisplay
-                      lable="Thời điểm tạo lệnh"
-                      value={formatVerificationDate(order.creation_date)}
-                    />
-                  )}
-                </div>
-              ) : (
-                <FieldDisplay lable="Đối tượng xác minh" value="—" />
-              )}
             </section>
-
-            <div className={fieldPanelClass}>
-              <h2 className="border-b pb-2 font-semibold">
-                Chi tiết lỗi
-              </h2>
-              {defects.length === 0 ? (
-                <p className="text-gray-600">Chưa có chi tiết lỗi.</p>
-              ) : (
-                defects.map((defect) => (
-                  <article
-                    key={defect.id}
-                    className="flex flex-col gap-3 border-b pb-3 last:border-b-0 last:pb-0"
-                  >
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <h3 className="min-w-0 flex-1 break-words font-semibold">
-                        {defect.defect_description}
-                      </h3>
-                      <div className="flex shrink-0 gap-1">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label={`Sửa lỗi ${defect.defect_description}`}
-                          title="Sửa chi tiết lỗi"
-                          onClick={() => setAction({ type: "edit", defect })}
-                        >
-                          <Pencil className="size-4" />
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-sm"
-                          className="text-red-600"
-                          aria-label={`Xóa lỗi ${defect.defect_description}`}
-                          title="Xóa chi tiết lỗi"
-                          onClick={() => setAction({ type: "delete", defect })}
-                        >
-                          <Trash2 className="size-4" />
-                        </Button>
-                      </div>
-                    </div>
-                    <FieldDisplay
-                      lable="Số lượng xác minh"
-                      value={quantityFormatter.format(
-                        Number(defect.verified_quantity),
-                      )}
-                    />
-                    <FieldDisplay
-                      lable="Số lượng lỗi"
-                      value={quantityFormatter.format(
-                        Number(defect.defect_quantity),
-                      )}
-                    />
-                    <FieldDisplay
-                      lable="Loại sai lỗi"
-                      value={verificationDefectLabels[defect.defect_type]}
-                    />
-                    <FieldDisplay
-                      lable="Đề nghị xử lý"
-                      value={defect.proposed_action || "—"}
-                    />
-                    <FieldDisplay lable="Ghi chú" value={defect.note || "—"} />
-                    {!!defect.images?.length && (
-                      <div className="space-y-2">
-                        <h4 className="font-medium">Ảnh minh chứng</h4>
-                        <ReceiptImageGallery
-                          images={verificationImageGallery(id, defect)}
-                        />
-                      </div>
-                    )}
-                    <FieldDisplay
-                      lable="Người nhập"
-                      value={defect.createdBy.name || defect.createdBy.username}
-                    />
-                    <FieldDisplay
-                      lable="Thời điểm nhập"
-                      value={formatVerificationDate(defect.created_at)}
-                    />
-                  </article>
-                ))
-              )}
-            </div>
           </>
         )}
       </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import { type FormEvent, useState } from "react";
+import { type ComponentProps, type FormEvent, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/dialog";
 import service, {
   type VerificationDefect,
+  type VerificationDefectDraft,
 } from "@/services/warehouse-verification-records.service";
 import VerificationDefectFields, {
   readVerificationDefect,
@@ -25,39 +26,56 @@ import {
 type DefectAction =
   { type: "add" } | { type: "edit" | "delete"; defect: VerificationDefect };
 
-export default function VerificationDefectDialog({
-  recordId,
-  action,
-  onClose,
-  onSaved,
-}: {
-  recordId: number;
-  action: DefectAction;
+type VerificationDefectDialogProps = {
   onClose: () => void;
-  onSaved: (defect: VerificationDefect | null, removedId?: number) => void;
-}) {
+} & (
+  | {
+      recordId: number;
+      action: DefectAction;
+      onSaved: (defect: VerificationDefect | null, removedId?: number) => void;
+    }
+  | {
+      initialDraft?: VerificationDefectDraft;
+      onSaveDraft: (draft: VerificationDefectDraft) => void;
+      onCloseAutoFocus: ComponentProps<
+        typeof DialogContent
+      >["onCloseAutoFocus"];
+    }
+);
+
+export default function VerificationDefectDialog(
+  props: VerificationDefectDialogProps,
+) {
+  const { onClose } = props;
+  const draftMode = "onSaveDraft" in props;
+  const action = draftMode ? undefined : props.action;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [files, setFiles] = useState<File[]>([]);
+  const [files, setFiles] = useState<File[]>(
+    draftMode ? (props.initialDraft?.files ?? []) : [],
+  );
   const [removedImageIds, setRemovedImageIds] = useState<number[]>([]);
-  const defect = "defect" in action ? action.defect : undefined;
-  const deleting = action.type === "delete";
-  const images = defect
-    ? verificationImageGallery(recordId, defect).filter(
-        (image) => !removedImageIds.includes(image.id),
-      )
-    : [];
+  const defect = action && "defect" in action ? action.defect : undefined;
+  const deleting = action?.type === "delete";
+  const initialValue = draftMode ? props.initialDraft?.detail : defect;
+  const images =
+    !draftMode && defect
+      ? verificationImageGallery(props.recordId, defect).filter(
+          (image) => !removedImageIds.includes(image.id),
+        )
+      : [];
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    event.stopPropagation();
     if (busy) return;
     setError("");
-    if (deleting && defect) {
+    if (!draftMode && deleting && defect) {
       setBusy(true);
       try {
-        await service.deleteDefect(recordId, defect.id);
+        await service.deleteDefect(props.recordId, defect.id);
         toast.success("Đã xóa chi tiết lỗi.");
-        onSaved(null, defect.id);
+        props.onSaved(null, defect.id);
       } catch (error) {
         setError(verificationError(error, "Không thể xóa chi tiết lỗi."));
       } finally {
@@ -72,22 +90,26 @@ export default function VerificationDefectDialog({
       setError(validationError);
       return;
     }
+    if (draftMode) {
+      props.onSaveDraft({ detail: payload, files });
+      return;
+    }
 
     setBusy(true);
     try {
       const saved = defect
         ? await service.updateDefect(
-            recordId,
+            props.recordId,
             defect.id,
             payload,
             files,
             removedImageIds,
           )
-        : await service.createDefect(recordId, payload, files);
+        : await service.createDefect(props.recordId, payload, files);
       toast.success(
         defect ? "Đã cập nhật chi tiết lỗi." : "Đã thêm chi tiết lỗi.",
       );
-      onSaved(saved);
+      props.onSaved(saved);
     } catch (error) {
       setError(verificationError(error, "Không thể lưu chi tiết lỗi."));
     } finally {
@@ -99,6 +121,7 @@ export default function VerificationDefectDialog({
     <DialogContent
       className="max-h-[calc(100dvh-2rem)] overflow-x-hidden overflow-y-auto"
       showCloseButton={!busy}
+      onCloseAutoFocus={draftMode ? props.onCloseAutoFocus : undefined}
       onInteractOutside={(event) => {
         if (busy) event.preventDefault();
       }}
@@ -110,7 +133,7 @@ export default function VerificationDefectDialog({
         <DialogTitle>
           {deleting
             ? "Xóa chi tiết lỗi"
-            : defect
+            : initialValue
               ? "Sửa chi tiết lỗi"
               : "Thêm chi tiết lỗi"}
         </DialogTitle>
@@ -123,7 +146,7 @@ export default function VerificationDefectDialog({
       <form onSubmit={submit} className="min-w-0 space-y-4">
         {!deleting && (
           <VerificationDefectFields
-            initialValue={defect}
+            initialValue={initialValue}
             files={files}
             images={images}
             disabled={busy}

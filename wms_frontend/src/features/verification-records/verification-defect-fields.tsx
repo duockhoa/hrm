@@ -11,12 +11,8 @@ import {
   verificationDefectLabels,
 } from "@/services/warehouse-verification-records.service";
 
-export function readVerificationDefect(
-  form: FormData,
-  namePrefix = "",
-): VerificationDefectInput {
-  const readText = (name: string) =>
-    String(form.get(namePrefix + name) ?? "").trim();
+export function readVerificationDefect(form: FormData): VerificationDefectInput {
+  const readText = (name: string) => String(form.get(name) ?? "").trim();
   return {
     verified_quantity: readText("verified_quantity").replace(",", "."),
     defect_quantity: readText("defect_quantity").replace(",", "."),
@@ -45,69 +41,63 @@ export function validateVerificationDefect(payload: VerificationDefectInput) {
 }
 
 export default function VerificationDefectFields({
-  idPrefix = "verification-defect",
-  namePrefix = "",
   initialValue,
   files,
   images = [],
   disabled,
-  required = true,
   onFilesChange,
   onRemoveImage,
 }: {
-  idPrefix?: string;
-  namePrefix?: string;
   initialValue?: VerificationDefectInput;
   files: File[];
   images?: ComponentProps<typeof ReceiptImagePicker>["images"];
   disabled: boolean;
-  required?: boolean;
   onFilesChange: (files: File[]) => void;
   onRemoveImage?: (id: number) => void;
 }) {
   return (
     <fieldset disabled={disabled} className="min-w-0 space-y-4">
       <div className="space-y-2">
-        <Label htmlFor={`${idPrefix}-verified`}>Số lượng xác minh</Label>
+        <Label htmlFor="verification-defect-verified">Số lượng xác minh</Label>
         <Input
-          id={`${idPrefix}-verified`}
-          name={namePrefix + "verified_quantity"}
+          id="verification-defect-verified"
+          name="verified_quantity"
           inputMode="decimal"
           defaultValue={initialValue?.verified_quantity}
-          required={required}
+          required
         />
       </div>
       <div className="space-y-2">
-        <Label htmlFor={`${idPrefix}-description`}>Lỗi phát hiện</Label>
+        <Label htmlFor="verification-defect-description">Lỗi phát hiện</Label>
         <Textarea
-          id={`${idPrefix}-description`}
+          id="verification-defect-description"
           className="resize-y"
-          name={namePrefix + "defect_description"}
+          name="defect_description"
           defaultValue={initialValue?.defect_description}
           maxLength={10000}
-          required={required}
+          required
         />
       </div>
       <div className="space-y-2">
-        <Label htmlFor={`${idPrefix}-quantity`}>Số lượng lỗi</Label>
+        <Label htmlFor="verification-defect-quantity">Số lượng lỗi</Label>
         <Input
-          id={`${idPrefix}-quantity`}
-          name={namePrefix + "defect_quantity"}
+          id="verification-defect-quantity"
+          name="defect_quantity"
           inputMode="decimal"
           defaultValue={initialValue?.defect_quantity}
-          required={required}
+          required
         />
       </div>
       <div className="space-y-2">
-        <Label htmlFor={`${idPrefix}-type`}>Loại sai lỗi</Label>
+        <Label htmlFor="verification-defect-type">Loại sai lỗi</Label>
         <select
-          id={`${idPrefix}-type`}
-          name={namePrefix + "defect_type"}
+          id="verification-defect-type"
+          name="defect_type"
           className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
           defaultValue={initialValue?.defect_type || ""}
-          required={required}
+          required
         >
-          <option value="" disabled={required}>
+          <option value="" disabled>
             Chọn loại sai lỗi
           </option>
           {Object.entries(verificationDefectLabels).map(
@@ -120,21 +110,21 @@ export default function VerificationDefectFields({
         </select>
       </div>
       <div className="space-y-2">
-        <Label htmlFor={`${idPrefix}-action`}>Đề nghị xử lý</Label>
+        <Label htmlFor="verification-defect-action">Đề nghị xử lý</Label>
         <Textarea
-          id={`${idPrefix}-action`}
+          id="verification-defect-action"
           className="resize-y"
-          name={namePrefix + "proposed_action"}
+          name="proposed_action"
           defaultValue={initialValue?.proposed_action ?? ""}
           maxLength={10000}
         />
       </div>
       <div className="space-y-2">
-        <Label htmlFor={`${idPrefix}-note`}>Ghi chú</Label>
+        <Label htmlFor="verification-defect-note">Ghi chú</Label>
         <Textarea
-          id={`${idPrefix}-note`}
+          id="verification-defect-note"
           className="resize-y"
-          name={namePrefix + "note"}
+          name="note"
           defaultValue={initialValue?.note ?? ""}
           maxLength={10000}
         />
