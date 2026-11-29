@@ -17,6 +17,7 @@ import service, {
 import VerificationDefectDialog, {
   type DefectAction,
 } from "./verification-defect-dialog";
+import VerificationParticipantAvatar from "./verification-participant-avatar";
 import {
   formatVerificationDate,
   verificationError,
@@ -169,9 +170,23 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
               <FieldDisplay
                 lable="Người tham gia"
                 value={
-                  record.participants
-                    ?.map(({ user }) => user.name || user.username)
-                    .join(", ") || "—"
+                  record.participants?.length ? (
+                    <span className="flex flex-wrap gap-x-3 gap-y-1.5">
+                      {record.participants.map(({ user }) => (
+                        <span
+                          key={user.id}
+                          className="inline-flex max-w-full items-center gap-1.5"
+                        >
+                          <VerificationParticipantAvatar participant={user} />
+                          <span className="min-w-0">
+                            {user.name || user.username}
+                          </span>
+                        </span>
+                      ))}
+                    </span>
+                  ) : (
+                    "—"
+                  )
                 }
               />
               <FieldDisplay

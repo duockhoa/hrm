@@ -1,3 +1,4 @@
+import { isAxiosError } from "axios";
 import axiosClient from "@/lib/axios-client";
 import { API_ROUTES } from "@/lib/api-routes";
 import type { RecordListPage } from "@/hooks/use-infinite-record-list";
@@ -10,15 +11,20 @@ export type VerificationParticipant = {
   id: number;
   name: string;
   username: string;
+  avatar?: string | null;
 };
 
-export type VerificationSubject = {
+type VerificationSubjectRow = {
   id: number;
   item_code: string;
   item_name: string;
   lot_number: string;
   reference: string | null;
   date: string;
+};
+
+export type VerificationSubject = VerificationSubjectRow & {
+  type: VerificationSubjectType;
 };
 
 export type VerificationRecord = {
@@ -100,23 +106,74 @@ const warehouseVerificationRecordsService = {
     return (await axiosClient.get<VerificationRecordDetail>(routes.detail(id)))
       .data;
   },
-  async participantOptions(search: string, page: number) {
-    return (
-      await axiosClient.get<RecordListPage<VerificationParticipant>>(
-        routes.participantOptions,
-        { params: { search, page } },
-      )
-    ).data;
+  async participantOptions() {
+    const readPage = async (page: number) =>
+      (
+        await axiosClient.get<RecordListPage<VerificationParticipant>>(
+          routes.participantOptions,
+          { params: { page, limit: 300 } },
+        )
+      ).data;
+    const firstPage = await readPage(1);
+    const participants = new Map(
+      firstPage.data.map((participant) => [participant.id, participant]),
+    );
+    const pageCount = Math.ceil(firstPage.total / firstPage.limit);
+    for (let page = 2; page <= pageCount; page += 1) {
+      const { data } = await readPage(page);
+      for (const participant of data) {
+        participants.set(participant.id, participant);
+      }
+    }
+    return Array.from(participants.values());
   },
-  async subjects(type: VerificationSubjectType, search: string, page: number) {
-    return (
-      await axiosClient.get<RecordListPage<VerificationSubject>>(
-        routes.subjects,
-        {
-          params: { type, search, page },
-        },
-      )
-    ).data;
+  async subjects(
+    search: string,
+    page: number,
+  ): Promise<RecordListPage<VerificationSubject>> {
+    const types = ["receipt", "production_order"] as const;
+    const results = await Promise.allSettled(
+      types.map(async (type) => {
+        const { data } = await axiosClient.get<
+          RecordListPage<VerificationSubjectRow>
+        >(routes.subjects, { params: { type, search, page } });
+        return {
+          ...data,
+          data: data.data.map((subject) => ({ ...subject, type })),
+        };
+      }),
+    );
+    const pages = results.flatMap((result) => {
+      if (result.status === "fulfilled") return [result.value];
+      if (isAxiosError(result.reason) && result.reason.response?.status === 403) {
+        return [];
+      }
+      throw result.reason;
+    });
+    if (!pages.length) {
+      const denied = results.find((result) => result.status === "rejected");
+      throw denied?.reason;
+    }
+    // Both types advance together, so the longer list sets the last page.
+    const pagination = pages.reduce((longest, current) =>
+      current.total / current.limit > longest.total / longest.limit
+        ? current
+        : longest,
+    );
+    const subjects: VerificationSubject[] = [];
+    const rows = Math.max(...pages.map((result) => result.data.length));
+    for (let index = 0; index < rows; index += 1) {
+      for (const result of pages) {
+        const subject = result.data[index];
+        if (subject) subjects.push(subject);
+      }
+    }
+    return {
+      data: subjects,
+      page,
+      total: pagination.total,
+      limit: pagination.limit,
+    };
   },
   async create(payload: CreateVerificationRecord) {
     return (await axiosClient.post<VerificationRecord>(routes.base, payload))

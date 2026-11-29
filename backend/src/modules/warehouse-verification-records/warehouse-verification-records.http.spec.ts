@@ -229,7 +229,12 @@ describe('Warehouse verification records HTTP API', () => {
   });
 
   it('searches participant options by name or username using a limited projection', async () => {
-    const user = { id: 7, name: 'Nguyễn Văn A', username: 'van-a' };
+    const user = {
+      id: 7,
+      name: 'Nguyễn Văn A',
+      username: 'van-a',
+      avatar: 'https://example.com/avatar.png',
+    };
     prisma.users.findMany.mockResolvedValue([user]);
     prisma.users.count.mockResolvedValue(1);
     await request(app.getHttpServer())
@@ -245,7 +250,7 @@ describe('Warehouse verification records HTTP API', () => {
             { username: { contains: 'Văn' } },
           ],
         },
-        select: { id: true, name: true, username: true },
+        select: { id: true, name: true, username: true, avatar: true },
         take: 3,
       }),
     );
@@ -384,6 +389,13 @@ describe('Warehouse verification records HTTP API', () => {
       expect.objectContaining({
         include: expect.objectContaining({
           details: expect.objectContaining({ orderBy: { id: 'asc' } }),
+          participants: expect.objectContaining({
+            select: {
+              user: {
+                select: { id: true, name: true, username: true, avatar: true },
+              },
+            },
+          }),
         }),
       }),
     );

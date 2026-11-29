@@ -9,6 +9,7 @@ import { createPortal } from "react-dom";
 import useSWR, { useSWRConfig } from "swr";
 import {
   Check,
+  ClipboardCheck,
   FilePenLine,
   Loader2,
   Pencil,
@@ -19,6 +20,7 @@ import { toast } from "sonner";
 import DetailPanelHeader from "@/components/detail-panel-header/detail-panel-header";
 import EditHistoryButton from "@/features/edit-history/edit-history-button";
 import { RECEIPT_HISTORY_FIELDS } from "@/features/edit-history/warehouse-history-fields";
+import VerificationRecordForm from "@/features/verification-records/verification-record-form";
 import FieldDisplay from "@/components/field-display/field-display";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -28,6 +30,7 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
+  DialogTrigger,
 } from "@/components/ui/dialog";
 import warehouseReceiptItemsService, {
   RECEIPT_COUNTING_METHODS,
@@ -77,6 +80,7 @@ export default function ReceiptDetail({
   const [sapSaving, setSapSaving] = useState(false);
   const [sapConfirmOpen, setSapConfirmOpen] = useState(false);
   const [sapError, setSapError] = useState("");
+  const [verificationOpen, setVerificationOpen] = useState(false);
   const [labelSaving, setLabelSaving] = useState(false);
   const [labelError, setLabelError] = useState("");
 
@@ -260,7 +264,7 @@ export default function ReceiptDetail({
         showCloseButton={false}
         actions={!externalActionsContainer ? actions : undefined}
       />
-      <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-2 border-b border-gray-200 py-3">
+      <div className="flex flex-wrap items-start justify-center gap-x-3 gap-y-2 border-b border-gray-200 py-3">
         <button
           type="button"
           onClick={() => setDraftOpen(true)}
@@ -317,6 +321,36 @@ export default function ReceiptDetail({
             {sapSaving ? "Đang lưu..." : "nhập SAP"}
           </span>
         </button>
+        <Dialog open={verificationOpen} onOpenChange={setVerificationOpen}>
+          <DialogTrigger asChild>
+            <button
+              type="button"
+              className="group inline-flex cursor-pointer flex-col items-center p-0.5 md:p-1"
+            >
+              <span className="flex size-9 items-center justify-center rounded-full bg-blue-500 text-white group-hover:bg-blue-600 md:size-10">
+                <ClipboardCheck className="size-5" aria-hidden="true" />
+              </span>
+              <span className="mt-1 w-[90px] text-center text-xs font-semibold leading-tight text-gray-700 md:text-sm">
+                Tạo biên bản xác minh
+              </span>
+            </button>
+          </DialogTrigger>
+          {verificationOpen && (
+            <VerificationRecordForm
+              fixedSubject={{
+                type: "receipt",
+                id: data.id,
+                item_code: data.item_code,
+                item_name: data.item?.item_name || data.item_code,
+                lot_number: data.lot_number,
+                reference: null,
+                date: data.received_at,
+              }}
+              onCancel={() => setVerificationOpen(false)}
+              onSaved={() => setVerificationOpen(false)}
+            />
+          )}
+        </Dialog>
       </div>
       {labelError && (
         <p role="alert" className="mt-3 text-left text-sm text-red-600">

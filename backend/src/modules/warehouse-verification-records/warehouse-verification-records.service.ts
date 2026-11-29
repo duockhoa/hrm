@@ -48,6 +48,7 @@ const orderSelect = {
 } satisfies Prisma.ProductionOrdersSelect;
 
 const creatorSelect = { id: true, name: true, username: true } as const;
+const participantSelect = { ...creatorSelect, avatar: true } as const;
 const detailInclude = {
   createdBy: { select: creatorSelect },
   images: {
@@ -57,7 +58,7 @@ const detailInclude = {
 } as const;
 const participantsInclude = {
   orderBy: { id: 'asc' },
-  select: { user: { select: creatorSelect } },
+  select: { user: { select: participantSelect } },
 } satisfies Prisma.WarehouseVerificationRecords$participantsArgs;
 
 const recordInclude = {
@@ -211,7 +212,7 @@ export class WarehouseVerificationRecordsService {
       [
         this.prisma.users.findMany({
           where,
-          select: creatorSelect,
+          select: participantSelect,
           orderBy: [{ name: 'asc' }, { id: 'asc' }],
           skip: (page - 1) * limit,
           take: limit,
