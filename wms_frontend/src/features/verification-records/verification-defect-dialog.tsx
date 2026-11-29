@@ -122,7 +122,7 @@ export default function VerificationDefectDialog({
 
   return (
     <DialogContent
-      className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
+      className="max-h-[calc(100dvh-2rem)] overflow-x-hidden overflow-y-auto"
       showCloseButton={!busy}
       onInteractOutside={(event) => {
         if (busy) event.preventDefault();
@@ -145,9 +145,9 @@ export default function VerificationDefectDialog({
             : "Ghi nhận số lượng, loại sai lỗi và đề nghị xử lý."}
         </DialogDescription>
       </DialogHeader>
-      <form onSubmit={submit} className="space-y-4">
+      <form onSubmit={submit} className="min-w-0 space-y-4">
         {!deleting && (
-          <fieldset disabled={busy} className="space-y-4">
+          <fieldset disabled={busy} className="min-w-0 space-y-4">
             <div className="space-y-2">
               <Label htmlFor="verification-defect-verified">
                 Số lượng xác minh
@@ -166,6 +166,7 @@ export default function VerificationDefectDialog({
               </Label>
               <Textarea
                 id="verification-defect-description"
+                className="resize-y"
                 name="defect_description"
                 defaultValue={defect?.defect_description}
                 maxLength={10000}
@@ -207,6 +208,7 @@ export default function VerificationDefectDialog({
               <Label htmlFor="verification-defect-action">Đề nghị xử lý</Label>
               <Textarea
                 id="verification-defect-action"
+                className="resize-y"
                 name="proposed_action"
                 defaultValue={defect?.proposed_action ?? ""}
                 maxLength={10000}
@@ -216,6 +218,7 @@ export default function VerificationDefectDialog({
               <Label htmlFor="verification-defect-note">Ghi chú</Label>
               <Textarea
                 id="verification-defect-note"
+                className="resize-y"
                 name="note"
                 defaultValue={defect?.note ?? ""}
                 maxLength={10000}

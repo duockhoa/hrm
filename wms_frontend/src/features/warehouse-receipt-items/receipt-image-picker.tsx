@@ -5,7 +5,6 @@ import { Camera, ImageUp, X } from "lucide-react";
 import { toast } from "sonner";
 import AuthenticatedImage from "@/components/authenticated-image/authenticated-image";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   MAX_RECEIPT_IMAGES_PER_UPLOAD,
@@ -116,7 +115,7 @@ export default function ReceiptImagePicker({
   return (
     <div role="group" aria-label={label} className="space-y-2">
       <Label>{label}</Label>
-      <Input
+      <input
         ref={fileInputRef}
         type="file"
         accept={RECEIPT_IMAGE_ACCEPT}
@@ -129,7 +128,7 @@ export default function ReceiptImagePicker({
           event.target.value = "";
         }}
       />
-      <Input
+      <input
         ref={cameraInputRef}
         type="file"
         accept={RECEIPT_IMAGE_ACCEPT}
