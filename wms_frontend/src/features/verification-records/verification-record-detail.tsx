@@ -6,7 +6,6 @@ import {
   Loader2,
   Pencil,
   Plus,
-  ShieldCheck,
   Trash2,
   X,
 } from "lucide-react";
@@ -52,6 +51,74 @@ const fieldPanelClass =
 const quantityFormatter = new Intl.NumberFormat("vi-VN", {
   maximumFractionDigits: 3,
 });
+
+function VerificationSignatureCard({
+  title,
+  signedAt,
+  signedBy,
+  signing,
+  onSign,
+}: {
+  title?: string;
+  signedAt?: string | null;
+  signedBy?: string;
+  signing: boolean;
+  onSign?: () => void;
+}) {
+  return (
+    <div className="flex min-w-0 flex-col items-center rounded-md border p-4 text-center">
+      {title && <h4 className="font-semibold wrap-anywhere">{title}</h4>}
+      <div className="my-3 flex min-h-9 items-center">
+        {signedAt ? (
+          <span className="inline-flex items-center gap-2 font-medium text-emerald-700">
+            <span className="flex size-4 items-center justify-center rounded-sm bg-emerald-700 text-white">
+              <Check className="size-3.5" aria-hidden="true" />
+            </span>
+            Đã xác nhận
+          </span>
+        ) : onSign ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={signing}
+            onClick={onSign}
+          >
+            {signing ? (
+              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <span
+                className="size-4 rounded-sm border border-current"
+                aria-hidden="true"
+              />
+            )}
+            {signing ? "Đang xác nhận…" : "Xác nhận"}
+          </Button>
+        ) : (
+          <span className="text-muted-foreground">Chưa xác nhận</span>
+        )}
+      </div>
+      <dl className="mt-auto space-y-2">
+        {signedBy && (
+          <div>
+            <dt className="text-muted-foreground">Người xác nhận</dt>
+            <dd className="font-medium wrap-anywhere">{signedBy}</dd>
+          </div>
+        )}
+        <div>
+          <dt className="text-muted-foreground">Thời điểm xác nhận</dt>
+          <dd className="mt-1 font-medium">
+            {signedAt ? (
+              <time dateTime={signedAt}>{formatVerificationDate(signedAt)}</time>
+            ) : (
+              "—"
+            )}
+          </dd>
+        </div>
+      </dl>
+    </div>
+  );
+}
 
 export default function VerificationRecordDetail({ id }: { id: number }) {
   const {
@@ -115,9 +182,9 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
           },
         { revalidate: false },
       );
-      toast.success("Đã ký xác minh.");
+      toast.success("Đã xác nhận tham gia.");
     } catch (error) {
-      setApprovalError(verificationError(error, "Không thể ký xác minh."));
+      setApprovalError(verificationError(error, "Không thể xác nhận tham gia."));
     } finally {
       setApproving(false);
     }
@@ -133,10 +200,10 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
         (current) => current && { ...current, ...approval },
         { revalidate: false },
       );
-      toast.success("ĐBCL đã duyệt biên bản.");
+      toast.success("ĐBCL đã xác nhận biên bản.");
     } catch (error) {
       setQaApprovalError(
-        verificationError(error, "Không thể duyệt biên bản với vai trò ĐBCL."),
+        verificationError(error, "ĐBCL chưa thể xác nhận biên bản."),
       );
     } finally {
       setQaApproving(false);
@@ -188,18 +255,6 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
                 />
               )}
             </Dialog>
-          )}
-          {!error && record?.can_approve_qa && !record.qa_approved_at && (
-            <Button
-              type="button"
-              variant="outline"
-              className="px-2 sm:px-3"
-              disabled={qaApproving}
-              onClick={() => void approveQa()}
-            >
-              <ShieldCheck className="size-4" aria-hidden="true" />
-              {qaApproving ? "Đang duyệt…" : "ĐBCL Duyệt"}
-            </Button>
           )}
           {record && !error && (
             <Button
@@ -291,11 +346,6 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
                     value={formatVerificationDate(record.qa_approved_at)}
                   />
                 </>
-              )}
-              {qaApprovalError && (
-                <p role="alert" className="text-sm text-red-700">
-                  {qaApprovalError}
-                </p>
               )}
               {receipt || order ? (
                 <div className="flex flex-col gap-3 border-t pt-3 md:gap-4 md:pt-4">
@@ -503,81 +553,77 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
                 </Table>
               </div>
             </section>
-            {!!record.participants?.length && (
-              <section
-                aria-labelledby="verification-signatures-heading"
-                className={fieldPanelClass}
-              >
-                <h2
-                  id="verification-signatures-heading"
-                  className="font-semibold"
+            <section
+              aria-labelledby="verification-signatures-heading"
+              className={fieldPanelClass}
+            >
+              <h2 id="verification-signatures-heading" className="font-semibold">
+                Ký biên bản xác minh
+              </h2>
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))] items-start gap-4 md:gap-6">
+                <section
+                  aria-labelledby="verification-participant-signatures-heading"
+                  className="min-w-0 space-y-2"
                 >
-                  Ký xác minh
-                </h2>
-                <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] gap-3">
-                  {record.participants.map(({ user, approved_at }) => (
-                    <div
-                      key={user.id}
-                      className="flex min-w-0 flex-col items-center rounded-md border p-4 text-center"
-                    >
-                      <h3 className="font-semibold wrap-anywhere">
-                        {user.name || user.username}
-                      </h3>
-                      <div className="my-3 flex min-h-9 items-center">
-                        {!approved_at && user.id === currentUserId ? (
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            disabled={approving}
-                            onClick={() => void approveParticipant()}
-                          >
-                            {approving ? (
-                              <Loader2
-                                className="size-4 animate-spin"
-                                aria-hidden="true"
-                              />
-                            ) : (
-                              <span
-                                className="size-4 rounded-sm border border-current"
-                                aria-hidden="true"
-                              />
-                            )}
-                            {approving ? "Đang ký…" : "Ký xác minh"}
-                          </Button>
-                        ) : approved_at ? (
-                          <span className="inline-flex items-center gap-2 font-medium text-emerald-700">
-                            <span className="flex size-4 items-center justify-center rounded-sm bg-emerald-700 text-white">
-                              <Check className="size-3.5" aria-hidden="true" />
-                            </span>
-                            Đã ký
-                          </span>
-                        ) : (
-                          <span className="text-muted-foreground">Chưa ký</span>
-                        )}
-                      </div>
-                      <dl className="mt-auto">
-                        <dt className="text-muted-foreground">Thời điểm ký</dt>
-                        <dd className="mt-1 font-medium">
-                          {approved_at ? (
-                            <time dateTime={approved_at}>
-                              {formatVerificationDate(approved_at)}
-                            </time>
-                          ) : (
-                            "—"
-                          )}
-                        </dd>
-                      </dl>
+                  <h3
+                    id="verification-participant-signatures-heading"
+                    className="font-semibold"
+                  >
+                    Người tham gia xác nhận
+                  </h3>
+                  {record.participants?.length ? (
+                    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-2">
+                      {record.participants.map(({ user, approved_at }) => (
+                        <VerificationSignatureCard
+                          key={user.id}
+                          title={user.name || user.username}
+                          signedAt={approved_at}
+                          signing={approving && user.id === currentUserId}
+                          onSign={
+                            user.id === currentUserId
+                              ? () => void approveParticipant()
+                              : undefined
+                          }
+                        />
+                      ))}
                     </div>
-                  ))}
-                </div>
-                {approvalError && (
-                  <p role="alert" className="text-sm text-red-700">
-                    {approvalError}
-                  </p>
-                )}
-              </section>
-            )}
+                  ) : (
+                    <p className="text-muted-foreground">
+                      Chưa có người tham gia.
+                    </p>
+                  )}
+                  {approvalError && (
+                    <p role="alert" className="text-sm text-red-700">
+                      {approvalError}
+                    </p>
+                  )}
+                </section>
+                <section
+                  aria-labelledby="verification-qa-signature-heading"
+                  className="min-w-0 space-y-2"
+                >
+                  <h3
+                    id="verification-qa-signature-heading"
+                    className="font-semibold"
+                  >
+                    ĐBCL Xác nhận
+                  </h3>
+                  <VerificationSignatureCard
+                    signedAt={record.qa_approved_at}
+                    signedBy={
+                      record.qaApprovedBy?.name || record.qaApprovedBy?.username
+                    }
+                    signing={qaApproving}
+                    onSign={() => void approveQa()}
+                  />
+                  {qaApprovalError && (
+                    <p role="alert" className="text-sm text-red-700">
+                      {qaApprovalError}
+                    </p>
+                  )}
+                </section>
+              </div>
+            </section>
           </>
         )}
       </div>

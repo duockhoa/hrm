@@ -102,6 +102,10 @@ function xuatThanhPham() {
       .map((deviation) => deviation.deviation_content)
       .filter(Boolean)
       .join(", ");
+    const ghiChu = (item.note ?? "").trim();
+    const ghiChuTongKet = ghiChu
+      ? [formatDate(item.created_at), ghiChu].filter(Boolean).join(": ")
+      : "";
 
     return [
       formatDateTime(item.created_at), // A: Thời điểm nhập thành phẩm
@@ -126,34 +130,35 @@ function xuatThanhPham() {
       item.package_count ?? "", // P: Số kiện
       item.boxes_per_package ?? "", // Q: Số hộp trên kiện
       item.loose_box_count ?? "", // R: Số hộp lẻ
-      item.createdBy?.name || item.createdBy?.username || "", // S: Người nhập TP
-      formatDateTime(documentControl.batch_record_issued_at), // T: Cấp HSL giấy
-      formatDateTime(documentControl.batch_record_received_at), // U: Nhận HSL giấy
-      formatDateTime(documentControl.test_certificate_received_at), // V: Nhận PKN
-      formatDateTime(po.samplingRequests?.[0]?.sent_at), // W: Gửi PYC lấy mẫu
-      po.production_order_code || "", // X: Mã lệnh sản xuất
-      noiDungSaiLech, // Y: Sai lệch
-      po.change_content || "", // Z: Thay đổi
-      formatDateTime(po.productionGuide?.created_at), // AA: Tải hướng dẫn hoàn thiện
-      totalSampleQuantity(po.samplingRecords), // AB: Số lượng lấy mẫu
-      formatDateTime(po.lineClearanceChecks?.[0]?.created_at), // AC: Ngày dọn quang dây chuyền
-      formatDateTime(po.factoryReleaseReviews?.[0]?.created_at), // AD: Ngày duyệt xuất xưởng
-      po.packing_specification ?? "", // AE: Quy cách đóng gói
+      ghiChuTongKet, // S: Ghi chú tổng kết thành phẩm
+      item.createdBy?.name || item.createdBy?.username || "", // T: Người nhập TP
+      formatDateTime(documentControl.batch_record_issued_at), // U: Cấp HSL giấy
+      formatDateTime(documentControl.batch_record_received_at), // V: Nhận HSL giấy
+      formatDateTime(documentControl.test_certificate_received_at), // W: Nhận PKN
+      formatDateTime(po.samplingRequests?.[0]?.sent_at), // X: Gửi PYC lấy mẫu
+      po.production_order_code || "", // Y: Mã lệnh sản xuất
+      noiDungSaiLech, // Z: Sai lệch
+      po.change_content || "", // AA: Thay đổi
+      formatDateTime(po.productionGuide?.created_at), // AB: Tải hướng dẫn hoàn thiện
+      totalSampleQuantity(po.samplingRecords), // AC: Số lượng lấy mẫu
+      formatDateTime(po.lineClearanceChecks?.[0]?.created_at), // AD: Ngày dọn quang dây chuyền
+      formatDateTime(po.factoryReleaseReviews?.[0]?.created_at), // AE: Ngày duyệt xuất xưởng
+      po.packing_specification ?? "", // AF: Quy cách đóng gói
     ];
   });
 
-  // Giữ header dòng 1; chỉ xoá và ghi dữ liệu từ dòng 2, cột A:AE.
+  // Giữ tiêu đề dòng 1. Chỉ xóa và ghi dữ liệu từ dòng 2, cột A:AF.
+  const columnCount = 32;
   const oldRowCount = sheet.getLastRow() - 1;
 
   if (oldRowCount > 0) {
-    sheet.getRange(2, 1, oldRowCount, 31).clearContent();
+    sheet.getRange(2, 1, oldRowCount, columnCount).clearContent();
   }
 
   if (output.length > 0) {
     // Cột E giữ định dạng text để không mất số 0 đầu số lô.
     sheet.getRange(2, 5, output.length, 1).setNumberFormat("@");
 
-    // Ghi dữ liệu A:AE.
-    sheet.getRange(2, 1, output.length, 31).setValues(output);
+    sheet.getRange(2, 1, output.length, columnCount).setValues(output);
   }
 }
