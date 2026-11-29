@@ -1,10 +1,12 @@
 import { ExecutionContext, INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { Prisma } from '@prisma/client';
+import sharp from 'sharp';
 import request from 'supertest';
 import { jwtAuthGuard } from 'src/guards/jwt-auth.guard';
 import { NetworkPolicyGuard } from 'src/guards/network-policy.guard';
 import { PrismaService } from 'src/prisma.service';
+import { removeVerificationImages } from './verification-image-files';
 import { WarehouseVerificationRecordsModule } from './warehouse-verification-records.module';
 
 const route = '/warehouse-verification-records';
@@ -52,6 +54,7 @@ describe('Warehouse verification records HTTP API', () => {
       update: jest.fn(),
       delete: jest.fn(),
     },
+    warehouseVerificationDetailImages: { deleteMany: jest.fn() },
     $transaction: (
       queries: Promise<unknown>[] | ((tx: unknown) => Promise<unknown>),
     ): Promise<unknown> =>
@@ -414,6 +417,96 @@ describe('Warehouse verification records HTTP API', () => {
     ).not.toHaveBeenCalled();
   });
 
+  it('saves an uploaded image with the detail and serves it only through the scoped parent', async () => {
+    const detailRoute = `${route}/9/details/2`;
+    const image = await sharp({
+      create: { width: 12, height: 12, channels: 3, background: 'red' },
+    })
+      .png()
+      .toBuffer();
+    const files: { storage_key: string }[] = [];
+    prisma.warehouseVerificationRecords.findFirst.mockResolvedValue({ id: 9 });
+    prisma.warehouseVerificationRecordDetails.create.mockImplementation(
+      ({ data }) => {
+        files.push(...data.images.create);
+        return { id: 2, images: [{ id: 3, original_filename: 'photo.png' }] };
+      },
+    );
+
+    try {
+      await request(app.getHttpServer())
+        .post(`${route}/9/details`)
+        .field(detailPayload)
+        .attach('files', image, 'photo.png')
+        .expect(201, {
+          id: 2,
+          images: [{ id: 3, original_filename: 'photo.png' }],
+        });
+      expect(files).toEqual([
+        expect.objectContaining({
+          original_filename: 'photo.png',
+          uploaded_by_id: 5,
+        }),
+      ]);
+
+      prisma.warehouseVerificationRecordDetails.findUnique.mockResolvedValueOnce(
+        { images: files },
+      );
+      await request(app.getHttpServer())
+        .get(`${detailRoute}/images/3?thumbnail=true`)
+        .expect('Content-Type', 'image/webp')
+        .expect(200);
+      expect(
+        prisma.warehouseVerificationRecordDetails.findUnique,
+      ).toHaveBeenCalledWith({
+        where: {
+          id: 2,
+          verification_record_id: 9,
+          verificationRecord: {
+            is: {
+              OR: [{ warehouseReceiptItem: { is: { entered_by_id: 5 } } }],
+            },
+          },
+        },
+        select: { images: { where: { id: 3 }, select: { storage_key: true } } },
+      });
+
+      prisma.warehouseVerificationRecordDetails.findUnique.mockResolvedValueOnce(
+        null,
+      );
+      await request(app.getHttpServer())
+        .get(`${route}/10/details/2/images/3`)
+        .expect(404);
+
+      prisma.warehouseVerificationRecordDetails.findUnique.mockResolvedValue({
+        images: [{ id: 3, ...files[0] }],
+      });
+      await request(app.getHttpServer()).delete(detailRoute).expect(204);
+      expect(
+        prisma.warehouseVerificationDetailImages.deleteMany,
+      ).toHaveBeenCalledWith({
+        where: { verification_record_detail_id: 2, id: { in: [3] } },
+      });
+      await request(app.getHttpServer())
+        .get(`${detailRoute}/images/3`)
+        .expect(404);
+    } finally {
+      await removeVerificationImages(files);
+    }
+  });
+
+  it('rejects an invalid image before creating a detail', async () => {
+    prisma.warehouseVerificationRecords.findFirst.mockResolvedValue({ id: 9 });
+    await request(app.getHttpServer())
+      .post(`${route}/9/details`)
+      .field(detailPayload)
+      .attach('files', Buffer.from('invalid image'), 'photo.png')
+      .expect(400);
+    expect(
+      prisma.warehouseVerificationRecordDetails.create,
+    ).not.toHaveBeenCalled();
+  });
+
   it('uses saved quantities when validating a partial change and allows clearing a note', async () => {
     const detailsRoute = `${route}/9/details/2`;
     const quantities = {
@@ -464,6 +557,9 @@ describe('Warehouse verification records HTTP API', () => {
   });
 
   it('deletes only through the specified accessible parent', async () => {
+    prisma.warehouseVerificationRecordDetails.findUnique.mockResolvedValue({
+      images: [],
+    });
     prisma.warehouseVerificationRecordDetails.delete.mockResolvedValue({
       id: 2,
     });

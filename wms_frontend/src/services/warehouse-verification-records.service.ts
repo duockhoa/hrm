@@ -71,12 +71,29 @@ export type VerificationDefect = VerificationDefectInput & {
   id: number;
   created_at: string;
   createdBy: VerificationParticipant;
+  images?: { id: number; original_filename: string }[];
 };
 
 type VerificationRecordDetail = VerificationRecord & {
   participants: { user: VerificationParticipant }[];
   details: VerificationDefect[];
 };
+
+function defectRequest(
+  payload: Partial<VerificationDefectInput> & { remove_image_ids?: string },
+  files: File[],
+) {
+  if (!files.length) return { body: payload };
+  const body = new FormData();
+  for (const [name, value] of Object.entries(payload)) {
+    if (value !== undefined) body.append(name, value ?? "");
+  }
+  for (const file of files) body.append("files", file);
+  return {
+    body,
+    config: { headers: { "Content-Type": "multipart/form-data" } },
+  };
+}
 
 const warehouseVerificationRecordsService = {
   async read(id: number) {
@@ -105,23 +122,37 @@ const warehouseVerificationRecordsService = {
     return (await axiosClient.post<VerificationRecord>(routes.base, payload))
       .data;
   },
-  async createDefect(id: number, payload: VerificationDefectInput) {
+  async createDefect(
+    id: number,
+    payload: VerificationDefectInput,
+    files: File[] = [],
+  ) {
+    const { body, config } = defectRequest(payload, files);
     return (
-      await axiosClient.post<VerificationDefect>(
-        routes.defectDetails(id),
-        payload,
-      )
+      await axiosClient.post<VerificationDefect>(routes.defectDetails(id), body, config)
     ).data;
   },
   async updateDefect(
     id: number,
     detailId: number,
     payload: Partial<VerificationDefectInput>,
+    files: File[] = [],
+    removedImageIds: number[] = [],
   ) {
+    const { body, config } = defectRequest(
+      {
+        ...payload,
+        ...(removedImageIds.length && {
+          remove_image_ids: removedImageIds.join(","),
+        }),
+      },
+      files,
+    );
     return (
       await axiosClient.patch<VerificationDefect>(
         routes.defectDetail(id, detailId),
-        payload,
+        body,
+        config,
       )
     ).data;
   },

@@ -1,20 +1,14 @@
 "use client";
 
-import {
-  ChevronRight,
-  ClipboardList,
-  Pencil,
-  Plus,
-  Trash2,
-  X,
-} from "lucide-react";
+import { ChevronRight, Pencil, Plus, Trash2, X } from "lucide-react";
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import useSWR from "swr";
 import FieldDisplay from "@/components/field-display/field-display";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ReceiptImageGallery } from "@/features/warehouse-receipt-items/receipt-image-picker";
 import { API_ROUTES } from "@/lib/api-routes";
 import service, {
   type VerificationDefect,
@@ -26,6 +20,7 @@ import VerificationDefectDialog, {
 import {
   formatVerificationDate,
   verificationError,
+  verificationImageGallery,
 } from "./verification-record-format";
 
 const fieldPanelClass =
@@ -46,7 +41,6 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
     { shouldRetryOnError: false },
   );
   const [action, setAction] = useState<DefectAction | null>(null);
-  const defectsHeading = useRef<HTMLHeadingElement>(null);
   const receipt = record?.warehouseReceiptItem;
   const order = record?.productionOrder;
   const defects = record?.details ?? [];
@@ -156,28 +150,10 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
           </div>
         ) : (
           <>
-            <div className="flex flex-col gap-4 rounded border bg-white p-3 text-center shadow-md md:gap-8 md:p-4">
+            <div className="rounded border bg-white p-3 text-center shadow-md md:p-4">
               <h1 className="break-words text-2xl font-bold leading-tight text-blue-500 md:text-3xl">
                 Biên bản xác minh - {record.record_code}
               </h1>
-              <div className="grid w-full grid-cols-4 justify-items-center gap-1 md:grid-cols-[repeat(auto-fill,minmax(90px,1fr))] md:gap-2">
-                <button
-                  type="button"
-                  data-has-data={defects.length > 0}
-                  className="group inline-flex flex-col items-center rounded p-0.5 focus-visible:outline-2 focus-visible:outline-blue-600 md:p-1"
-                  onClick={() => {
-                    defectsHeading.current?.scrollIntoView({ block: "start" });
-                    defectsHeading.current?.focus({ preventScroll: true });
-                  }}
-                >
-                  <span className="flex size-9 items-center justify-center rounded-full bg-blue-500 text-white group-hover:bg-blue-600 group-data-[has-data=true]:bg-green-500 group-data-[has-data=true]:group-hover:bg-green-600 md:size-10">
-                    <ClipboardList className="size-5" aria-hidden="true" />
-                  </span>
-                  <span className="mt-1 w-[68px] text-center text-xs font-semibold leading-tight text-gray-700 md:w-[90px] md:text-sm">
-                    Chi tiết lỗi
-                  </span>
-                </button>
-              </div>
             </div>
 
             <section
@@ -222,11 +198,7 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
             </section>
 
             <div className={fieldPanelClass}>
-              <h2
-                ref={defectsHeading}
-                tabIndex={-1}
-                className="scroll-mt-2 border-b pb-2 font-semibold"
-              >
+              <h2 className="border-b pb-2 font-semibold">
                 Chi tiết lỗi
               </h2>
               {defects.length === 0 ? (
@@ -286,6 +258,14 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
                       value={defect.proposed_action || "—"}
                     />
                     <FieldDisplay lable="Ghi chú" value={defect.note || "—"} />
+                    {!!defect.images?.length && (
+                      <div className="space-y-2">
+                        <h4 className="font-medium">Ảnh minh chứng</h4>
+                        <ReceiptImageGallery
+                          images={verificationImageGallery(id, defect)}
+                        />
+                      </div>
+                    )}
                     <FieldDisplay
                       lable="Người nhập"
                       value={defect.createdBy.name || defect.createdBy.username}

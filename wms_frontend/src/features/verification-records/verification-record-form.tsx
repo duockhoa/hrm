@@ -5,6 +5,14 @@ import useSWR from "swr";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
+  Combobox,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxList,
+} from "@/components/ui/combobox";
+import {
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -49,8 +57,10 @@ export default function VerificationRecordForm({
   );
   const [location, setLocation] = useState("");
   const [type, setType] = useState<VerificationSubjectType>("receipt");
+  const [subjectsOpen, setSubjectsOpen] = useState(false);
   const [search, setSearch] = useState("");
   const query = useDebouncedValue(search.trim());
+  const searchPending = query !== search.trim();
   const [cursor, setCursor] = useState({ query: "", page: 1 });
   const page = cursor.query === query ? cursor.page : 1;
   const [selected, setSelected] = useState<VerificationSubject | null>(null);
@@ -59,25 +69,37 @@ export default function VerificationRecordForm({
   );
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
+  const formRef = useRef<HTMLFormElement>(null);
   const submitting = useRef(false);
 
   const { data, error, isLoading, mutate } = useSWR(
-    [
-      API_ROUTES.warehouseVerificationRecords.subjects,
-      type,
-      query,
-      page,
-    ] as const,
+    subjectsOpen && !searchPending
+      ? ([
+          API_ROUTES.warehouseVerificationRecords.subjects,
+          type,
+          query,
+          page,
+        ] as const)
+      : null,
     ([, subjectType, text, pageNumber]) =>
       service.subjects(subjectType, text, pageNumber),
     { shouldRetryOnError: false },
   );
 
+  function changeSearch(value: string) {
+    setSearch(value);
+    setCursor({ query: "", page: 1 });
+  }
+
+  function changeSubjectsOpen(open: boolean) {
+    setSubjectsOpen(open);
+    if (!open) changeSearch("");
+  }
+
   function changeType(value: VerificationSubjectType) {
     setType(value);
     setSelected(null);
-    setSearch("");
-    setCursor({ query: "", page: 1 });
+    changeSubjectsOpen(false);
     setSaveError("");
   }
 
@@ -116,7 +138,8 @@ export default function VerificationRecordForm({
       className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-2xl"
       showCloseButton={!saving}
       onEscapeKeyDown={(event) => {
-        if (submitting.current) event.preventDefault();
+        if (submitting.current || subjectsOpen) event.preventDefault();
+        if (subjectsOpen) changeSubjectsOpen(false);
       }}
       onInteractOutside={(event) => {
         if (submitting.current) event.preventDefault();
@@ -128,7 +151,7 @@ export default function VerificationRecordForm({
           Chọn một dòng hàng nhập kho hoặc một lệnh sản xuất.
         </DialogDescription>
       </DialogHeader>
-      <form onSubmit={submit} className="space-y-4">
+      <form ref={formRef} onSubmit={submit} className="space-y-4">
         <fieldset disabled={saving} className="space-y-4">
           <div className="space-y-2">
             <Label htmlFor="verification-location">Địa điểm lập</Label>
@@ -164,88 +187,102 @@ export default function VerificationRecordForm({
 
           <div className="space-y-2">
             <Label htmlFor="verification-subject-search">Tìm đối tượng</Label>
-            <Input
-              id="verification-subject-search"
-              value={search}
-              onChange={(event) => {
-                setSearch(event.target.value);
-                setCursor({ query: "", page: 1 });
+            <Combobox
+              key={type}
+              open={subjectsOpen}
+              onOpenChange={changeSubjectsOpen}
+              autoHighlight
+              filter={null}
+              items={data?.data ?? []}
+              value={selected}
+              onValueChange={(subject) => {
+                setSelected(subject);
+                setSaveError("");
               }}
-              maxLength={200}
-              placeholder={
-                type === "receipt"
-                  ? "Mã hàng, tên hàng hoặc số lô"
-                  : "Mã lệnh, mã hàng, tên hàng hoặc số lô"
+              onInputValueChange={(value, { reason }) => {
+                if (reason === "input-change" || reason === "input-clear") {
+                  changeSearch(value);
+                }
+              }}
+              itemToStringLabel={(subject) =>
+                `${subjectReference(subject, type)} · ${subject.item_code} · Lô ${subject.lot_number || "—"}`
               }
-            />
-            {selected && (
-              <p
-                className="rounded-md bg-blue-50 px-3 py-2 text-sm text-blue-800"
-                role="status"
-              >
-                Đã chọn {subjectReference(selected, type)} ·{" "}
-                {selected.item_code} · Lô {selected.lot_number || "—"}
-              </p>
-            )}
-            {error ? (
-              <div className="flex flex-wrap items-center gap-2 text-sm">
-                <p role="alert">
-                  {verificationError(
-                    error,
-                    "Không thể tải đối tượng xác minh.",
-                  )}
-                </p>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => void mutate()}
-                >
-                  Thử lại
-                </Button>
-              </div>
-            ) : isLoading ? (
-              <p role="status" className="text-sm text-gray-500">
-                Đang tải đối tượng…
-              </p>
-            ) : data?.data.length ? (
-              <ul className="max-h-56 divide-y overflow-auto rounded-md border">
-                {data.data.map((subject) => (
-                  <li key={subject.id}>
-                    <button
-                      type="button"
-                      aria-pressed={selected?.id === subject.id}
-                      className="w-full px-3 py-2 text-left text-sm hover:bg-gray-50 focus-visible:outline-blue-600 aria-pressed:bg-blue-50"
-                      onClick={() => {
-                        setSelected(subject);
-                        setSaveError("");
-                      }}
-                    >
-                      <span className="block break-words font-medium">
-                        {subject.item_code} · {subject.item_name}
-                      </span>
-                      <span className="block text-gray-600">
-                        {subjectReference(subject, type)} · Lô{" "}
-                        {subject.lot_number || "—"} ·{" "}
-                        {formatVerificationDate(subject.date)}
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-sm text-gray-500">
-                Không tìm thấy đối tượng phù hợp.
-              </p>
-            )}
-            {data && !error && (
-              <VerificationPagination
-                page={page}
-                total={data.total}
-                limit={data.limit}
-                onPageChange={(next) => setCursor({ query, page: next })}
+              isItemEqualToValue={(item, value) => item.id === value.id}
+              disabled={saving}
+            >
+              <ComboboxInput
+                id="verification-subject-search"
+                className="w-full"
+                maxLength={200}
+                placeholder={
+                  type === "receipt"
+                    ? "Mã hàng, tên hàng hoặc số lô"
+                    : "Mã lệnh, mã hàng, tên hàng hoặc số lô"
+                }
+                showTrigger={false}
+                showClear
               />
-            )}
+              {subjectsOpen && (
+                <ComboboxContent portalContainer={formRef}>
+                  {error ? (
+                    <div className="flex flex-wrap items-center gap-2 p-2 text-sm">
+                      <p role="alert">
+                        {verificationError(
+                          error,
+                          "Không thể tải đối tượng xác minh.",
+                        )}
+                      </p>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => void mutate()}
+                      >
+                        Thử lại
+                      </Button>
+                    </div>
+                  ) : searchPending || isLoading ? (
+                    <p role="status" className="p-2 text-sm text-gray-500">
+                      Đang tải đối tượng…
+                    </p>
+                  ) : (
+                    <>
+                      <ComboboxEmpty>
+                        Không tìm thấy đối tượng phù hợp.
+                      </ComboboxEmpty>
+                      <ComboboxList className="max-h-[min(14rem,calc(var(--available-height)-3.5rem))]">
+                        {(subject: VerificationSubject) => (
+                          <ComboboxItem key={subject.id} value={subject}>
+                            <div className="min-w-0 break-words">
+                              <span className="block font-medium">
+                                {subject.item_code} · {subject.item_name}
+                              </span>
+                              <span className="block text-gray-600">
+                                {subjectReference(subject, type)} · Lô{" "}
+                                {subject.lot_number || "—"} ·{" "}
+                                {formatVerificationDate(subject.date)}
+                              </span>
+                            </div>
+                          </ComboboxItem>
+                        )}
+                      </ComboboxList>
+                      {data && data.total > data.limit && (
+                        <div className="border-t p-2">
+                          <VerificationPagination
+                            page={page}
+                            total={data.total}
+                            limit={data.limit}
+                            onPageChange={(next) =>
+                              setCursor({ query, page: next })
+                            }
+                          />
+                        </div>
+                      )}
+                    </>
+                  )}
+                </ComboboxContent>
+              )}
+            </Combobox>
           </div>
           <VerificationParticipantPicker
             value={participants}

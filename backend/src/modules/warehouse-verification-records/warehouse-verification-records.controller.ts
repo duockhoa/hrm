@@ -13,18 +13,30 @@ import {
   Post,
   Query,
   Request,
+  Res,
+  StreamableFile,
+  UploadedFiles,
   UseGuards,
+  UseInterceptors,
   UsePipes,
   ValidationPipe,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { FilesInterceptor } from '@nestjs/platform-express';
+import { ApiBearerAuth, ApiConsumes, ApiTags } from '@nestjs/swagger';
+import type { Response } from 'express';
+import { createReadStream } from 'node:fs';
 import { jwtAuthGuard } from 'src/guards/jwt-auth.guard';
 import { NetworkPolicyGuard } from 'src/guards/network-policy.guard';
 import { PrismaService } from 'src/prisma.service';
 import {
+  MAX_RECEIPT_ATTACHMENT_FILES,
+  receiptAttachmentUploadOptions,
+} from '../warehouse-receipt-items/receipt-attachment-files';
+import {
   CreateVerificationDetailDto,
   UpdateVerificationDetailDto,
   VerificationDetailParamsDto,
+  VerificationImageParamsDto,
 } from './warehouse-verification-record-details.dto';
 import {
   CreateVerificationRecordDto,
@@ -36,6 +48,19 @@ import {
   VerificationUser,
   WarehouseVerificationRecordsService,
 } from './warehouse-verification-records.service';
+
+const VerificationImagesInterceptor = FilesInterceptor(
+  'files',
+  MAX_RECEIPT_ATTACHMENT_FILES,
+  {
+    ...receiptAttachmentUploadOptions,
+    limits: {
+      ...receiptAttachmentUploadOptions.limits,
+      fields: 7,
+      fieldSize: 64000,
+    },
+  },
+);
 
 @Injectable()
 export class VerificationRecordsWmsGuard implements CanActivate {
@@ -111,21 +136,55 @@ export class WarehouseVerificationRecordsController {
   }
 
   @Post(':id/details')
+  @ApiConsumes('application/json', 'multipart/form-data')
+  @UseInterceptors(VerificationImagesInterceptor)
   createDetail(
     @Param() params: VerificationRecordIdDto,
     @Body() dto: CreateVerificationDetailDto,
     @Request() req: { user: VerificationUser },
+    @UploadedFiles() files?: Express.Multer.File[],
   ) {
-    return this.service.createDetail(params.id, dto, req.user);
+    return this.service.createDetail(params.id, dto, req.user, files);
   }
 
   @Patch(':id/details/:detailId')
+  @ApiConsumes('application/json', 'multipart/form-data')
+  @UseInterceptors(VerificationImagesInterceptor)
   updateDetail(
     @Param() params: VerificationDetailParamsDto,
     @Body() dto: UpdateVerificationDetailDto,
     @Request() req: { user: VerificationUser },
+    @UploadedFiles() files?: Express.Multer.File[],
   ) {
-    return this.service.updateDetail(params.id, params.detailId, dto, req.user);
+    return this.service.updateDetail(
+      params.id,
+      params.detailId,
+      dto,
+      req.user,
+      files,
+    );
+  }
+
+  @Get(':id/details/:detailId/images/:imageId')
+  async getImage(
+    @Param() params: VerificationImageParamsDto,
+    @Query('thumbnail') thumbnail: string | undefined,
+    @Request() req: { user: VerificationUser },
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const file = await this.service.getImage(
+      params,
+      req.user,
+      thumbnail === 'true',
+    );
+    response.set({
+      'Cache-Control': 'private, no-store',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    return new StreamableFile(createReadStream(file.filePath), {
+      type: file.contentType,
+      length: file.size,
+    });
   }
 
   @Delete(':id/details/:detailId')

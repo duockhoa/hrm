@@ -117,6 +117,8 @@ export const API_ROUTES = {
     defectDetails: (id: number) => `/warehouse-verification-records/${id}/details`,
     defectDetail: (id: number, detailId: number) =>
       `/warehouse-verification-records/${id}/details/${detailId}`,
+    defectImage: (id: number, detailId: number, imageId: number) =>
+      `/warehouse-verification-records/${id}/details/${detailId}/images/${imageId}`,
     subjects: "/warehouse-verification-records/subjects",
     participantOptions: "/warehouse-verification-records/participant-options",
   },

@@ -13,12 +13,17 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { validateReceiptImages } from "@/features/warehouse-receipt-items/receipt-attachments";
+import ReceiptImagePicker from "@/features/warehouse-receipt-items/receipt-image-picker";
 import service, {
   type VerificationDefect,
   type VerificationDefectInput,
   verificationDefectLabels,
 } from "@/services/warehouse-verification-records.service";
-import { verificationError } from "./verification-record-format";
+import {
+  verificationError,
+  verificationImageGallery,
+} from "./verification-record-format";
 
 type DefectAction =
   { type: "add" } | { type: "edit" | "delete"; defect: VerificationDefect };
@@ -36,8 +41,15 @@ export default function VerificationDefectDialog({
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [files, setFiles] = useState<File[]>([]);
+  const [removedImageIds, setRemovedImageIds] = useState<number[]>([]);
   const defect = "defect" in action ? action.defect : undefined;
   const deleting = action.type === "delete";
+  const images = defect
+    ? verificationImageGallery(recordId, defect).filter(
+        (image) => !removedImageIds.includes(image.id),
+      )
+    : [];
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -89,8 +101,14 @@ export default function VerificationDefectDialog({
     setBusy(true);
     try {
       const saved = defect
-        ? await service.updateDefect(recordId, defect.id, payload)
-        : await service.createDefect(recordId, payload);
+        ? await service.updateDefect(
+            recordId,
+            defect.id,
+            payload,
+            files,
+            removedImageIds,
+          )
+        : await service.createDefect(recordId, payload, files);
       toast.success(
         defect ? "Đã cập nhật chi tiết lỗi." : "Đã thêm chi tiết lỗi.",
       );
@@ -203,6 +221,17 @@ export default function VerificationDefectDialog({
                 maxLength={10000}
               />
             </div>
+            <ReceiptImagePicker
+              label="Ảnh minh chứng"
+              files={files}
+              images={images}
+              disabled={busy}
+              onChange={setFiles}
+              onRemove={(imageId) =>
+                setRemovedImageIds((ids) => [...ids, imageId])
+              }
+              validateImages={(selected) => validateReceiptImages(selected, "")}
+            />
           </fieldset>
         )}
         {error && (

@@ -15,6 +15,8 @@ import {
   type ReceiptAttachment,
 } from "./receipt-attachments";
 
+type GalleryImage = Pick<ReceiptAttachment, "id" | "file_path" | "original_name">;
+
 function SelectedImage({ file }: { file: File }) {
   const [preview, setPreview] = useState<{ file: File; src: string } | null>(
     null,
@@ -40,7 +42,7 @@ export function ReceiptImageGallery({
   disabled = false,
   onRemove,
 }: {
-  images: ReceiptAttachment[];
+  images: GalleryImage[];
   disabled?: boolean;
   onRemove?: (id: number) => void;
 }) {
@@ -88,13 +90,15 @@ export default function ReceiptImagePicker({
   disabled,
   onChange,
   onRemove,
+  validateImages = validateReceiptImages,
 }: {
   label: string;
   files: File[];
-  images: ReceiptAttachment[];
+  images: GalleryImage[];
   disabled: boolean;
   onChange: (files: File[]) => void;
   onRemove?: (id: number) => void;
+  validateImages?: (files: File[]) => string | null;
 }) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
@@ -102,7 +106,7 @@ export default function ReceiptImagePicker({
   function addImages(selected: FileList | null) {
     if (!selected?.length) return;
     const next = [...files, ...Array.from(selected)];
-    const error = validateReceiptImages(next);
+    const error = validateImages(next);
     if (error) {
       toast.error(error);
       return;

@@ -1,5 +1,24 @@
 import { isAxiosError } from "axios";
-import type { VerificationRecord } from "@/services/warehouse-verification-records.service";
+import { API_ROUTES } from "@/lib/api-routes";
+import type {
+  VerificationDefect,
+  VerificationRecord,
+} from "@/services/warehouse-verification-records.service";
+
+export function verificationImageGallery(
+  recordId: number,
+  defect: VerificationDefect,
+) {
+  return (defect.images ?? []).map((image) => ({
+    id: image.id,
+    original_name: image.original_filename,
+    file_path: API_ROUTES.warehouseVerificationRecords.defectImage(
+      recordId,
+      defect.id,
+      image.id,
+    ),
+  }));
+}
 
 const dateTimeFormatter = new Intl.DateTimeFormat("vi-VN", {
   dateStyle: "short",

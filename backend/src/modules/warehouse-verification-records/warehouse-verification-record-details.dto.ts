@@ -21,6 +21,10 @@ import {
 const quantityPattern = /^\d{1,9}(?:\.\d{1,3})?$/;
 const quantityText = ({ value }: { value: unknown }) =>
   typeof value === 'number' ? String(value) : trimQueryText({ value });
+const optionalText = ({ value }: { value: unknown }) => {
+  const text = trimQueryText({ value });
+  return text === '' ? null : text;
+};
 
 export class VerificationDetailParamsDto extends VerificationRecordIdDto {
   @Transform(parseVerificationId)
@@ -28,6 +32,14 @@ export class VerificationDetailParamsDto extends VerificationRecordIdDto {
   @Min(1)
   @Max(2147483647)
   detailId!: number;
+}
+
+export class VerificationImageParamsDto extends VerificationDetailParamsDto {
+  @Transform(parseVerificationId)
+  @IsInt()
+  @Min(1)
+  @Max(2147483647)
+  imageId!: number;
 }
 
 export class CreateVerificationDetailDto {
@@ -55,13 +67,13 @@ export class CreateVerificationDetailDto {
   defect_type!: WarehouseVerificationDefectType;
 
   @IsOptional()
-  @Transform(trimQueryText)
+  @Transform(optionalText)
   @IsString()
   @MaxLength(10000)
   proposed_action?: string | null;
 
   @IsOptional()
-  @Transform(trimQueryText)
+  @Transform(optionalText)
   @IsString()
   @MaxLength(10000)
   note?: string | null;
@@ -70,4 +82,9 @@ export class CreateVerificationDetailDto {
 export class UpdateVerificationDetailDto extends PartialType(
   CreateVerificationDetailDto,
   { skipNullProperties: false },
-) {}
+) {
+  @IsOptional()
+  @Matches(/^[1-9]\d{0,9}(?:,[1-9]\d{0,9})*$/)
+  @MaxLength(10000)
+  remove_image_ids?: string;
+}
