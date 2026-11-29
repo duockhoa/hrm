@@ -3,14 +3,12 @@ import { Transform, Type } from 'class-transformer';
 import {
   ArrayUnique,
   IsArray,
-  IsEmail,
   IsIn,
   IsInt,
   IsNotEmpty,
   IsObject,
   IsOptional,
   IsString,
-  Matches,
   Max,
   MaxLength,
   Min,
@@ -49,14 +47,6 @@ export class VerificationRecordIdDto {
   @Min(1)
   @Max(MAX_ID)
   id!: number;
-}
-
-export class SendVerificationReceiptEmailDto {
-  @Transform(trimQueryText)
-  @IsEmail({}, { message: 'Địa chỉ email người nhận không hợp lệ.' })
-  @Matches(/^[^\s,;]+$/, { message: 'Chỉ nhập một địa chỉ email người nhận.' })
-  @MaxLength(254)
-  recipient!: string;
 }
 
 export class VerificationDetailParamsDto extends VerificationRecordIdDto {

@@ -238,6 +238,10 @@ export class WarehouseVerificationRecordsService {
             defect_rate: true,
             proposed_action: true,
             note: true,
+            images: {
+              orderBy: { id: 'asc' },
+              select: { storage_key: true, original_filename: true },
+            },
           },
         },
         ...qaApprovalSelect,

@@ -9,7 +9,11 @@ const fetchTypes = async (): Promise<EmailType[]> => {
   const response = await axiosClient.get<EmailType[]>(
     API_ROUTES.emailSettings.types,
   );
-  return response.data.filter((type) => type.code === "sampling_request");
+  return response.data.filter(
+    (type) =>
+      type.code === "sampling_request" ||
+      type.code === "warehouse_verification_record",
+  );
 };
 
 const fetchPersonal = async (): Promise<PersonalEmailRecipients[]> => {

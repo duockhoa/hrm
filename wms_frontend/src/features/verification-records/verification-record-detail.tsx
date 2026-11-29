@@ -251,27 +251,6 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
           </span>
         </div>
         <div className="flex shrink-0 items-center gap-1 sm:gap-2">
-          {receipt && !error && (
-            <Button
-              type="button"
-              variant="outline"
-              className="px-2 sm:px-3"
-              aria-label="Xuất PDF"
-              title="Xuất PDF"
-              disabled={exportingPdf}
-              onClick={() => void exportPdf()}
-            >
-              {exportingPdf ? (
-                <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-              ) : (
-                <Download className="size-4" aria-hidden="true" />
-              )}
-              <span className="hidden sm:inline">Xuất PDF</span>
-            </Button>
-          )}
-          {receipt && record && !error && (
-            <VerificationReceiptEmailButton id={id} recordCode={record.record_code} />
-          )}
           {record && !error && (
             <Dialog open={editing} onOpenChange={setEditing}>
               <DialogTrigger asChild>
@@ -356,6 +335,32 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
               <h1 className="break-words text-2xl font-bold leading-tight text-blue-500 md:text-3xl">
                 Biên bản xác minh - {record.record_code}
               </h1>
+              {receipt && !error && (
+                <div className="flex flex-wrap items-start justify-center gap-x-3 gap-y-2 pt-3">
+                  <button
+                    type="button"
+                    className="group inline-flex cursor-pointer flex-col items-center rounded-md p-0.5 disabled:cursor-wait disabled:opacity-60 md:p-1"
+                    aria-busy={exportingPdf}
+                    disabled={exportingPdf}
+                    onClick={() => void exportPdf()}
+                  >
+                    <span className="flex size-9 items-center justify-center rounded-full bg-blue-500 text-white group-hover:bg-blue-600 md:size-10">
+                      {exportingPdf ? (
+                        <Loader2 className="size-5 animate-spin" aria-hidden="true" />
+                      ) : (
+                        <Download className="size-5" aria-hidden="true" />
+                      )}
+                    </span>
+                    <span className="mt-1 w-[90px] text-center text-xs font-semibold leading-tight text-gray-700 md:text-sm">
+                      Xuất PDF
+                    </span>
+                  </button>
+                  <VerificationReceiptEmailButton
+                    id={id}
+                    recordCode={record.record_code}
+                  />
+                </div>
+              )}
             </div>
 
             <section

@@ -280,8 +280,9 @@ const warehouseVerificationRecordsService = {
     });
     return data;
   },
-  async sendPdfEmail(id: number, payload: { recipient: string }) {
-    await axiosClient.post(routes.email(id), payload);
+  async sendPdfEmail(id: number) {
+    const { data } = await axiosClient.post<{ recipients: string[] }>(routes.email(id));
+    return data;
   },
 };
 

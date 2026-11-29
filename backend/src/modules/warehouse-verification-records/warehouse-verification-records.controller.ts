@@ -43,7 +43,6 @@ import {
 } from './warehouse-verification-record-details.dto';
 import {
   CreateVerificationRecordDto,
-  SendVerificationReceiptEmailDto,
   UpdateVerificationRecordDto,
   VerificationDetailParamsDto,
   VerificationImageParamsDto,
@@ -194,13 +193,12 @@ export class WarehouseVerificationRecordsController {
   }
 
   @Post(':id/email')
-  @HttpCode(HttpStatus.NO_CONTENT)
+  @HttpCode(HttpStatus.OK)
   sendReceiptEmail(
     @Param() params: VerificationRecordIdDto,
-    @Body() dto: SendVerificationReceiptEmailDto,
     @Request() req: { user: VerificationUser },
   ) {
-    return this.receiptEmail.send(params.id, req.user, dto);
+    return this.receiptEmail.send(params.id, req.user);
   }
 
   @Post()

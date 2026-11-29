@@ -4,12 +4,13 @@ import {
   Injectable,
 } from '@nestjs/common';
 import { EmailService } from '../email/email.service';
+import { EMAIL_TYPE_CODES } from '../email-settings/constants/email-settings.constants';
+import { EmailSettingsService } from '../email-settings/email-settings.service';
 import {
   formatReceiptDefectRate,
   receiptDefectLabels,
 } from './verification-receipt-format';
 import { VerificationReceiptPdfService } from './verification-receipt-pdf.service';
-import type { SendVerificationReceiptEmailDto } from './warehouse-verification-records.dto';
 import {
   WarehouseVerificationRecordsService,
   type VerificationUser,
@@ -22,20 +23,21 @@ export class VerificationReceiptEmailService {
   constructor(
     private readonly records: WarehouseVerificationRecordsService,
     private readonly receiptPdf: VerificationReceiptPdfService,
+    private readonly emailSettings: EmailSettingsService,
     private readonly email: EmailService,
   ) {}
 
-  async send(
-    id: number,
-    user: VerificationUser,
-    dto: SendVerificationReceiptEmailDto,
-  ) {
+  async send(id: number, user: VerificationUser) {
     if (this.pending.has(id)) {
       throw new ConflictException('Biên bản này đang được gửi email.');
     }
     this.pending.add(id);
     try {
       const record = await this.records.detailForReceiptPdf(id, user);
+      const recipients = await this.emailSettings.resolveRecipients(
+        EMAIL_TYPE_CODES.WAREHOUSE_VERIFICATION_RECORD,
+        user.id,
+      );
       const { buffer, filename } = await this.receiptPdf.render(record);
       const receipt = record.warehouseReceiptItem;
       const types = new Set(
@@ -61,7 +63,7 @@ export class VerificationReceiptEmailService {
         'Trân trọng!',
       ].join('\n');
       const result = await this.email.sendEmail({
-        recipients: [dto.recipient],
+        recipients,
         subject: `BBXM - ${record.record_code} - ${goods}`.replace(
           /[\r\n]+/g,
           ' ',
@@ -80,6 +82,7 @@ export class VerificationReceiptEmailService {
           'Dịch vụ email chưa xác nhận đã gửi thư.',
         );
       }
+      return { recipients };
     } finally {
       this.pending.delete(id);
     }

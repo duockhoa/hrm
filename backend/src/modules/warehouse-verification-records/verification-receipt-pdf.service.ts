@@ -1,7 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import sharp from 'sharp';
 import { ProductionOrderPdfRendererService } from '../production-orders/exports/production-order-pdf-renderer.service';
+import { findVerificationImage } from './verification-image-files';
 import {
   formatReceiptDefectRate,
   receiptDefectLabels,
@@ -31,6 +33,11 @@ const timeWithSeconds = new Intl.DateTimeFormat('vi-VN', {
 });
 const number = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 3 });
 const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;' };
+const imagesPerPage = 2;
+
+type ReceiptPdfRecord = Awaited<
+  ReturnType<WarehouseVerificationRecordsService['detailForReceiptPdf']>
+>;
 
 function escapeHtml(value: string) {
   return value.replace(
@@ -49,6 +56,57 @@ function quantity(value: { toString(): string } | null, unit: string) {
       );
 }
 
+async function evidenceImage(storageKey: string) {
+  const file =
+    (await findVerificationImage(storageKey, false)) ??
+    (await findVerificationImage(storageKey, true));
+  if (!file) return '';
+  try {
+    const image = await sharp(file.filePath)
+      .rotate()
+      .resize({
+        width: 1400,
+        height: 1400,
+        fit: 'inside',
+        withoutEnlargement: true,
+      })
+      .flatten({ background: '#ffffff' })
+      .jpeg({ quality: 78, mozjpeg: true })
+      .toBuffer();
+    return `<img src="data:image/jpeg;base64,${image.toString('base64')}" alt="">`;
+  } catch {
+    return '';
+  }
+}
+
+async function renderEvidencePages(record: ReceiptPdfRecord) {
+  const pages: string[] = [];
+  const code = escapeHtml(record.record_code);
+  for (const [detailIndex, detail] of record.details.entries()) {
+    for (let start = 0; start < detail.images.length; start += imagesPerPage) {
+      const figures: string[] = [];
+      for (const [offset, image] of detail.images
+        .slice(start, start + imagesPerPage)
+        .entries()) {
+        const photo = await evidenceImage(image.storage_key);
+        figures.push(`<figure>
+          ${photo || '<div class="missing-photo">Không thể hiển thị ảnh đính kèm.</div>'}
+          <figcaption>Ảnh ${start + offset + 1} - ${escapeHtml(image.original_filename)}</figcaption>
+        </figure>`);
+      }
+      pages.push(`<section class="evidence-page">
+        <header>
+          <h2>PHỤ LỤC HÌNH ẢNH</h2>
+          <p>Biên bản xác minh ${code}</p>
+        </header>
+        <h3>Lỗi số ${detailIndex + 1}: ${escapeHtml(detail.defect_description)}</h3>
+        ${figures.join('')}
+      </section>`);
+    }
+  }
+  return pages.join('');
+}
+
 @Injectable()
 export class VerificationReceiptPdfService {
   constructor(
@@ -61,15 +119,12 @@ export class VerificationReceiptPdfService {
     return this.render(record);
   }
 
-  async render(
-    record: Awaited<
-      ReturnType<WarehouseVerificationRecordsService['detailForReceiptPdf']>
-    >,
-  ) {
+  async render(record: ReceiptPdfRecord) {
     const assets = join(process.cwd(), 'templates', 'batch-report');
-    const [logo, watermark] = await Promise.all([
+    const [logo, watermark, evidencePages] = await Promise.all([
       readFile(join(assets, 'logo.png'), 'base64'),
       readFile(join(assets, 'logo-removebg.png'), 'base64'),
+      renderEvidencePages(record),
     ]);
     const receipt = record.warehouseReceiptItem;
     const unit = receipt.unit?.trim() || receipt.item.unit?.trim() || '';
@@ -170,6 +225,16 @@ export class VerificationReceiptPdfService {
           .signature-headings, .signature-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8mm; text-align: center; }
           .signature-headings { break-after: avoid; margin: 2mm 0; }
           .signature-row { break-inside: avoid; min-height: 12mm; }
+          .evidence-page { break-before: page; }
+          .evidence-page header { text-align: center; margin-bottom: 5mm; }
+          .evidence-page h2 { font-size: 15pt; margin: 0 0 1.5mm; }
+          .evidence-page h3 { font-size: 11pt; margin: 0 0 3mm;
+            overflow-wrap: anywhere; max-height: 2.48em; overflow: hidden; }
+          .evidence-page figure { margin: 0 0 5mm; break-inside: avoid; text-align: center; }
+          .evidence-page img { display: block; max-width: 100%; max-height: 106mm; margin: 0 auto; }
+          .evidence-page figcaption { margin-top: 1.5mm; font-size: 10pt;
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+          .missing-photo { border: 1px solid #aaa; padding: 8mm; color: #555; }
         </style>
       </head>
       <body>
@@ -218,6 +283,7 @@ export class VerificationReceiptPdfService {
             (_, index) =>
               `<div class="signature-row"><div>${participantSignatures[index] ?? ''}</div><div>${index === 0 ? qaSignature : ''}</div></div>`,
           ).join('')}
+          ${evidencePages}
         </main>
       </body></html>`;
     const filename = `bien-ban-xac-minh-${record.record_code.replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`;

@@ -11,6 +11,7 @@ import { ProductionOrderPdfRendererService } from '../production-orders/exports/
 import {
   findVerificationImage,
   removeVerificationImages,
+  saveVerificationImages,
 } from './verification-image-files';
 import { WarehouseVerificationRecordsModule } from './warehouse-verification-records.module';
 
@@ -37,7 +38,8 @@ describe('Warehouse verification records HTTP API', () => {
   const sendEmail = jest.fn();
   let app: INestApplication;
   const prisma = {
-    users: { findMany: jest.fn(), count: jest.fn() },
+    users: { findMany: jest.fn(), findUnique: jest.fn(), count: jest.fn() },
+    emailTypes: { findUnique: jest.fn() },
     userApplications: { findFirst: jest.fn() },
     warehouseReceiptItems: {
       findMany: jest.fn(),
@@ -122,99 +124,127 @@ describe('Warehouse verification records HTTP API', () => {
 
   afterAll(() => app.close());
 
-  it('emails the generated receipt PDF to the validated recipient', async () => {
-    const stamp = new Date('2026-11-29T08:00:00Z');
-    prisma.warehouseVerificationRecords.findFirst.mockResolvedValue({
-      record_code: 'BMXM00009',
-      location: 'Kho A',
-      created_at: stamp,
-      createdBy: { id: 5, name: 'Người lập' },
-      warehouseReceiptItem: {
-        ...receipt,
-        received_at: stamp,
-        unit: 'Cái',
-        actual_quantity: '16',
-      },
-      participants: [],
-      details: [
-        detailPayload,
-        {
-          ...detailPayload,
-          defect_type: 'QUANTITY',
-          defect_description: 'Thiếu hàng',
-          defect_rate: '0.001',
-          proposed_action: 'Bổ sung hàng',
+  it.each([
+    [
+      'personal',
+      'personal@example.com,personal2@example.com',
+      'default@example.com',
+      'self@example.com',
+      ['personal@example.com', 'personal2@example.com'],
+    ],
+    [
+      'defaults',
+      '',
+      'default@example.com default2@example.com',
+      'self@example.com',
+      ['default@example.com', 'default2@example.com'],
+    ],
+    ['account', '', '', 'self@example.com', ['self@example.com']],
+  ] as const)(
+    'emails the receipt PDF to the %s recipients',
+    async (_source, personal, defaults, account, recipients) => {
+      const stamp = new Date('2026-11-29T08:00:00Z');
+      prisma.warehouseVerificationRecords.findFirst.mockResolvedValue({
+        record_code: 'BMXM00009',
+        location: 'Kho A',
+        created_at: stamp,
+        createdBy: { id: 5, name: 'Người lập' },
+        warehouseReceiptItem: {
+          ...receipt,
+          received_at: stamp,
+          unit: 'Cái',
+          actual_quantity: '16',
         },
-        {
-          ...detailPayload,
-          defect_description: 'Bao bì bẩn',
-          defect_rate: '2',
-          proposed_action: null,
+        participants: [],
+        details: [
+          { ...detailPayload, images: [] },
+          {
+            ...detailPayload,
+            defect_type: 'QUANTITY',
+            defect_description: 'Thiếu hàng',
+            defect_rate: '0.001',
+            proposed_action: 'Bổ sung hàng',
+            images: [],
+          },
+          {
+            ...detailPayload,
+            defect_description: 'Bao bì bẩn',
+            defect_rate: '2',
+            proposed_action: null,
+            images: [],
+          },
+        ],
+      });
+      const pdf = Buffer.from('%PDF-test');
+      renderPdf.mockResolvedValue(pdf);
+      sendEmail.mockResolvedValue({ provider: { status: 'success' } });
+      prisma.emailTypes.findUnique.mockResolvedValue({
+        userRecipients: personal ? [{ email: personal }] : [],
+        defaultRecipients: defaults ? { email: defaults } : null,
+      });
+      prisma.users.findUnique.mockResolvedValue({ email: account });
+
+      await request(app.getHttpServer())
+        .post(`${route}/9/email`)
+        .expect(200, { recipients });
+
+      expect(prisma.emailTypes.findUnique).toHaveBeenCalledWith({
+        where: { code: 'warehouse_verification_record' },
+        include: {
+          defaultRecipients: true,
+          userRecipients: { where: { user_id: 5 } },
         },
-      ],
-    });
-    const pdf = Buffer.from('%PDF-test');
-    renderPdf.mockResolvedValue(pdf);
-    sendEmail.mockResolvedValue({ provider: { status: 'success' } });
+      });
+      expect(sendEmail).toHaveBeenCalledTimes(1);
+      expect(sendEmail).toHaveBeenCalledWith({
+        recipients,
+        subject:
+          'BBXM - BMXM00009 - Nguyên liệu A - LOT-01 - Sai lỗi chất lượng, Sai lỗi số lượng',
+        message: [
+          'Gửi anh chị,',
+          'Phòng KHKV gửi biên bản Nguyên liệu A - LOT-01 - Sai lỗi chất lượng, Sai lỗi số lượng như sau:',
+          '1. Seal bị rách: 19,6%',
+          'Yêu cầu: Cách ly',
+          '2. Thiếu hàng: <0,01%',
+          'Yêu cầu: Bổ sung hàng',
+          '3. Bao bì bẩn: 2%',
+          'Yêu cầu: Chưa có đề nghị xử lý.',
+          'Trân trọng!',
+        ].join('\n'),
+        attachments: [
+          {
+            filename: 'bien-ban-xac-minh-BMXM00009.pdf',
+            contentType: 'application/pdf',
+            contentBase64: pdf.toString('base64'),
+          },
+        ],
+      });
 
-    await request(app.getHttpServer())
-      .post(`${route}/9/email`)
-      .send({ recipient: '  supplier@example.com  ' })
-      .expect(204);
+      sendEmail.mockResolvedValue({ provider: '<html>Sign in</html>' });
+      await request(app.getHttpServer()).post(`${route}/9/email`).expect(502);
+    },
+  );
 
-    expect(sendEmail).toHaveBeenCalledTimes(1);
-    expect(sendEmail).toHaveBeenCalledWith({
-      recipients: ['supplier@example.com'],
-      subject:
-        'BBXM - BMXM00009 - Nguyên liệu A - LOT-01 - Sai lỗi chất lượng, Sai lỗi số lượng',
-      message: [
-        'Gửi anh chị,',
-        'Phòng KHKV gửi biên bản Nguyên liệu A - LOT-01 - Sai lỗi chất lượng, Sai lỗi số lượng như sau:',
-        '1. Seal bị rách: 19,6%',
-        'Yêu cầu: Cách ly',
-        '2. Thiếu hàng: <0,01%',
-        'Yêu cầu: Bổ sung hàng',
-        '3. Bao bì bẩn: 2%',
-        'Yêu cầu: Chưa có đề nghị xử lý.',
-        'Trân trọng!',
-      ].join('\n'),
-      attachments: [
-        {
-          filename: 'bien-ban-xac-minh-BMXM00009.pdf',
-          contentType: 'application/pdf',
-          contentBase64: pdf.toString('base64'),
-        },
-      ],
-    });
-
-    sendEmail.mockResolvedValue({ provider: '<html>Sign in</html>' });
-    await request(app.getHttpServer())
-      .post(`${route}/9/email`)
-      .send({ recipient: 'supplier@example.com' })
-      .expect(502);
-  });
-
-  it('rejects invalid recipients, invisible records and production records before sending', async () => {
+  it('rejects records that are invisible, linked to production, or lack a configured recipient', async () => {
     prisma.warehouseVerificationRecords.findFirst
       .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce({ warehouseReceiptItem: null });
-    await request(app.getHttpServer())
-      .post(`${route}/9/email`)
-      .send({ recipient: 'supplier@example.com, other@example.com' })
-      .expect(400);
-    await request(app.getHttpServer())
-      .post(`${route}/9/email`)
-      .send({ recipient: '"one,two"@example.com' })
-      .expect(400);
-    await request(app.getHttpServer())
-      .post(`${route}/9/email`)
-      .send({ recipient: 'supplier@example.com' })
-      .expect(404);
+      .mockResolvedValueOnce({ warehouseReceiptItem: null })
+      .mockResolvedValueOnce({ warehouseReceiptItem: receipt });
+    prisma.emailTypes.findUnique.mockResolvedValue({ userRecipients: [] });
+    prisma.users.findUnique.mockResolvedValue({ email: null });
+    await request(app.getHttpServer()).post(`${route}/9/email`).expect(404);
     await request(app.getHttpServer())
       .post(`${route}/9/email`)
       .set('x-test-orders', 'true')
-      .send({ recipient: 'supplier@example.com' })
       .expect(400);
+    await request(app.getHttpServer())
+      .post(`${route}/9/email`)
+      .expect(400)
+      .expect(({ body }) => {
+        expect(body.message).toBe(
+          'Chưa cấu hình người nhận và tài khoản của bạn chưa có email.',
+        );
+      });
     expect(sendEmail).not.toHaveBeenCalled();
     expect(renderPdf).not.toHaveBeenCalled();
   });
@@ -241,7 +271,7 @@ describe('Warehouse verification records HTTP API', () => {
       participants: [{ user: creator, approved_at: approvedAt }],
       qa_approved_at: approvedAt,
       qaApprovedBy: { name: 'Người duyệt', username: 'qa' },
-      details: [{ ...detailPayload, note: 'Ghi chú A & B' }],
+      details: [{ ...detailPayload, note: 'Ghi chú A & B', images: [] }],
     });
     renderPdf.mockResolvedValue(Buffer.from('%PDF-test'));
 
@@ -282,6 +312,79 @@ describe('Warehouse verification records HTTP API', () => {
       expect(html).toContain(value);
     }
     expect(html.match(/<td>Người lập<\/td>/g)).toHaveLength(1);
+    expect(html).not.toContain('<section class="evidence-page">');
+  });
+
+  it('includes the same grouped evidence in the downloaded and emailed PDFs', async () => {
+    const buffer = await sharp({
+      create: { width: 32, height: 24, channels: 3, background: '#ed7400' },
+    })
+      .png()
+      .toBuffer();
+    const images = await saveVerificationImages(
+      [
+        {
+          buffer,
+          mimetype: 'image/png',
+          originalname: 'Nắp <A>.png',
+        } as Express.Multer.File,
+      ],
+      5,
+      async (stored) => stored,
+    );
+    try {
+      const stamp = new Date('2026-11-29T08:00:00Z');
+      prisma.warehouseVerificationRecords.findFirst.mockResolvedValue({
+        record_code: 'BMXM00009',
+        location: 'Kho A',
+        created_at: stamp,
+        createdBy: { id: 5, name: 'Người lập' },
+        warehouseReceiptItem: {
+          ...receipt,
+          received_at: stamp,
+          actual_quantity: null,
+        },
+        participants: [],
+        details: [
+          { ...detailPayload, images: [] },
+          {
+            ...detailPayload,
+            defect_description: 'Móp nắp',
+            images: [
+              ...images,
+              {
+                storage_key: '00000000-0000-0000-0000-000000000000.png',
+                original_filename: 'Anh-thieu.png',
+              },
+            ],
+          },
+        ],
+      });
+      prisma.emailTypes.findUnique.mockResolvedValue({
+        userRecipients: [{ email: 'qa@example.com' }],
+      });
+      const pdf = Buffer.from('%PDF-appendix');
+      renderPdf.mockResolvedValue(pdf);
+      sendEmail.mockResolvedValue({ provider: { status: 'success' } });
+
+      await request(app.getHttpServer()).get(`${route}/9/pdf`).expect(200);
+      await request(app.getHttpServer()).post(`${route}/9/email`).expect(200);
+      const [downloadHtml, emailHtml] = renderPdf.mock.calls.map(
+        ([html]) => html as string,
+      );
+      expect(emailHtml).toBe(downloadHtml);
+      expect(sendEmail.mock.calls[0][0].attachments[0].contentBase64).toBe(
+        pdf.toString('base64'),
+      );
+      expect(downloadHtml).toContain('PHỤ LỤC HÌNH ẢNH');
+      expect(downloadHtml).toContain('Lỗi số 2: Móp nắp');
+      expect(downloadHtml).not.toContain('Lỗi số 1:');
+      expect(downloadHtml).toContain('data:image/jpeg;base64,');
+      expect(downloadHtml).toContain('Nắp &lt;A&gt;.png');
+      expect(downloadHtml).toContain('Không thể hiển thị ảnh đính kèm.');
+    } finally {
+      await removeVerificationImages(images);
+    }
   });
 
   it('rejects PDF export for production records and respects record visibility', async () => {
