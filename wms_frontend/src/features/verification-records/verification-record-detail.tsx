@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronRight, Pencil, Plus, Trash2, X } from "lucide-react";
+import { ChevronRight, Pencil, Plus, ShieldCheck, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -59,6 +59,8 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
   const currentUserId = useUserStore((state) => Number(state.user?.id));
   const [approving, setApproving] = useState(false);
   const [approvalError, setApprovalError] = useState("");
+  const [qaApproving, setQaApproving] = useState(false);
+  const [qaApprovalError, setQaApprovalError] = useState("");
   const receipt = record?.warehouseReceiptItem;
   const order = record?.productionOrder;
   const defects = record?.details ?? [];
@@ -112,6 +114,26 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
     }
   }
 
+  async function approveQa() {
+    if (qaApproving) return;
+    setQaApproving(true);
+    setQaApprovalError("");
+    try {
+      const approval = await service.approveQa(id);
+      await mutate(
+        (current) => current && { ...current, ...approval },
+        { revalidate: false },
+      );
+      toast.success("ĐBCL đã duyệt biên bản.");
+    } catch (error) {
+      setQaApprovalError(
+        verificationError(error, "Không thể duyệt biên bản với vai trò ĐBCL."),
+      );
+    } finally {
+      setQaApproving(false);
+    }
+  }
+
   return (
     <section aria-label="Chi tiết biên bản xác minh">
       <header className="flex w-full items-center justify-between gap-2 border-b border-gray-200 pb-2">
@@ -129,6 +151,18 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
           </span>
         </div>
         <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+          {!error && record?.can_approve_qa && !record.qa_approved_at && (
+            <Button
+              type="button"
+              variant="outline"
+              className="px-2 sm:px-3"
+              disabled={qaApproving}
+              onClick={() => void approveQa()}
+            >
+              <ShieldCheck className="size-4" aria-hidden="true" />
+              {qaApproving ? "Đang duyệt…" : "ĐBCL Duyệt"}
+            </Button>
+          )}
           {record && !error && (
             <Button
               type="button"
@@ -200,6 +234,31 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
                 lable="Thời điểm tạo"
                 value={formatVerificationDate(record.created_at)}
               />
+              <FieldDisplay
+                lable="ĐBCL phê duyệt"
+                value={record.qa_approved_at ? "Đã duyệt" : "Chưa duyệt"}
+              />
+              {record.qa_approved_at && (
+                <>
+                  <FieldDisplay
+                    lable="Người duyệt ĐBCL"
+                    value={
+                      record.qaApprovedBy?.name ||
+                      record.qaApprovedBy?.username ||
+                      "—"
+                    }
+                  />
+                  <FieldDisplay
+                    lable="Thời điểm ĐBCL duyệt"
+                    value={formatVerificationDate(record.qa_approved_at)}
+                  />
+                </>
+              )}
+              {qaApprovalError && (
+                <p role="alert" className="text-sm text-red-700">
+                  {qaApprovalError}
+                </p>
+              )}
               {receipt || order ? (
                 <div className="flex flex-col gap-3 border-t pt-3 md:gap-4 md:pt-4">
                   {order && (

@@ -1,18 +1,14 @@
 "use client";
 
-import { ChevronRight, Plus } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
 import InfiniteRecordLoadStatus from "@/components/infinite-record-load-status/infinite-record-load-status";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogTrigger } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useInfiniteRecordList } from "@/hooks/use-infinite-record-list";
 import { API_ROUTES } from "@/lib/api-routes";
 import type { VerificationRecord } from "@/services/warehouse-verification-records.service";
 import useSearchStore from "@/store/search.store";
-import VerificationRecordForm from "./verification-record-form";
 import {
   formatVerificationDay,
   formatVerificationTime,
@@ -26,7 +22,6 @@ export default function VerificationRecords({
 }: {
   selectedId?: number;
 }) {
-  const [creating, setCreating] = useState(false);
   const search = useSearchStore((state) => state.searchByPath[route] ?? "");
   const query = useDebouncedValue(search.trim().slice(0, 200));
   const {
@@ -46,7 +41,6 @@ export default function VerificationRecords({
     storageKey: "verificationRecordListScroll",
     revalidateOnMount: true,
   });
-  const setSearch = useSearchStore((state) => state.setSearch);
   const groups = new Map<string, VerificationRecord[]>();
   for (const record of records) {
     const day = formatVerificationDay(record.created_at);
@@ -55,19 +49,13 @@ export default function VerificationRecords({
     else groups.set(day, [record]);
   }
 
-  function handleSaved() {
-    setCreating(false);
-    setSearch(route, "");
-    retry();
-  }
-
   return (
     <section
       ref={containerRef}
       aria-label="Danh sách biên bản xác minh"
       className="flex h-full min-h-0 flex-col overflow-auto rounded-lg bg-white shadow-md"
     >
-      <header className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 border-b bg-white p-2">
+      <header className="sticky top-0 z-10 border-b bg-white p-2">
         <Link
           href={route}
           scroll={false}
@@ -76,20 +64,6 @@ export default function VerificationRecords({
           <ChevronRight className="size-4 shrink-0" aria-hidden="true" />
           Biên bản xác minh
         </Link>
-        <Dialog open={creating} onOpenChange={setCreating}>
-          <DialogTrigger asChild>
-            <Button size="sm">
-              <Plus className="size-4" />
-              Tạo biên bản
-            </Button>
-          </DialogTrigger>
-          {creating && (
-            <VerificationRecordForm
-              onCancel={() => setCreating(false)}
-              onSaved={handleSaved}
-            />
-          )}
-        </Dialog>
       </header>
 
       <div className="flex flex-col gap-2 p-2 pt-0">

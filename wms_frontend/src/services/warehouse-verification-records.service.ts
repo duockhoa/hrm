@@ -85,7 +85,13 @@ export type VerificationDefect = VerificationDefectInput & {
   images?: { id: number; original_filename: string }[];
 };
 
-type VerificationRecordDetail = VerificationRecord & {
+type VerificationQaApproval = {
+  qa_approved_at: string | null;
+  qaApprovedBy: VerificationParticipant | null;
+};
+
+type VerificationRecordDetail = VerificationRecord & VerificationQaApproval & {
+  can_approve_qa: boolean;
   participants: { user: VerificationParticipant; approved_at: string | null }[];
   details: VerificationDefect[];
 };
@@ -116,6 +122,11 @@ const warehouseVerificationRecordsService = {
       await axiosClient.post<{ approved_at: string }>(
         routes.approveParticipant(id),
       )
+    ).data;
+  },
+  async approveQa(id: number) {
+    return (
+      await axiosClient.post<VerificationQaApproval>(routes.approveQa(id))
     ).data;
   },
   async participantOptions() {

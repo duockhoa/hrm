@@ -33,7 +33,7 @@ export function validateVerificationDefect(payload: VerificationDefectInput) {
   ) {
     return "Số lượng xác minh phải lớn hơn 0 và số lượng lỗi không được vượt số lượng xác minh. Mỗi số được nhập tối đa 3 chữ số thập phân.";
   }
-  if (!payload.defect_description) return "Nhập lỗi phát hiện.";
+  if (!payload.defect_description) return "Nhập mô tả lỗi.";
   if (!Object.hasOwn(verificationDefectLabels, payload.defect_type)) {
     return "Chọn loại sai lỗi.";
   }
@@ -68,17 +68,6 @@ export default function VerificationDefectFields({
         />
       </div>
       <div className="space-y-2">
-        <Label htmlFor="verification-defect-description">Lỗi phát hiện</Label>
-        <Textarea
-          id="verification-defect-description"
-          className="resize-y"
-          name="defect_description"
-          defaultValue={initialValue?.defect_description}
-          maxLength={10000}
-          required
-        />
-      </div>
-      <div className="space-y-2">
         <Label htmlFor="verification-defect-quantity">Số lượng lỗi</Label>
         <Input
           id="verification-defect-quantity"
@@ -89,26 +78,37 @@ export default function VerificationDefectFields({
         />
       </div>
       <div className="space-y-2">
-        <Label htmlFor="verification-defect-type">Loại sai lỗi</Label>
-        <select
-          id="verification-defect-type"
-          name="defect_type"
-          className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
-          defaultValue={initialValue?.defect_type || ""}
+        <Label htmlFor="verification-defect-description">Mô tả lỗi</Label>
+        <Textarea
+          id="verification-defect-description"
+          className="resize-y"
+          name="defect_description"
+          defaultValue={initialValue?.defect_description}
+          maxLength={10000}
           required
-        >
-          <option value="" disabled>
-            Chọn loại sai lỗi
-          </option>
-          {Object.entries(verificationDefectLabels).map(
-            ([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ),
-          )}
-        </select>
+        />
       </div>
+      <fieldset className="min-w-0">
+        <legend className="mb-2 text-sm font-medium">Loại sai lỗi</legend>
+        <div className="flex flex-wrap gap-x-4 gap-y-1">
+          {Object.entries(verificationDefectLabels).map(([value, label]) => (
+            <label
+              key={value}
+              className="inline-flex min-h-7 cursor-pointer items-center gap-2 text-sm"
+            >
+              <input
+                type="radio"
+                name="defect_type"
+                value={value}
+                defaultChecked={initialValue?.defect_type === value}
+                className="size-4 shrink-0 accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                required
+              />
+              {label}
+            </label>
+          ))}
+        </div>
+      </fieldset>
       <div className="space-y-2">
         <Label htmlFor="verification-defect-action">Đề nghị xử lý</Label>
         <Textarea
@@ -130,7 +130,7 @@ export default function VerificationDefectFields({
         />
       </div>
       <ReceiptImagePicker
-        label="Ảnh minh chứng"
+        label="Hình ảnh"
         files={files}
         images={images}
         disabled={disabled}

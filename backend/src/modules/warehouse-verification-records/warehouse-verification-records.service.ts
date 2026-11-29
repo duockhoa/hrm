@@ -67,8 +67,13 @@ const recordInclude = {
   productionOrder: { select: orderSelect },
 } satisfies Prisma.WarehouseVerificationRecordsInclude;
 
-function canReadOrders(user: VerificationUser) {
-  const permissions =
+const qaApprovalSelect = {
+  qa_approved_at: true,
+  qaApprovedBy: { select: creatorSelect },
+} satisfies Prisma.WarehouseVerificationRecordsSelect;
+
+function verificationPermissions(user: VerificationUser) {
+  return (
     user.permissions ??
     user.userRoles?.flatMap(({ roles }) =>
       roles?.deleted_at
@@ -77,8 +82,18 @@ function canReadOrders(user: VerificationUser) {
             ({ permissions }) => permissions?.name,
           ),
     ) ??
-    [];
-  return permissions.some(
+    []
+  );
+}
+
+function canApproveQa(user: VerificationUser) {
+  return verificationPermissions(user).includes(
+    'warehouse-verification-records.approve-qa',
+  );
+}
+
+function canReadOrders(user: VerificationUser) {
+  return verificationPermissions(user).some(
     (permission) =>
       permission === PRODUCTION_ORDER_PERMISSIONS.LIST ||
       permission === PRODUCTION_ORDER_PERMISSIONS.READ,
@@ -182,11 +197,31 @@ export class WarehouseVerificationRecordsService {
         ...recordInclude,
         details: { orderBy: { id: 'asc' }, include: detailInclude },
         participants: participantsInclude,
+        qaApprovedBy: qaApprovalSelect.qaApprovedBy,
       },
     });
     if (!record)
       throw new NotFoundException('Không tìm thấy biên bản xác minh.');
-    return record;
+    return { ...record, can_approve_qa: canApproveQa(user) };
+  }
+
+  async approveQa(id: number, user: VerificationUser) {
+    if (!canApproveQa(user)) {
+      throw new ForbiddenException('Bạn chưa có quyền ĐBCL duyệt biên bản.');
+    }
+    const where = { AND: [{ id }, recordScope(user)] };
+    await this.prisma.warehouseVerificationRecords.updateMany({
+      where: { ...where, qa_approved_at: null },
+      data: { qa_approved_by_id: user.id, qa_approved_at: new Date() },
+    });
+    const approval = await this.prisma.warehouseVerificationRecords.findFirst({
+      where,
+      select: qaApprovalSelect,
+    });
+    if (!approval) {
+      throw new NotFoundException('Không tìm thấy biên bản xác minh.');
+    }
+    return approval;
   }
 
   async approveParticipant(id: number, user: VerificationUser) {

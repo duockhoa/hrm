@@ -35,6 +35,7 @@ model Users {
   uploadedWarehouseVerificationDetailImages WarehouseVerificationDetailImages[] @relation("WarehouseVerificationDetailImageUploader")
   createdWarehouseVerificationRecordDetails WarehouseVerificationRecordDetails[] @relation("WarehouseVerificationRecordDetailCreator")
   createdWarehouseVerificationRecords WarehouseVerificationRecords[] @relation("WarehouseVerificationRecordCreator")
+  qaApprovedWarehouseVerificationRecords WarehouseVerificationRecords[] @relation("WarehouseVerificationRecordQaApprover")
   createdWarehouseStocktakes   WarehouseStocktakes[] @relation("WarehouseStocktakeCreator")
   completedWarehouseStocktakes WarehouseStocktakes[] @relation("WarehouseStocktakeCompleter")
   network_policy_code String @default("OPEN") @db.VarChar(20)
@@ -845,16 +846,20 @@ model WarehouseVerificationRecords {
   production_order_id       Int?
   created_at                DateTime               @default(now()) @db.DateTime(3)
   created_by_id             Int
+  qa_approved_by_id         Int?
+  qa_approved_at            DateTime?              @db.DateTime(3)
   updated_at                DateTime               @default(now()) @updatedAt @db.DateTime(3)
   warehouseReceiptItem      WarehouseReceiptItems? @relation(fields: [warehouse_receipt_item_id], references: [id], onDelete: Restrict, onUpdate: Restrict)
   productionOrder           ProductionOrders?     @relation(fields: [production_order_id], references: [id], onDelete: Restrict, onUpdate: Restrict)
   createdBy                 Users                  @relation("WarehouseVerificationRecordCreator", fields: [created_by_id], references: [id], onDelete: Restrict)
+  qaApprovedBy              Users?                 @relation("WarehouseVerificationRecordQaApprover", fields: [qa_approved_by_id], references: [id], onDelete: Restrict, map: "verification_records_qa_approver_fkey")
   details                   WarehouseVerificationRecordDetails[]
   participants              WarehouseVerificationRecordParticipants[]
 
   @@index([warehouse_receipt_item_id])
   @@index([production_order_id])
   @@index([created_by_id])
+  @@index([qa_approved_by_id], map: "verification_records_qa_approver_idx")
   @@map("warehouse_verification_records")
 }
 

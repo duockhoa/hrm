@@ -193,6 +193,15 @@ export class WarehouseVerificationRecordsController {
     return this.service.approveParticipant(params.id, req.user);
   }
 
+  @Post(':id/qa-approval')
+  @HttpCode(HttpStatus.OK)
+  approveQa(
+    @Param() params: VerificationRecordIdDto,
+    @Request() req: { user: VerificationUser },
+  ) {
+    return this.service.approveQa(params.id, req.user);
+  }
+
   @Post(':id/details')
   @ApiConsumes('application/json', 'multipart/form-data')
   @UseInterceptors(VerificationImagesInterceptor)

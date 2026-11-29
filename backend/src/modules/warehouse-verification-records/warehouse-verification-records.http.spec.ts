@@ -47,6 +47,7 @@ describe('Warehouse verification records HTTP API', () => {
     warehouseVerificationCodeSequence: { update: jest.fn() },
     warehouseVerificationRecords: {
       create: jest.fn(),
+      updateMany: jest.fn(),
       findMany: jest.fn(),
       count: jest.fn(),
       findFirst: jest.fn(),
@@ -84,6 +85,9 @@ describe('Warehouse verification records HTTP API', () => {
               'warehouse-receipt-items.read-own',
               ...(req.headers['x-test-orders']
                 ? ['production-orders.list']
+                : []),
+              ...(req.headers['x-test-qa']
+                ? ['warehouse-verification-records.approve-qa']
                 : []),
             ],
           };
@@ -328,6 +332,72 @@ describe('Warehouse verification records HTTP API', () => {
       .expect(404);
   });
 
+  it('requires the QA approval permission before writing to the record', async () => {
+    await request(app.getHttpServer())
+      .post(`${route}/9/qa-approval`)
+      .expect(403);
+    expect(
+      prisma.warehouseVerificationRecords.updateMany,
+    ).not.toHaveBeenCalled();
+  });
+
+  it('records the signed-in QA approver and preserves a prior approval on retries', async () => {
+    const approvedAt = new Date('2026-11-29T08:00:00Z');
+    const qaApprovedBy = { id: 5, name: 'QA user', username: 'qa' };
+    prisma.warehouseVerificationRecords.updateMany
+      .mockResolvedValueOnce({ count: 1 })
+      .mockResolvedValueOnce({ count: 0 });
+    prisma.warehouseVerificationRecords.findFirst.mockResolvedValue({
+      qa_approved_at: approvedAt,
+      qaApprovedBy,
+    });
+    const where = {
+      AND: [
+        { id: 9 },
+        { OR: [{ warehouseReceiptItem: { is: { entered_by_id: 5 } } }] },
+      ],
+    };
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await request(app.getHttpServer())
+        .post(`${route}/9/qa-approval`)
+        .set('x-test-qa', 'true')
+        .send({ qa_approved_by_id: 99 })
+        .expect(200, {
+          qa_approved_at: approvedAt.toISOString(),
+          qaApprovedBy,
+        });
+    }
+    expect(
+      prisma.warehouseVerificationRecords.updateMany,
+    ).toHaveBeenCalledTimes(2);
+    expect(
+      prisma.warehouseVerificationRecords.updateMany,
+    ).toHaveBeenLastCalledWith({
+      where: { ...where, qa_approved_at: null },
+      data: { qa_approved_by_id: 5, qa_approved_at: expect.any(Date) },
+    });
+    expect(
+      prisma.warehouseVerificationRecords.findFirst,
+    ).toHaveBeenLastCalledWith({
+      where,
+      select: {
+        qa_approved_at: true,
+        qaApprovedBy: { select: { id: true, name: true, username: true } },
+      },
+    });
+  });
+
+  it('keeps QA approval scoped to records the approver can see', async () => {
+    prisma.warehouseVerificationRecords.updateMany.mockResolvedValue({
+      count: 0,
+    });
+    prisma.warehouseVerificationRecords.findFirst.mockResolvedValue(null);
+    await request(app.getHttpServer())
+      .post(`${route}/9/qa-approval`)
+      .set('x-test-qa', 'true')
+      .expect(404);
+  });
+
   it('creates multiple inline defects and assigns each uploaded image to the right row', async () => {
     const image = await sharp({
       create: { width: 12, height: 12, channels: 3, background: 'red' },
@@ -490,7 +560,7 @@ describe('Warehouse verification records HTTP API', () => {
     await request(app.getHttpServer())
       .get(`${route}/3`)
       .set('x-test-orders', 'true')
-      .expect(200, record);
+      .expect(200, { ...record, can_approve_qa: false });
   });
 
   it('adds details using the parent and signed-in user and includes details in the parent response', async () => {
@@ -520,7 +590,10 @@ describe('Warehouse verification records HTTP API', () => {
     );
     const record = { id: 9, record_code: 'BMXM00009', details: [detail] };
     prisma.warehouseVerificationRecords.findFirst.mockResolvedValue(record);
-    await request(app.getHttpServer()).get(`${route}/9`).expect(200, record);
+    await request(app.getHttpServer())
+      .get(`${route}/9`)
+      .set('x-test-qa', 'true')
+      .expect(200, { ...record, can_approve_qa: true });
     expect(
       prisma.warehouseVerificationRecords.findFirst,
     ).toHaveBeenLastCalledWith(
