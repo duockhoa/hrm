@@ -82,6 +82,7 @@ export default function VerificationRecordForm({
   const query = useDebouncedValue(search.trim());
   const searchPending = query !== search.trim();
   const [selected, setSelected] = useState<VerificationSubject | null>(null);
+  const subject = fixedSubject ?? selected;
   const [participantsOpen, setParticipantsOpen] = useState(false);
   const [participants, setParticipants] = useState<VerificationParticipant[]>(
     [],
@@ -140,7 +141,6 @@ export default function VerificationRecordForm({
     const resolvedLocation = readVerificationLocation(
       new FormData(event.currentTarget),
     );
-    const subject = fixedSubject ?? selected;
     if (!resolvedLocation || !subject) {
       setSaveError(
         !resolvedLocation
@@ -348,6 +348,10 @@ export default function VerificationRecordForm({
           <VerificationDefectTable
             rows={defectRows}
             setRows={setDefectRows}
+            quantityDefaults={{
+              unit: subject?.unit,
+              suggestedQuantity: subject?.suggested_quantity,
+            }}
             disabled={saving}
           />
           <div className="space-y-2">

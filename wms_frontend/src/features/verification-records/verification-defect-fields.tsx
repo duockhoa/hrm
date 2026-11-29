@@ -11,6 +11,13 @@ import {
   verificationDefectLabels,
 } from "@/services/warehouse-verification-records.service";
 
+const verifiedQuantityPattern = /^\d{1,9}(?:\.\d{1,3})?$/;
+
+export type VerificationQuantityDefaults = {
+  unit?: string | null;
+  suggestedQuantity?: string | number | null;
+};
+
 export function readVerificationDefect(form: FormData): VerificationDefectInput {
   const readText = (name: string) => String(form.get(name) ?? "").trim();
   return {
@@ -24,10 +31,9 @@ export function readVerificationDefect(form: FormData): VerificationDefectInput 
 }
 
 export function validateVerificationDefect(payload: VerificationDefectInput) {
-  const validQuantity = /^\d{1,9}(?:\.\d{1,3})?$/;
   const validRate = /^(?:100(?:\.0{1,13})?|\d{1,2}(?:\.\d{1,13})?)$/;
   if (
-    !validQuantity.test(payload.verified_quantity) ||
+    !verifiedQuantityPattern.test(payload.verified_quantity) ||
     Number(payload.verified_quantity) <= 0
   ) {
     return "Số lượng xác minh phải lớn hơn 0 và có tối đa 3 chữ số thập phân.";
@@ -44,6 +50,7 @@ export function validateVerificationDefect(payload: VerificationDefectInput) {
 
 export default function VerificationDefectFields({
   initialValue,
+  quantityDefaults,
   files,
   images = [],
   disabled,
@@ -51,12 +58,19 @@ export default function VerificationDefectFields({
   onRemoveImage,
 }: {
   initialValue?: VerificationDefectInput;
+  quantityDefaults?: VerificationQuantityDefaults;
   files: File[];
   images?: ComponentProps<typeof ReceiptImagePicker>["images"];
   disabled: boolean;
   onFilesChange: (files: File[]) => void;
   onRemoveImage?: (id: number) => void;
 }) {
+  const suggestion = String(quantityDefaults?.suggestedQuantity ?? "");
+  const initialQuantity =
+    initialValue?.verified_quantity ??
+    (verifiedQuantityPattern.test(suggestion) && Number(suggestion) > 0
+      ? suggestion
+      : "");
   const savedRate = initialValue?.defect_rate;
   // Prisma may serialize very small decimal percentages in scientific notation.
   const initialRate =
@@ -65,15 +79,26 @@ export default function VerificationDefectFields({
       : savedRate;
   return (
     <fieldset disabled={disabled} className="min-w-0 space-y-4">
-      <div className="space-y-2">
-        <Label htmlFor="verification-defect-verified">Số lượng xác minh</Label>
-        <Input
-          id="verification-defect-verified"
-          name="verified_quantity"
-          inputMode="decimal"
-          defaultValue={initialValue?.verified_quantity}
-          required
-        />
+      <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-3">
+        <div className="space-y-2">
+          <Label htmlFor="verification-defect-verified">Số lượng xác minh</Label>
+          <Input
+            id="verification-defect-verified"
+            name="verified_quantity"
+            inputMode="decimal"
+            defaultValue={initialQuantity}
+            required
+          />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="verification-defect-unit">Đơn vị</Label>
+          <Input
+            id="verification-defect-unit"
+            value={quantityDefaults?.unit?.trim() || "—"}
+            className="bg-muted/30"
+            readOnly
+          />
+        </div>
       </div>
       <div className="space-y-2">
         <Label htmlFor="verification-defect-rate">Tỉ lệ lỗi (%)</Label>

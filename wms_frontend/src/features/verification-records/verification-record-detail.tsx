@@ -139,6 +139,7 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
   const [qaApprovalError, setQaApprovalError] = useState("");
   const receipt = record?.warehouseReceiptItem;
   const order = record?.productionOrder;
+  const unit = receipt?.item.unit ?? order?.item.unit;
   const defects = record?.details ?? [];
   const subjectFields = [
     ["Mã hàng", receipt?.item_code ?? order?.item_code],
@@ -384,7 +385,7 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
               <div className="rounded-md border">
                 <Table
                   aria-labelledby="verification-defects-heading"
-                  className="min-w-[736px] table-fixed"
+                  className="min-w-[800px] table-fixed"
                 >
                   <TableHeader>
                     <TableRow>
@@ -394,6 +395,9 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
                         className="w-20 text-right whitespace-normal"
                       >
                         Số lượng xác minh
+                      </TableHead>
+                      <TableHead scope="col" className="w-16 whitespace-normal">
+                        Đơn vị
                       </TableHead>
                       <TableHead
                         scope="col"
@@ -415,7 +419,7 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
                   <TableBody>
                     {defects.length === 0 && (
                       <TableRow>
-                        <TableCell colSpan={8} className="text-muted-foreground">
+                        <TableCell colSpan={9} className="text-muted-foreground">
                           Chưa có chi tiết lỗi.
                         </TableCell>
                       </TableRow>
@@ -430,6 +434,9 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
                           </TableCell>
                           <TableCell className="text-right align-top whitespace-normal wrap-anywhere tabular-nums">
                             {quantityFormatter.format(verified)}
+                          </TableCell>
+                          <TableCell className="align-top whitespace-normal wrap-anywhere">
+                            {unit?.trim() || "—"}
                           </TableCell>
                           <TableCell className="text-right align-top tabular-nums">
                             {formatVerificationDefectRate(defect.defect_rate)}
@@ -638,6 +645,12 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
           <VerificationDefectDialog
             recordId={id}
             action={action}
+            quantityDefaults={{
+              unit,
+              suggestedQuantity: receipt
+                ? receipt.quantity
+                : order?.planned_quatity,
+            }}
             onClose={() => setAction(null)}
             onSaved={updateDefects}
           />

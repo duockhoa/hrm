@@ -17,6 +17,7 @@ import {
   verificationDefectLabels,
 } from "@/services/warehouse-verification-records.service";
 import VerificationDefectDialog from "./verification-defect-dialog";
+import type { VerificationQuantityDefaults } from "./verification-defect-fields";
 import { formatVerificationDefectRate } from "./verification-record-format";
 
 export type VerificationDefectRow = VerificationDefectDraft & { id: number };
@@ -26,10 +27,12 @@ type Editor = { row: VerificationDefectRow | null };
 export default function VerificationDefectTable({
   rows,
   setRows,
+  quantityDefaults,
   disabled,
 }: {
   rows: VerificationDefectRow[];
   setRows: Dispatch<SetStateAction<VerificationDefectRow[]>>;
+  quantityDefaults?: VerificationQuantityDefaults;
   disabled: boolean;
 }) {
   const [editor, setEditor] = useState<Editor | null>(null);
@@ -170,6 +173,7 @@ export default function VerificationDefectTable({
         {editor && (
           <VerificationDefectDialog
             initialDraft={editor.row ?? undefined}
+            quantityDefaults={quantityDefaults}
             onClose={() => setEditor(null)}
             onSaveDraft={saveDraft}
             onCloseAutoFocus={(event) => {

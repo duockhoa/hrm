@@ -26,7 +26,8 @@ const receipt = {
   item_code: 'NL-01',
   lot_number: 'LOT-01',
   received_at: '2026-11-28T01:00:00.000Z',
-  item: { item_name: 'Nguyên liệu A' },
+  quantity: '17.6',
+  item: { item_name: 'Nguyên liệu A', unit: 'Cái' },
 };
 
 describe('Warehouse verification records HTTP API', () => {
@@ -213,6 +214,8 @@ describe('Warehouse verification records HTTP API', () => {
       id: receipt.id,
       lot_number: receipt.lot_number,
       item_name: receipt.item.item_name,
+      unit: 'Cái',
+      suggested_quantity: '17.6',
     });
     expect(prisma.warehouseReceiptItems.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -579,7 +582,8 @@ describe('Warehouse verification records HTTP API', () => {
       production_order_code: 'LSX-17',
       lot_no: 'LOT-17',
       creation_date: '2026-11-28T02:00:00.000Z',
-      item: { item_name: 'Thành phẩm B' },
+      planned_quatity: 500,
+      item: { item_name: 'Thành phẩm B', unit: 'Hộp' },
     };
     prisma.productionOrders.findMany.mockResolvedValue([order]);
     prisma.productionOrders.count.mockResolvedValue(1);
@@ -601,6 +605,8 @@ describe('Warehouse verification records HTTP API', () => {
       id: order.id,
       reference: order.production_order_code,
       lot_number: order.lot_no,
+      unit: 'Hộp',
+      suggested_quantity: 500,
     });
     prisma.productionOrders.findUnique.mockResolvedValue({ id: order.id });
     await request(app.getHttpServer())

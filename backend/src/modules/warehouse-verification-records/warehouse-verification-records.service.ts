@@ -36,7 +36,8 @@ const receiptSelect = {
   item_code: true,
   lot_number: true,
   received_at: true,
-  item: { select: { item_name: true } },
+  quantity: true,
+  item: { select: { item_name: true, unit: true } },
 } satisfies Prisma.WarehouseReceiptItemsSelect;
 
 const orderSelect = {
@@ -45,7 +46,8 @@ const orderSelect = {
   production_order_code: true,
   lot_no: true,
   creation_date: true,
-  item: { select: { item_name: true } },
+  planned_quatity: true,
+  item: { select: { item_name: true, unit: true } },
 } satisfies Prisma.ProductionOrdersSelect;
 
 const creatorSelect = { id: true, name: true, username: true } as const;
@@ -567,6 +569,8 @@ export class WarehouseVerificationRecordsService {
           id: row.id,
           item_code: row.item_code,
           item_name: row.item.item_name,
+          unit: row.item.unit,
+          suggested_quantity: row.quantity,
           lot_number: row.lot_number,
           reference: null,
           date: row.received_at,
@@ -604,6 +608,8 @@ export class WarehouseVerificationRecordsService {
         id: row.id,
         item_code: row.item_code,
         item_name: row.item.item_name,
+        unit: row.item.unit,
+        suggested_quantity: row.planned_quatity,
         lot_number: row.lot_no,
         reference: row.production_order_code,
         date: row.creation_date,

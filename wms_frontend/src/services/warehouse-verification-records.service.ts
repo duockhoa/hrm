@@ -18,6 +18,8 @@ type VerificationSubjectRow = {
   id: number;
   item_code: string;
   item_name: string;
+  unit: string | null;
+  suggested_quantity: string | number | null;
   lot_number: string;
   reference: string | null;
   date: string;
@@ -37,14 +39,16 @@ export type VerificationRecord = {
   warehouseReceiptItem: {
     id: number;
     item_code: string;
-    item: { item_name: string };
+    item: { item_name: string; unit: string | null };
+    quantity: string | number | null;
     lot_number: string;
     received_at: string;
   } | null;
   productionOrder: {
     id: number;
     item_code: string;
-    item: { item_name: string };
+    item: { item_name: string; unit: string | null };
+    planned_quatity: number;
     lot_no: string;
     production_order_code: string | null;
     creation_date: string;

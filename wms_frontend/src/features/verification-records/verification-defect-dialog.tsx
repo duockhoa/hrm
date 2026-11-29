@@ -16,6 +16,7 @@ import service, {
 } from "@/services/warehouse-verification-records.service";
 import VerificationDefectFields, {
   readVerificationDefect,
+  type VerificationQuantityDefaults,
   validateVerificationDefect,
 } from "./verification-defect-fields";
 import {
@@ -28,6 +29,7 @@ type DefectAction =
 
 type VerificationDefectDialogProps = {
   onClose: () => void;
+  quantityDefaults?: VerificationQuantityDefaults;
 } & (
   | {
       recordId: number;
@@ -147,6 +149,7 @@ export default function VerificationDefectDialog(
         {!deleting && (
           <VerificationDefectFields
             initialValue={initialValue}
+            quantityDefaults={props.quantityDefaults}
             files={files}
             images={images}
             disabled={busy}

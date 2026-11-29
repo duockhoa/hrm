@@ -342,6 +342,8 @@ export default function ReceiptDetail({
                 id: data.id,
                 item_code: data.item_code,
                 item_name: data.item?.item_name || data.item_code,
+                unit: data.item?.unit ?? null,
+                suggested_quantity: data.quantity,
                 lot_number: data.lot_number,
                 reference: null,
                 date: data.received_at,
