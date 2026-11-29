@@ -35,6 +35,19 @@ const timeFormatter = new Intl.DateTimeFormat("vi-VN", {
   timeStyle: "short",
   timeZone: "Asia/Ho_Chi_Minh",
 });
+const defectRateFormatter = new Intl.NumberFormat("vi-VN", {
+  style: "percent",
+  maximumFractionDigits: 2,
+});
+
+export function formatVerificationDefectRate(value: string) {
+  const percent = Number(value);
+  if (!Number.isFinite(percent)) return "—";
+  if (percent > 0 && percent < 0.01) {
+    return `<${defectRateFormatter.format(0.0001)}`;
+  }
+  return defectRateFormatter.format(percent / 100);
+}
 
 export function formatVerificationDate(value: string) {
   return dateTimeFormatter.format(new Date(value));

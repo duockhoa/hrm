@@ -15,7 +15,7 @@ export function readVerificationDefect(form: FormData): VerificationDefectInput 
   const readText = (name: string) => String(form.get(name) ?? "").trim();
   return {
     verified_quantity: readText("verified_quantity").replace(",", "."),
-    defect_quantity: readText("defect_quantity").replace(",", "."),
+    defect_rate: readText("defect_rate").replace(",", "."),
     defect_description: readText("defect_description"),
     defect_type: readText("defect_type") as VerificationDefectInput["defect_type"],
     proposed_action: readText("proposed_action") || null,
@@ -25,13 +25,15 @@ export function readVerificationDefect(form: FormData): VerificationDefectInput 
 
 export function validateVerificationDefect(payload: VerificationDefectInput) {
   const validQuantity = /^\d{1,9}(?:\.\d{1,3})?$/;
+  const validRate = /^(?:100(?:\.0{1,13})?|\d{1,2}(?:\.\d{1,13})?)$/;
   if (
     !validQuantity.test(payload.verified_quantity) ||
-    !validQuantity.test(payload.defect_quantity) ||
-    Number(payload.verified_quantity) <= 0 ||
-    Number(payload.defect_quantity) > Number(payload.verified_quantity)
+    Number(payload.verified_quantity) <= 0
   ) {
-    return "Số lượng xác minh phải lớn hơn 0 và số lượng lỗi không được vượt số lượng xác minh. Mỗi số được nhập tối đa 3 chữ số thập phân.";
+    return "Số lượng xác minh phải lớn hơn 0 và có tối đa 3 chữ số thập phân.";
+  }
+  if (!validRate.test(payload.defect_rate)) {
+    return "Tỉ lệ lỗi phải từ 0 đến 100% và có tối đa 13 chữ số thập phân.";
   }
   if (!payload.defect_description) return "Nhập mô tả lỗi.";
   if (!Object.hasOwn(verificationDefectLabels, payload.defect_type)) {
@@ -55,6 +57,12 @@ export default function VerificationDefectFields({
   onFilesChange: (files: File[]) => void;
   onRemoveImage?: (id: number) => void;
 }) {
+  const savedRate = initialValue?.defect_rate;
+  // Prisma may serialize very small decimal percentages in scientific notation.
+  const initialRate =
+    savedRate && /e/i.test(savedRate)
+      ? Number(savedRate).toFixed(13).replace(/\.?0+$/, "")
+      : savedRate;
   return (
     <fieldset disabled={disabled} className="min-w-0 space-y-4">
       <div className="space-y-2">
@@ -68,12 +76,12 @@ export default function VerificationDefectFields({
         />
       </div>
       <div className="space-y-2">
-        <Label htmlFor="verification-defect-quantity">Số lượng lỗi</Label>
+        <Label htmlFor="verification-defect-rate">Tỉ lệ lỗi (%)</Label>
         <Input
-          id="verification-defect-quantity"
-          name="defect_quantity"
+          id="verification-defect-rate"
+          name="defect_rate"
           inputMode="decimal"
-          defaultValue={initialValue?.defect_quantity}
+          defaultValue={initialRate}
           required
         />
       </div>

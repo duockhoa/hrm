@@ -27,6 +27,7 @@ export default function VerificationParticipantPicker({
   onOpenChange,
   portalContainer,
   disabled,
+  signedIds,
 }: {
   value: VerificationParticipant[];
   onChange: (value: VerificationParticipant[]) => void;
@@ -34,6 +35,7 @@ export default function VerificationParticipantPicker({
   onOpenChange: (open: boolean) => void;
   portalContainer: RefObject<HTMLFormElement | null>;
   disabled: boolean;
+  signedIds?: ReadonlySet<number>;
 }) {
   const { data, error, isLoading, mutate } = useSWR(
     open ? API_ROUTES.warehouseVerificationRecords.participantOptions : null,
@@ -95,8 +97,14 @@ export default function VerificationParticipantPicker({
                 <ComboboxEmpty>Không tìm thấy người tham gia.</ComboboxEmpty>
                 <ComboboxList>
                   {(participant: VerificationParticipant) => (
-                    <ComboboxItem key={participant.id} value={participant}>
-                      <VerificationParticipantAvatar participant={participant} />
+                    <ComboboxItem
+                      key={participant.id}
+                      value={participant}
+                      disabled={signedIds?.has(participant.id)}
+                    >
+                      <VerificationParticipantAvatar
+                        participant={participant}
+                      />
                       <span className="min-w-0 break-words">
                         {participant.name || participant.username}
                         {participant.name &&
@@ -126,17 +134,23 @@ export default function VerificationParticipantPicker({
               <span className="min-w-0 break-words">
                 {participant.name || participant.username}
               </span>
-              <button
-                type="button"
-                aria-label={`Bỏ chọn ${participant.name || participant.username} (${participant.username})`}
-                className="shrink-0 rounded p-0.5 hover:bg-blue-100 focus-visible:ring-2 focus-visible:ring-blue-600"
-                disabled={disabled}
-                onClick={() =>
-                  onChange(value.filter(({ id }) => id !== participant.id))
-                }
-              >
-                <X className="size-4" aria-hidden="true" />
-              </button>
+              {signedIds?.has(participant.id) ? (
+                <span className="shrink-0 pr-1 text-xs text-emerald-700">
+                  Đã ký
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  aria-label={`Bỏ chọn ${participant.name || participant.username} (${participant.username})`}
+                  className="shrink-0 rounded p-0.5 hover:bg-blue-100 focus-visible:ring-2 focus-visible:ring-blue-600"
+                  disabled={disabled}
+                  onClick={() =>
+                    onChange(value.filter(({ id }) => id !== participant.id))
+                  }
+                >
+                  <X className="size-4" aria-hidden="true" />
+                </button>
+              )}
             </span>
           ))}
         </div>

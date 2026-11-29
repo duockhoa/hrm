@@ -33,22 +33,14 @@ import useUserStore from "@/store/user.store";
 import VerificationDefectTable, {
   type VerificationDefectRow,
 } from "./verification-defect-table";
+import VerificationLocationFields, {
+  readVerificationLocation,
+} from "./verification-location-fields";
 import VerificationParticipantPicker from "./verification-participant-picker";
 import {
   formatVerificationDate,
   verificationError,
 } from "./verification-record-format";
-
-const locationOptions = [
-  "Nhà máy CTy CP Dược Khoa Bắc Ninh",
-  "Kho I -Nhà máy Cty CP Dược Khoa",
-  "Kho II -Nhà máy Cty CP Dược Khoa",
-  "Kho III -Nhà máy Cty CP Dược Khoa",
-  "Kho TP -Nhà máy Cty CP Dược Khoa",
-  "Kho BBC1 -Nhà máy Cty CP Dược Khoa",
-  "Phòng ĐBCL - Cty CP Dược Khoa",
-];
-const customLocationOption = "other";
 
 function subjectReference(subject: VerificationSubject) {
   return subject.type === "receipt"
@@ -85,8 +77,6 @@ export default function VerificationRecordForm({
   const enteredBy = useUserStore(
     (state) => state.user?.name || state.user?.username || "",
   );
-  const [location, setLocation] = useState("");
-  const [customLocation, setCustomLocation] = useState("");
   const [subjectsOpen, setSubjectsOpen] = useState(false);
   const [search, setSearch] = useState("");
   const query = useDebouncedValue(search.trim());
@@ -147,16 +137,15 @@ export default function VerificationRecordForm({
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submitting.current) return;
-    const resolvedLocation =
-      location === customLocationOption ? customLocation.trim() : location;
+    const resolvedLocation = readVerificationLocation(
+      new FormData(event.currentTarget),
+    );
     const subject = fixedSubject ?? selected;
     if (!resolvedLocation || !subject) {
       setSaveError(
-        !resolvedLocation && location === customLocationOption
+        !resolvedLocation
           ? "Nhập địa điểm lập."
-          : fixedSubject
-            ? "Chọn địa điểm lập."
-            : "Chọn địa điểm lập và đối tượng xác minh.",
+          : "Chọn đối tượng xác minh.",
       );
       return;
     }
@@ -219,38 +208,7 @@ export default function VerificationRecordForm({
       </DialogHeader>
       <form ref={formRef} onSubmit={submit} className="min-w-0 space-y-4">
         <fieldset disabled={saving} className="min-w-0 space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="verification-location">Địa điểm lập</Label>
-            <select
-              id="verification-location"
-              className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
-              value={location}
-              onChange={(event) => setLocation(event.target.value)}
-              required
-            >
-              <option value="" disabled>
-                Chọn địa điểm lập
-              </option>
-              {locationOptions.map((option) => (
-                <option key={option}>{option}</option>
-              ))}
-              <option value={customLocationOption}>Khác</option>
-            </select>
-          </div>
-          {location === customLocationOption && (
-            <div className="space-y-2">
-              <Label htmlFor="verification-custom-location">
-                Nhập địa điểm lập
-              </Label>
-              <Input
-                id="verification-custom-location"
-                value={customLocation}
-                onChange={(event) => setCustomLocation(event.target.value)}
-                maxLength={255}
-                required
-              />
-            </div>
-          )}
+          <VerificationLocationFields />
 
           {fixedSubject ? (
             <div

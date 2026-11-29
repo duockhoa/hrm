@@ -17,6 +17,7 @@ import {
   verificationDefectLabels,
 } from "@/services/warehouse-verification-records.service";
 import VerificationDefectDialog from "./verification-defect-dialog";
+import { formatVerificationDefectRate } from "./verification-record-format";
 
 export type VerificationDefectRow = VerificationDefectDraft & { id: number };
 
@@ -91,8 +92,8 @@ export default function VerificationDefectTable({
                 STT
               </TableHead>
               <TableHead scope="col">Lỗi phát hiện</TableHead>
-              <TableHead scope="col" className="hidden w-16 sm:table-cell">
-                SL lỗi
+              <TableHead scope="col" className="w-16 whitespace-normal">
+                Tỉ lệ lỗi
               </TableHead>
               <TableHead scope="col" className="hidden w-32 sm:table-cell">
                 Loại sai lỗi
@@ -121,8 +122,8 @@ export default function VerificationDefectTable({
                     {row.detail.defect_description}
                   </span>
                 </TableCell>
-                <TableCell className="hidden whitespace-normal wrap-anywhere sm:table-cell">
-                  {row.detail.defect_quantity}
+                <TableCell className="whitespace-normal wrap-anywhere">
+                  {formatVerificationDefectRate(row.detail.defect_rate)}
                 </TableCell>
                 <TableCell className="hidden whitespace-normal sm:table-cell">
                   {verificationDefectLabels[row.detail.defect_type]}

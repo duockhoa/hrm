@@ -105,3 +105,8 @@ export class CreateVerificationRecordDto {
   @Type(() => InlineVerificationDetailDto)
   defects?: InlineVerificationDetailDto[];
 }
+
+export class UpdateVerificationRecordDto extends PickType(
+  CreateVerificationRecordDto,
+  ['location', 'participant_user_ids'] as const,
+) {}

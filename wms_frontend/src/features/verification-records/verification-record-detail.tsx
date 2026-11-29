@@ -1,6 +1,15 @@
 "use client";
 
-import { ChevronRight, Pencil, Plus, ShieldCheck, Trash2, X } from "lucide-react";
+import {
+  Check,
+  ChevronRight,
+  Loader2,
+  Pencil,
+  Plus,
+  ShieldCheck,
+  Trash2,
+  X,
+} from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -8,7 +17,7 @@ import useSWR from "swr";
 import AuthenticatedImage from "@/components/authenticated-image/authenticated-image";
 import FieldDisplay from "@/components/field-display/field-display";
 import { Button } from "@/components/ui/button";
-import { Dialog } from "@/components/ui/dialog";
+import { Dialog, DialogTrigger } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -19,6 +28,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { API_ROUTES } from "@/lib/api-routes";
+import { refreshItemCatalog } from "@/lib/item-catalog-refresh";
 import service, {
   type VerificationDefect,
   verificationDefectLabels,
@@ -28,8 +38,10 @@ import VerificationDefectDialog, {
   type DefectAction,
 } from "./verification-defect-dialog";
 import VerificationParticipantAvatar from "./verification-participant-avatar";
+import VerificationRecordEditDialog from "./verification-record-edit-dialog";
 import {
   formatVerificationDate,
+  formatVerificationDefectRate,
   verificationError,
   verificationImageGallery,
 } from "./verification-record-format";
@@ -39,10 +51,6 @@ const fieldPanelClass =
 
 const quantityFormatter = new Intl.NumberFormat("vi-VN", {
   maximumFractionDigits: 3,
-});
-const defectRateFormatter = new Intl.NumberFormat("vi-VN", {
-  style: "percent",
-  maximumFractionDigits: 2,
 });
 
 export default function VerificationRecordDetail({ id }: { id: number }) {
@@ -56,6 +64,7 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
     { shouldRetryOnError: false },
   );
   const [action, setAction] = useState<DefectAction | null>(null);
+  const [editing, setEditing] = useState(false);
   const currentUserId = useUserStore((state) => Number(state.user?.id));
   const [approving, setApproving] = useState(false);
   const [approvalError, setApprovalError] = useState("");
@@ -106,9 +115,9 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
           },
         { revalidate: false },
       );
-      toast.success("Đã phê duyệt biên bản.");
+      toast.success("Đã ký xác minh.");
     } catch (error) {
-      setApprovalError(verificationError(error, "Không thể phê duyệt biên bản."));
+      setApprovalError(verificationError(error, "Không thể ký xác minh."));
     } finally {
       setApproving(false);
     }
@@ -151,6 +160,35 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
           </span>
         </div>
         <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+          {record && !error && (
+            <Dialog open={editing} onOpenChange={setEditing}>
+              <DialogTrigger asChild>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="px-2 sm:px-3"
+                  aria-label="Chỉnh sửa biên bản xác minh"
+                  title="Chỉnh sửa biên bản xác minh"
+                >
+                  <Pencil className="size-4" aria-hidden="true" />
+                  <span className="hidden sm:inline">Chỉnh sửa</span>
+                </Button>
+              </DialogTrigger>
+              {editing && (
+                <VerificationRecordEditDialog
+                  record={record}
+                  onClose={() => setEditing(false)}
+                  onSaved={(saved) => {
+                    setEditing(false);
+                    void mutate(saved, { revalidate: false });
+                    void refreshItemCatalog(
+                      API_ROUTES.warehouseVerificationRecords.base,
+                    ).catch(() => {});
+                  }}
+                />
+              )}
+            </Dialog>
+          )}
           {!error && record?.can_approve_qa && !record.qa_approved_at && (
             <Button
               type="button"
@@ -296,7 +334,7 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
               <div className="rounded-md border">
                 <Table
                   aria-labelledby="verification-defects-heading"
-                  className="min-w-[800px] table-fixed"
+                  className="min-w-[736px] table-fixed"
                 >
                   <TableHeader>
                     <TableRow>
@@ -306,12 +344,6 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
                         className="w-20 text-right whitespace-normal"
                       >
                         Số lượng xác minh
-                      </TableHead>
-                      <TableHead
-                        scope="col"
-                        className="w-16 text-right whitespace-normal"
-                      >
-                        Số lượng lỗi
                       </TableHead>
                       <TableHead
                         scope="col"
@@ -333,14 +365,13 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
                   <TableBody>
                     {defects.length === 0 && (
                       <TableRow>
-                        <TableCell colSpan={9} className="text-muted-foreground">
+                        <TableCell colSpan={8} className="text-muted-foreground">
                           Chưa có chi tiết lỗi.
                         </TableCell>
                       </TableRow>
                     )}
                     {defects.map((defect) => {
                       const verified = Number(defect.verified_quantity);
-                      const defective = Number(defect.defect_quantity);
                       const images = verificationImageGallery(id, defect);
                       return (
                         <TableRow key={defect.id}>
@@ -350,13 +381,8 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
                           <TableCell className="text-right align-top whitespace-normal wrap-anywhere tabular-nums">
                             {quantityFormatter.format(verified)}
                           </TableCell>
-                          <TableCell className="text-right align-top whitespace-normal wrap-anywhere tabular-nums">
-                            {quantityFormatter.format(defective)}
-                          </TableCell>
                           <TableCell className="text-right align-top tabular-nums">
-                            {verified > 0 && Number.isFinite(defective)
-                              ? defectRateFormatter.format(defective / verified)
-                              : "—"}
+                            {formatVerificationDefectRate(defect.defect_rate)}
                           </TableCell>
                           <TableCell className="align-top whitespace-normal">
                             {verificationDefectLabels[defect.defect_type]}
@@ -451,16 +477,6 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
                               <span className="font-medium text-green-700">
                                 Đã duyệt
                               </span>
-                            ) : user.id === currentUserId ? (
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                disabled={approving}
-                                onClick={() => void approveParticipant()}
-                              >
-                                {approving ? "Đang duyệt…" : "Phê duyệt"}
-                              </Button>
                             ) : (
                               <span className="text-muted-foreground">
                                 Chưa duyệt
@@ -486,12 +502,82 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
                   </TableBody>
                 </Table>
               </div>
-              {approvalError && (
-                <p role="alert" className="text-sm text-red-700">
-                  {approvalError}
-                </p>
-              )}
             </section>
+            {!!record.participants?.length && (
+              <section
+                aria-labelledby="verification-signatures-heading"
+                className={fieldPanelClass}
+              >
+                <h2
+                  id="verification-signatures-heading"
+                  className="font-semibold"
+                >
+                  Ký xác minh
+                </h2>
+                <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] gap-3">
+                  {record.participants.map(({ user, approved_at }) => (
+                    <div
+                      key={user.id}
+                      className="flex min-w-0 flex-col items-center rounded-md border p-4 text-center"
+                    >
+                      <h3 className="font-semibold wrap-anywhere">
+                        {user.name || user.username}
+                      </h3>
+                      <div className="my-3 flex min-h-9 items-center">
+                        {!approved_at && user.id === currentUserId ? (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={approving}
+                            onClick={() => void approveParticipant()}
+                          >
+                            {approving ? (
+                              <Loader2
+                                className="size-4 animate-spin"
+                                aria-hidden="true"
+                              />
+                            ) : (
+                              <span
+                                className="size-4 rounded-sm border border-current"
+                                aria-hidden="true"
+                              />
+                            )}
+                            {approving ? "Đang ký…" : "Ký xác minh"}
+                          </Button>
+                        ) : approved_at ? (
+                          <span className="inline-flex items-center gap-2 font-medium text-emerald-700">
+                            <span className="flex size-4 items-center justify-center rounded-sm bg-emerald-700 text-white">
+                              <Check className="size-3.5" aria-hidden="true" />
+                            </span>
+                            Đã ký
+                          </span>
+                        ) : (
+                          <span className="text-muted-foreground">Chưa ký</span>
+                        )}
+                      </div>
+                      <dl className="mt-auto">
+                        <dt className="text-muted-foreground">Thời điểm ký</dt>
+                        <dd className="mt-1 font-medium">
+                          {approved_at ? (
+                            <time dateTime={approved_at}>
+                              {formatVerificationDate(approved_at)}
+                            </time>
+                          ) : (
+                            "—"
+                          )}
+                        </dd>
+                      </dl>
+                    </div>
+                  ))}
+                </div>
+                {approvalError && (
+                  <p role="alert" className="text-sm text-red-700">
+                    {approvalError}
+                  </p>
+                )}
+              </section>
+            )}
           </>
         )}
       </div>

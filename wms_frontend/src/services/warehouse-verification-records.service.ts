@@ -67,7 +67,7 @@ export const verificationDefectLabels = {
 export type VerificationDefectInput = {
   verified_quantity: string;
   defect_description: string;
-  defect_quantity: string;
+  defect_rate: string;
   defect_type: keyof typeof verificationDefectLabels;
   proposed_action: string | null;
   note: string | null;
@@ -90,7 +90,7 @@ type VerificationQaApproval = {
   qaApprovedBy: VerificationParticipant | null;
 };
 
-type VerificationRecordDetail = VerificationRecord & VerificationQaApproval & {
+export type VerificationRecordDetail = VerificationRecord & VerificationQaApproval & {
   can_approve_qa: boolean;
   participants: { user: VerificationParticipant; approved_at: string | null }[];
   details: VerificationDefect[];
@@ -116,6 +116,14 @@ const warehouseVerificationRecordsService = {
   async read(id: number) {
     return (await axiosClient.get<VerificationRecordDetail>(routes.detail(id)))
       .data;
+  },
+  async update(
+    id: number,
+    payload: Pick<CreateVerificationRecord, "location" | "participant_user_ids">,
+  ) {
+    return (
+      await axiosClient.patch<VerificationRecordDetail>(routes.detail(id), payload)
+    ).data;
   },
   async approveParticipant(id: number) {
     return (

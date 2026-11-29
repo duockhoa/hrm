@@ -897,7 +897,7 @@ model WarehouseVerificationRecordDetails {
   verification_record_id Int
   verified_quantity      Decimal                         @db.Decimal(12, 3)
   defect_description     String                          @db.Text
-  defect_quantity        Decimal                         @db.Decimal(12, 3)
+  defect_rate            Decimal                         @db.Decimal(16, 13)
   defect_type            WarehouseVerificationDefectType
   proposed_action        String?                         @db.Text
   note                   String?                         @db.Text

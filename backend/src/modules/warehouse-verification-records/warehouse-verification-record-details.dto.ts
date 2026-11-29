@@ -1,5 +1,5 @@
 import { PartialType } from '@nestjs/swagger';
-import { WarehouseVerificationDefectType } from '@prisma/client';
+import { Prisma, WarehouseVerificationDefectType } from '@prisma/client';
 import { Transform } from 'class-transformer';
 import {
   IsEnum,
@@ -16,8 +16,13 @@ import { trimQueryText } from 'src/common/dto/record-list-query.dto';
 import { MAX_RECEIPT_ATTACHMENT_FILES } from '../warehouse-receipt-items/receipt-attachment-files';
 
 const quantityPattern = /^\d{1,9}(?:\.\d{1,3})?$/;
+const ratePattern = /^(?:100(?:\.0{1,13})?|\d{1,2}(?:\.\d{1,13})?)$/;
 const quantityText = ({ value }: { value: unknown }) =>
   typeof value === 'number' ? String(value) : trimQueryText({ value });
+const rateText = ({ value }: { value: unknown }) =>
+  typeof value === 'number' && Number.isFinite(value)
+    ? new Prisma.Decimal(value).toFixed()
+    : trimQueryText({ value });
 const optionalText = ({ value }: { value: unknown }) => {
   const text = trimQueryText({ value });
   return text === '' ? null : text;
@@ -37,12 +42,11 @@ export class CreateVerificationDetailDto {
   @MaxLength(10000)
   defect_description!: string;
 
-  @Transform(quantityText)
-  @Matches(quantityPattern, {
-    message:
-      'Số lượng lỗi phải có tối đa 9 chữ số nguyên và 3 chữ số thập phân.',
+  @Transform(rateText)
+  @Matches(ratePattern, {
+    message: 'Tỉ lệ lỗi phải từ 0 đến 100% và có tối đa 13 chữ số thập phân.',
   })
-  defect_quantity!: string;
+  defect_rate!: string;
 
   @IsEnum(WarehouseVerificationDefectType)
   defect_type!: WarehouseVerificationDefectType;

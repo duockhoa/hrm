@@ -55,6 +55,12 @@ function xuatTongKetBtpHoanThien() {
     return "'" + String(value);
   };
 
+  const asNumber = (value) => {
+    if (value === null || value === undefined || value === "") return "";
+    const number = Number(value);
+    return Number.isFinite(number) ? number : "";
+  };
+
   const quantitiesByUnit = (records, fieldName) => {
     const totals = new Map();
     for (const record of records) {
@@ -107,27 +113,29 @@ function xuatTongKetBtpHoanThien() {
       banThanhPham.item_name || semiFinishedOrder.description || "", // G: Tên BTP
       asLotText(lotNoBanThanhPham), // H: Số lô BTP
       semiFinishedOrder.production_order_code || "", // I: Mã lệnh BTP
-      item.received_bag_count ?? "", // J: Số túi nhận
-      item.remaining_quantity ?? "", // K: Số lượng tồn
-      item.unit || "", // L: Đơn vị số lượng tồn
-      item.remaining_reason || "", // M: Lý do tồn
-      pendingProcess.quantity, // N: Số lượng xử lý (mỗi đơn vị một dòng)
-      pendingProcess.unit, // O: Đơn vị số lượng xử lý
-      joinField(pendingProcessItems, "pending_reason"), // P: Lý do chờ xử lý
-      joinField(pendingProcessItems, "processing_plan"), // Q: Phương án xử lý
-      pendingCancellation.quantity, // R: Số lượng hủy (mỗi đơn vị một dòng)
-      pendingCancellation.unit, // S: Đơn vị số lượng hủy
-      joinField(pendingCancellationItems, "cancellation_reason"), // T: Lý do hủy
-      item.createdBy?.name || item.createdBy?.username || "", // U: Người tổng kết
+      item.received_bag_count ?? "", // J: Số tải nhận
+      asNumber(item.received_quantity), // K: Số lượng nhận
+      item.remaining_quantity ?? "", // L: Số lượng tồn
+      item.unit || "", // M: Đơn vị số lượng tồn
+      item.remaining_reason || "", // N: Lý do tồn
+      pendingProcess.quantity, // O: Số lượng xử lý (mỗi đơn vị một dòng)
+      pendingProcess.unit, // P: Đơn vị số lượng xử lý
+      joinField(pendingProcessItems, "pending_reason"), // Q: Lý do chờ xử lý
+      joinField(pendingProcessItems, "processing_plan"), // R: Phương án xử lý
+      pendingCancellation.quantity, // S: Số lượng hủy (mỗi đơn vị một dòng)
+      pendingCancellation.unit, // T: Đơn vị số lượng hủy
+      joinField(pendingCancellationItems, "cancellation_reason"), // U: Lý do hủy
+      item.createdBy?.name || item.createdBy?.username || "", // V: Người tổng kết
     ];
   });
 
-  // Giữ header dòng 1 và mô tả dòng 2; dữ liệu từ dòng 3.
+  // Giữ tiêu đề ở dòng 1, ghi dữ liệu từ dòng 2.
   const startRow = 2;
+  const columnCount = 22;
   const oldRowCount = sheet.getLastRow() - startRow + 1;
 
   if (oldRowCount > 0) {
-    sheet.getRange(startRow, 1, oldRowCount, 21).clearContent();
+    sheet.getRange(startRow, 1, oldRowCount, columnCount).clearContent();
   }
 
   if (output.length > 0) {
@@ -135,7 +143,7 @@ function xuatTongKetBtpHoanThien() {
     sheet.getRange(startRow, 5, output.length, 1).setNumberFormat("@");
     sheet.getRange(startRow, 8, output.length, 1).setNumberFormat("@");
 
-    // Ghi dữ liệu từ A đến U.
-    sheet.getRange(startRow, 1, output.length, 21).setValues(output);
+    // Ghi dữ liệu từ A đến V.
+    sheet.getRange(startRow, 1, output.length, columnCount).setValues(output);
   }
 }

@@ -17,7 +17,7 @@ const payload = { location: 'Kho A' };
 const detailPayload = {
   verified_quantity: '12.75',
   defect_description: 'Seal bị rách',
-  defect_quantity: '2.5',
+  defect_rate: '19.6',
   defect_type: 'QUALITY',
   proposed_action: 'Cách ly',
 };
@@ -47,6 +47,8 @@ describe('Warehouse verification records HTTP API', () => {
     warehouseVerificationCodeSequence: { update: jest.fn() },
     warehouseVerificationRecords: {
       create: jest.fn(),
+      findUnique: jest.fn(),
+      update: jest.fn(),
       updateMany: jest.fn(),
       findMany: jest.fn(),
       count: jest.fn(),
@@ -332,6 +334,70 @@ describe('Warehouse verification records HTTP API', () => {
       .expect(404);
   });
 
+  it('updates location and changes only added or removed participant links', async () => {
+    const signed = { user: { id: 7 }, approved_at: '2026-11-29T08:00:00Z' };
+    const updated = {
+      id: 9,
+      location: 'Kho mới',
+      participants: [signed, { user: { id: 22 }, approved_at: null }],
+    };
+    prisma.warehouseVerificationRecords.findUnique.mockResolvedValue({
+      participants: [{ user_id: 7 }, { user_id: 10 }],
+    });
+    prisma.users.count.mockResolvedValue(1);
+    prisma.warehouseVerificationRecords.update.mockResolvedValue(updated);
+    await request(app.getHttpServer())
+      .patch(`${route}/9`)
+      .send({ location: '  Kho mới  ', participant_user_ids: [7, 22] })
+      .expect(200, { ...updated, can_approve_qa: false });
+    expect(prisma.users.count).toHaveBeenCalledWith({
+      where: { id: { in: [22] }, deleted_at: null },
+    });
+    expect(prisma.warehouseVerificationRecords.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          id: 9,
+          AND: [
+            { OR: [{ warehouseReceiptItem: { is: { entered_by_id: 5 } } }] },
+          ],
+        },
+        data: {
+          location: 'Kho mới',
+          participants: {
+            deleteMany: { user_id: { in: [10] }, approved_at: null },
+            createMany: { data: [{ user_id: 22 }] },
+          },
+        },
+      }),
+    );
+  });
+
+  it('rejects trying to remove a participant who already signed', async () => {
+    prisma.warehouseVerificationRecords.findUnique.mockResolvedValue({
+      participants: [{ user_id: 7 }],
+    });
+    prisma.warehouseVerificationRecords.update.mockResolvedValue({
+      participants: [{ user: { id: 7 }, approved_at: new Date() }],
+    });
+    await request(app.getHttpServer())
+      .patch(`${route}/9`)
+      .send({ location: 'Kho A', participant_user_ids: [] })
+      .expect(409);
+  });
+
+  it('rejects an inaccessible record and edits to fields outside the edit form', async () => {
+    prisma.warehouseVerificationRecords.findUnique.mockResolvedValue(null);
+    await request(app.getHttpServer())
+      .patch(`${route}/9`)
+      .send({ location: 'Kho A', participant_user_ids: [] })
+      .expect(404);
+    await request(app.getHttpServer())
+      .patch(`${route}/9`)
+      .send({ location: 'Kho A', qa_approved_by_id: 5 })
+      .expect(400);
+    expect(prisma.warehouseVerificationRecords.update).not.toHaveBeenCalled();
+  });
+
   it('requires the QA approval permission before writing to the record', async () => {
     await request(app.getHttpServer())
       .post(`${route}/9/qa-approval`)
@@ -468,7 +534,7 @@ describe('Warehouse verification records HTTP API', () => {
   });
 
   it.each([
-    { defect: { ...detailPayload, defect_quantity: '15' } },
+    { defect: { ...detailPayload, defect_rate: '101' } },
     { defects: [detailPayload, { ...detailPayload, created_by_id: 99 }] },
     { defects: [{ ...detailPayload, image_count: 1 }] },
   ])(
@@ -615,9 +681,10 @@ describe('Warehouse verification records HTTP API', () => {
 
   it.each([
     { verified_quantity: '0' },
-    { defect_quantity: '-1' },
-    { defect_quantity: '20' },
-    { defect_quantity: '1.0001' },
+    { defect_rate: '-1' },
+    { defect_rate: '100.0000000000001' },
+    { defect_rate: '1.00000000000001' },
+    { defect_quantity: '2.5' },
     { defect_type: 'UNKNOWN' },
     { created_by_id: 99 },
   ])('rejects invalid detail inputs %j', async (invalidFields) => {
@@ -731,35 +798,32 @@ describe('Warehouse verification records HTTP API', () => {
     ).not.toHaveBeenCalled();
   });
 
-  it('uses saved quantities when validating a partial change and allows clearing a note', async () => {
+  it('validates quantity and percentage independently and allows clearing a note', async () => {
     const detailsRoute = `${route}/9/details/2`;
-    const quantities = {
-      verified_quantity: new Prisma.Decimal(12.75),
-      defect_quantity: new Prisma.Decimal(2.5),
-    };
-    prisma.warehouseVerificationRecordDetails.findUnique.mockResolvedValue(
-      quantities,
-    );
     await request(app.getHttpServer())
       .patch(detailsRoute)
-      .send({ verified_quantity: 2 })
+      .send({ verified_quantity: 0 })
       .expect(400);
     await request(app.getHttpServer())
       .patch(detailsRoute)
-      .send({ defect_quantity: null })
+      .send({ defect_rate: null })
       .expect(400);
     expect(
       prisma.warehouseVerificationRecordDetails.update,
     ).not.toHaveBeenCalled();
 
-    const patch = { verified_quantity: '3', note: null };
+    const patch = {
+      verified_quantity: '2',
+      defect_rate: '0.0000000000001',
+      note: null,
+    };
     prisma.warehouseVerificationRecordDetails.update.mockResolvedValue({
       id: 2,
       ...patch,
     });
     await request(app.getHttpServer())
       .patch(detailsRoute)
-      .send(patch)
+      .send({ ...patch, defect_rate: 1e-13 })
       .expect(200);
     expect(
       prisma.warehouseVerificationRecordDetails.update,
@@ -768,7 +832,6 @@ describe('Warehouse verification records HTTP API', () => {
         where: expect.objectContaining({
           id: 2,
           verification_record_id: 9,
-          ...quantities,
           verificationRecord: {
             is: {
               OR: [{ warehouseReceiptItem: { is: { entered_by_id: 5 } } }],

@@ -41,6 +41,7 @@ import {
 } from './warehouse-verification-record-details.dto';
 import {
   CreateVerificationRecordDto,
+  UpdateVerificationRecordDto,
   VerificationDetailParamsDto,
   VerificationImageParamsDto,
   VerificationListQueryDto,
@@ -191,6 +192,15 @@ export class WarehouseVerificationRecordsController {
     @Request() req: { user: VerificationUser },
   ) {
     return this.service.approveParticipant(params.id, req.user);
+  }
+
+  @Patch(':id')
+  update(
+    @Param() params: VerificationRecordIdDto,
+    @Body() dto: UpdateVerificationRecordDto,
+    @Request() req: { user: VerificationUser },
+  ) {
+    return this.service.update(params.id, dto, req.user);
   }
 
   @Post(':id/qa-approval')
