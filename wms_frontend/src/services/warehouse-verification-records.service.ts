@@ -73,6 +73,11 @@ export type VerificationDefectInput = {
   note: string | null;
 };
 
+export type VerificationDefectDraft = {
+  detail: VerificationDefectInput;
+  files: File[];
+};
+
 export type VerificationDefect = VerificationDefectInput & {
   id: number;
   created_at: string;
@@ -81,7 +86,7 @@ export type VerificationDefect = VerificationDefectInput & {
 };
 
 type VerificationRecordDetail = VerificationRecord & {
-  participants: { user: VerificationParticipant }[];
+  participants: { user: VerificationParticipant; approved_at: string | null }[];
   details: VerificationDefect[];
 };
 
@@ -105,6 +110,13 @@ const warehouseVerificationRecordsService = {
   async read(id: number) {
     return (await axiosClient.get<VerificationRecordDetail>(routes.detail(id)))
       .data;
+  },
+  async approveParticipant(id: number) {
+    return (
+      await axiosClient.post<{ approved_at: string }>(
+        routes.approveParticipant(id),
+      )
+    ).data;
   },
   async participantOptions() {
     const readPage = async (page: number) =>
@@ -175,9 +187,32 @@ const warehouseVerificationRecordsService = {
       limit: pagination.limit,
     };
   },
-  async create(payload: CreateVerificationRecord) {
-    return (await axiosClient.post<VerificationRecord>(routes.base, payload))
-      .data;
+  async create(
+    payload: CreateVerificationRecord,
+    drafts: VerificationDefectDraft[] = [],
+  ) {
+    const files = drafts.flatMap((draft) => draft.files);
+    const record = {
+      ...payload,
+      ...(drafts.length && {
+        defects: drafts.map(({ detail, files }) => ({
+          ...detail,
+          ...(files.length && { image_count: files.length }),
+        })),
+      }),
+    };
+    if (!files.length) {
+      return (await axiosClient.post<VerificationRecord>(routes.base, record))
+        .data;
+    }
+    const body = new FormData();
+    body.append("payload", JSON.stringify(record));
+    for (const file of files) body.append("files", file);
+    return (
+      await axiosClient.post<VerificationRecord>(routes.base, body, {
+        headers: { "Content-Type": "multipart/form-data" },
+      })
+    ).data;
   },
   async createDefect(
     id: number,

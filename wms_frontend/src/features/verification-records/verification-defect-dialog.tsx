@@ -10,16 +10,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import { validateReceiptImages } from "@/features/warehouse-receipt-items/receipt-attachments";
-import ReceiptImagePicker from "@/features/warehouse-receipt-items/receipt-image-picker";
 import service, {
   type VerificationDefect,
-  type VerificationDefectInput,
-  verificationDefectLabels,
 } from "@/services/warehouse-verification-records.service";
+import VerificationDefectFields, {
+  readVerificationDefect,
+  validateVerificationDefect,
+} from "./verification-defect-fields";
 import {
   verificationError,
   verificationImageGallery,
@@ -54,8 +51,6 @@ export default function VerificationDefectDialog({
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
-    const form = new FormData(event.currentTarget);
-    const readText = (name: string) => String(form.get(name) ?? "").trim();
     setError("");
     if (deleting && defect) {
       setBusy(true);
@@ -71,30 +66,10 @@ export default function VerificationDefectDialog({
       return;
     }
 
-    const payload: VerificationDefectInput = {
-      verified_quantity: readText("verified_quantity").replace(",", "."),
-      defect_quantity: readText("defect_quantity").replace(",", "."),
-      defect_description: readText("defect_description"),
-      defect_type: readText(
-        "defect_type",
-      ) as VerificationDefectInput["defect_type"],
-      proposed_action: readText("proposed_action") || null,
-      note: readText("note") || null,
-    };
-    const validQuantity = /^\d{1,9}(?:\.\d{1,3})?$/;
-    if (
-      !validQuantity.test(payload.verified_quantity) ||
-      !validQuantity.test(payload.defect_quantity) ||
-      Number(payload.verified_quantity) <= 0 ||
-      Number(payload.defect_quantity) > Number(payload.verified_quantity)
-    ) {
-      setError(
-        "Số lượng xác minh phải lớn hơn 0 và số lượng lỗi không được vượt số lượng xác minh. Mỗi số được nhập tối đa 3 chữ số thập phân.",
-      );
-      return;
-    }
-    if (!payload.defect_description) {
-      setError("Nhập lỗi phát hiện.");
+    const payload = readVerificationDefect(new FormData(event.currentTarget));
+    const validationError = validateVerificationDefect(payload);
+    if (validationError) {
+      setError(validationError);
       return;
     }
 
@@ -147,95 +122,16 @@ export default function VerificationDefectDialog({
       </DialogHeader>
       <form onSubmit={submit} className="min-w-0 space-y-4">
         {!deleting && (
-          <fieldset disabled={busy} className="min-w-0 space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="verification-defect-verified">
-                Số lượng xác minh
-              </Label>
-              <Input
-                id="verification-defect-verified"
-                name="verified_quantity"
-                inputMode="decimal"
-                defaultValue={defect?.verified_quantity}
-                required
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="verification-defect-description">
-                Lỗi phát hiện
-              </Label>
-              <Textarea
-                id="verification-defect-description"
-                className="resize-y"
-                name="defect_description"
-                defaultValue={defect?.defect_description}
-                maxLength={10000}
-                required
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="verification-defect-quantity">Số lượng lỗi</Label>
-              <Input
-                id="verification-defect-quantity"
-                name="defect_quantity"
-                inputMode="decimal"
-                defaultValue={defect?.defect_quantity}
-                required
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="verification-defect-type">Loại sai lỗi</Label>
-              <select
-                id="verification-defect-type"
-                name="defect_type"
-                className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
-                defaultValue={defect?.defect_type || ""}
-                required
-              >
-                <option value="" disabled>
-                  Chọn loại sai lỗi
-                </option>
-                {Object.entries(verificationDefectLabels).map(
-                  ([value, label]) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ),
-                )}
-              </select>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="verification-defect-action">Đề nghị xử lý</Label>
-              <Textarea
-                id="verification-defect-action"
-                className="resize-y"
-                name="proposed_action"
-                defaultValue={defect?.proposed_action ?? ""}
-                maxLength={10000}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="verification-defect-note">Ghi chú</Label>
-              <Textarea
-                id="verification-defect-note"
-                className="resize-y"
-                name="note"
-                defaultValue={defect?.note ?? ""}
-                maxLength={10000}
-              />
-            </div>
-            <ReceiptImagePicker
-              label="Ảnh minh chứng"
-              files={files}
-              images={images}
-              disabled={busy}
-              onChange={setFiles}
-              onRemove={(imageId) =>
-                setRemovedImageIds((ids) => [...ids, imageId])
-              }
-              validateImages={(selected) => validateReceiptImages(selected, "")}
-            />
-          </fieldset>
+          <VerificationDefectFields
+            initialValue={defect}
+            files={files}
+            images={images}
+            disabled={busy}
+            onFilesChange={setFiles}
+            onRemoveImage={(imageId) =>
+              setRemovedImageIds((ids) => [...ids, imageId])
+            }
+          />
         )}
         {error && (
           <p role="alert" className="text-sm text-red-700">

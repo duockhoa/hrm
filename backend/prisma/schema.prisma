@@ -863,6 +863,7 @@ model WarehouseVerificationRecordParticipants {
   verification_record_id Int
   user_id                Int
   created_at             DateTime                     @default(now()) @db.DateTime(3)
+  approved_at            DateTime?                    @db.DateTime(3)
   verificationRecord     WarehouseVerificationRecords @relation(fields: [verification_record_id], references: [id], onDelete: Cascade, map: "verification_record_participants_record_fkey")
   user                   Users                        @relation(fields: [user_id], references: [id], onDelete: Restrict, map: "verification_record_participants_user_fkey")
 

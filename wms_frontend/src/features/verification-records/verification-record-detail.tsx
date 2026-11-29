@@ -3,17 +3,27 @@
 import { ChevronRight, Pencil, Plus, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { toast } from "sonner";
 import useSWR from "swr";
 import FieldDisplay from "@/components/field-display/field-display";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { ReceiptImageGallery } from "@/features/warehouse-receipt-items/receipt-image-picker";
 import { API_ROUTES } from "@/lib/api-routes";
 import service, {
   type VerificationDefect,
   verificationDefectLabels,
 } from "@/services/warehouse-verification-records.service";
+import useUserStore from "@/store/user.store";
 import VerificationDefectDialog, {
   type DefectAction,
 } from "./verification-defect-dialog";
@@ -42,28 +52,17 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
     { shouldRetryOnError: false },
   );
   const [action, setAction] = useState<DefectAction | null>(null);
+  const currentUserId = useUserStore((state) => Number(state.user?.id));
+  const [approving, setApproving] = useState(false);
+  const [approvalError, setApprovalError] = useState("");
   const receipt = record?.warehouseReceiptItem;
   const order = record?.productionOrder;
   const defects = record?.details ?? [];
-  const subjectType = receipt ? "Hàng nhập kho" : order ? "Lệnh sản xuất" : "";
   const subjectFields = [
-    ["Loại đối tượng", subjectType],
-    receipt
-      ? ["Dòng nhập kho", "#" + receipt.id]
-      : [
-          "Mã lệnh sản xuất",
-          order?.production_order_code || (order ? "#" + order.id : ""),
-        ],
     ["Mã hàng", receipt?.item_code ?? order?.item_code],
     ["Tên hàng", receipt?.item.item_name ?? order?.item.item_name],
     ["Số lô", receipt?.lot_number ?? order?.lot_no],
-    receipt
-      ? ["Thời điểm nhập kho", formatVerificationDate(receipt.received_at)]
-      : [
-          "Thời điểm tạo lệnh",
-          order ? formatVerificationDate(order.creation_date) : "",
-        ],
-  ];
+  ] as const;
 
   function updateDefects(saved: VerificationDefect | null, removedId?: number) {
     setAction(null);
@@ -81,6 +80,32 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
       },
       { revalidate: false },
     );
+  }
+
+  async function approveParticipant() {
+    if (approving) return;
+    setApproving(true);
+    setApprovalError("");
+    try {
+      const { approved_at } = await service.approveParticipant(id);
+      await mutate(
+        (current) =>
+          current && {
+            ...current,
+            participants: current.participants.map((participant) =>
+              participant.user.id === currentUserId
+                ? { ...participant, approved_at }
+                : participant,
+            ),
+          },
+        { revalidate: false },
+      );
+      toast.success("Đã phê duyệt biên bản.");
+    } catch (error) {
+      setApprovalError(verificationError(error, "Không thể phê duyệt biên bản."));
+    } finally {
+      setApproving(false);
+    }
   }
 
   return (
@@ -167,45 +192,103 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
                 lable="Người lập"
                 value={record.createdBy.name || record.createdBy.username}
               />
-              <FieldDisplay
-                lable="Người tham gia"
-                value={
-                  record.participants?.length ? (
-                    <span className="flex flex-wrap gap-x-3 gap-y-1.5">
-                      {record.participants.map(({ user }) => (
-                        <span
-                          key={user.id}
-                          className="inline-flex max-w-full items-center gap-1.5"
-                        >
-                          <VerificationParticipantAvatar participant={user} />
-                          <span className="min-w-0">
-                            {user.name || user.username}
-                          </span>
-                        </span>
-                      ))}
-                    </span>
-                  ) : (
-                    "—"
-                  )
-                }
-              />
+              <div className="rounded-md border">
+                <Table aria-label="Người tham gia xác minh">
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead scope="col" className="whitespace-normal">
+                        Người tham gia xác minh
+                      </TableHead>
+                      <TableHead scope="col" className="whitespace-normal">
+                        Phê duyệt
+                      </TableHead>
+                      <TableHead scope="col" className="whitespace-normal">
+                        Thời điểm duyệt
+                      </TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {record.participants?.length ? (
+                      record.participants.map(({ user, approved_at }) => (
+                        <TableRow key={user.id}>
+                          <TableCell className="whitespace-normal">
+                            <span className="flex items-center gap-1.5">
+                              <VerificationParticipantAvatar participant={user} />
+                              <span className="min-w-0 wrap-anywhere">
+                                {user.name || user.username}
+                              </span>
+                            </span>
+                          </TableCell>
+                          <TableCell>
+                            {approved_at ? (
+                              <span className="font-medium text-green-700">
+                                Đã duyệt
+                              </span>
+                            ) : user.id === currentUserId ? (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                disabled={approving}
+                                onClick={() => void approveParticipant()}
+                              >
+                                {approving ? "Đang duyệt…" : "Phê duyệt"}
+                              </Button>
+                            ) : (
+                              <span className="text-muted-foreground">
+                                Chưa duyệt
+                              </span>
+                            )}
+                          </TableCell>
+                          <TableCell className="whitespace-normal">
+                            {approved_at ? (
+                              <time dateTime={approved_at}>
+                                {formatVerificationDate(approved_at)}
+                              </time>
+                            ) : "—"}
+                          </TableCell>
+                        </TableRow>
+                      ))
+                    ) : (
+                      <TableRow>
+                        <TableCell colSpan={3} className="text-muted-foreground">
+                          Chưa có người tham gia.
+                        </TableCell>
+                      </TableRow>
+                    )}
+                  </TableBody>
+                </Table>
+              </div>
+              {approvalError && (
+                <p role="alert" className="text-sm text-red-700">
+                  {approvalError}
+                </p>
+              )}
               <FieldDisplay
                 lable="Thời điểm tạo"
                 value={formatVerificationDate(record.created_at)}
               />
-              <FieldDisplay
-                lable="Cập nhật lần cuối"
-                value={formatVerificationDate(record.updated_at)}
-              />
-              {subjectType ? (
+              {receipt || order ? (
                 <div className="flex flex-col gap-3 border-t pt-3 md:gap-4 md:pt-4">
+                  {order && (
+                    <FieldDisplay
+                      lable="Mã lệnh sản xuất"
+                      value={order.production_order_code || `#${order.id}`}
+                    />
+                  )}
                   {subjectFields.map(([label, value]) => (
                     <FieldDisplay
                       key={label}
-                      lable={label || ""}
+                      lable={label}
                       value={value || "—"}
                     />
                   ))}
+                  {order && (
+                    <FieldDisplay
+                      lable="Thời điểm tạo lệnh"
+                      value={formatVerificationDate(order.creation_date)}
+                    />
+                  )}
                 </div>
               ) : (
                 <FieldDisplay lable="Đối tượng xác minh" value="—" />

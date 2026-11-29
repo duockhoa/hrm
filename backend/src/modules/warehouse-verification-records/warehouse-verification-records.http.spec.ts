@@ -6,7 +6,10 @@ import request from 'supertest';
 import { jwtAuthGuard } from 'src/guards/jwt-auth.guard';
 import { NetworkPolicyGuard } from 'src/guards/network-policy.guard';
 import { PrismaService } from 'src/prisma.service';
-import { removeVerificationImages } from './verification-image-files';
+import {
+  findVerificationImage,
+  removeVerificationImages,
+} from './verification-image-files';
 import { WarehouseVerificationRecordsModule } from './warehouse-verification-records.module';
 
 const route = '/warehouse-verification-records';
@@ -46,6 +49,10 @@ describe('Warehouse verification records HTTP API', () => {
       create: jest.fn(),
       findMany: jest.fn(),
       count: jest.fn(),
+      findFirst: jest.fn(),
+    },
+    warehouseVerificationRecordParticipants: {
+      updateMany: jest.fn(),
       findFirst: jest.fn(),
     },
     warehouseVerificationRecordDetails: {
@@ -281,6 +288,137 @@ describe('Warehouse verification records HTTP API', () => {
     );
   });
 
+  it('approves only the signed-in participant and keeps the original timestamp on retries', async () => {
+    const participants = prisma.warehouseVerificationRecordParticipants;
+    const participant = { approved_at: new Date('2026-11-29T08:00:00Z') };
+    participants.updateMany
+      .mockResolvedValueOnce({ count: 1 })
+      .mockResolvedValueOnce({ count: 0 });
+    participants.findFirst.mockResolvedValue(participant);
+    const where = {
+      verification_record_id: 9,
+      user_id: 5,
+      verificationRecord: {
+        is: { OR: [{ warehouseReceiptItem: { is: { entered_by_id: 5 } } }] },
+      },
+    };
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await request(app.getHttpServer())
+        .post(`${route}/9/participants/me/approve`)
+        .send({ user_id: 99 })
+        .expect(200, { approved_at: participant.approved_at.toISOString() });
+    }
+    expect(participants.updateMany).toHaveBeenCalledTimes(2);
+    expect(participants.updateMany).toHaveBeenLastCalledWith({
+      where: { ...where, approved_at: null },
+      data: { approved_at: expect.any(Date) },
+    });
+    expect(participants.findFirst).toHaveBeenLastCalledWith({
+      where,
+      select: { approved_at: true },
+    });
+  });
+
+  it('does not approve an unavailable participant or inaccessible record', async () => {
+    const participants = prisma.warehouseVerificationRecordParticipants;
+    participants.updateMany.mockResolvedValue({ count: 0 });
+    participants.findFirst.mockResolvedValue(null);
+    await request(app.getHttpServer())
+      .post(`${route}/9/participants/me/approve`)
+      .expect(404);
+  });
+
+  it('creates multiple inline defects and assigns each uploaded image to the right row', async () => {
+    const image = await sharp({
+      create: { width: 12, height: 12, channels: 3, background: 'red' },
+    })
+      .png()
+      .toBuffer();
+    const stored: { storage_key: string }[] = [];
+    const details = [
+      detailPayload,
+      { ...detailPayload, defect_description: 'Sai nhãn' },
+      { ...detailPayload, defect_description: 'Móp bao bì' },
+    ];
+    prisma.warehouseVerificationRecords.create.mockImplementation(
+      ({ data }) => {
+        for (const row of data.details.create) {
+          stored.push(...(row.images?.create ?? []));
+        }
+        return { id: 1 };
+      },
+    );
+    try {
+      await request(app.getHttpServer())
+        .post(route)
+        .field(
+          'payload',
+          JSON.stringify({
+            ...payload,
+            warehouse_receipt_item_id: receipt.id,
+            defects: details.map((detail, index) => ({
+              ...detail,
+              image_count: index === 1 ? 0 : 1,
+            })),
+          }),
+        )
+        .attach('files', image, 'first.png')
+        .attach('files', image, 'third.png')
+        .expect(201, { id: 1 });
+      expect(prisma.warehouseVerificationRecords.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            details: {
+              create: details.map((detail, index) => ({
+                ...detail,
+                created_by_id: 5,
+                ...(index !== 1 && {
+                  images: {
+                    create: [
+                      expect.objectContaining({
+                        original_filename:
+                          index === 0 ? 'first.png' : 'third.png',
+                        uploaded_by_id: 5,
+                      }),
+                    ],
+                  },
+                }),
+              })),
+            },
+          }),
+        }),
+      );
+      expect(stored).toHaveLength(2);
+      for (const { storage_key } of stored) {
+        expect(await findVerificationImage(storage_key, false)).not.toBeNull();
+      }
+    } finally {
+      await removeVerificationImages(stored);
+    }
+  });
+
+  it.each([
+    { defect: { ...detailPayload, defect_quantity: '15' } },
+    { defects: [detailPayload, { ...detailPayload, created_by_id: 99 }] },
+    { defects: [{ ...detailPayload, image_count: 1 }] },
+  ])(
+    'rejects an invalid inline defect before creating the record',
+    async (invalidDetails) => {
+      await request(app.getHttpServer())
+        .post(route)
+        .send({
+          ...payload,
+          warehouse_receipt_item_id: receipt.id,
+          ...invalidDetails,
+        })
+        .expect(400);
+      expect(
+        prisma.warehouseVerificationCodeSequence.update,
+      ).not.toHaveBeenCalled();
+      expect(prisma.warehouseVerificationRecords.create).not.toHaveBeenCalled();
+    },
+  );
+
   it('rejects duplicate or unavailable participants without consuming a record code', async () => {
     prisma.users.count.mockResolvedValue(1);
     for (const participant_user_ids of [
@@ -394,6 +532,7 @@ describe('Warehouse verification records HTTP API', () => {
               user: {
                 select: { id: true, name: true, username: true, avatar: true },
               },
+              approved_at: true,
             },
           }),
         }),

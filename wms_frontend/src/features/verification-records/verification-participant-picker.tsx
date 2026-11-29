@@ -43,7 +43,9 @@ export default function VerificationParticipantPicker({
 
   return (
     <div className="space-y-2">
-      <Label htmlFor="verification-participant-search">Người tham gia</Label>
+      <Label htmlFor="verification-participant-search">
+        Người tham gia xác minh
+      </Label>
       <Combobox
         multiple
         autoHighlight
@@ -62,7 +64,7 @@ export default function VerificationParticipantPicker({
         <ComboboxInput
           id="verification-participant-search"
           className="w-full"
-          placeholder="Tìm và chọn người tham gia"
+          placeholder="Tìm và chọn người tham gia xác minh"
           disabled={disabled}
         />
         {open && (

@@ -13,10 +13,7 @@ import {
   Min,
 } from 'class-validator';
 import { trimQueryText } from 'src/common/dto/record-list-query.dto';
-import {
-  parseVerificationId,
-  VerificationRecordIdDto,
-} from './warehouse-verification-records.dto';
+import { MAX_RECEIPT_ATTACHMENT_FILES } from '../warehouse-receipt-items/receipt-attachment-files';
 
 const quantityPattern = /^\d{1,9}(?:\.\d{1,3})?$/;
 const quantityText = ({ value }: { value: unknown }) =>
@@ -25,22 +22,6 @@ const optionalText = ({ value }: { value: unknown }) => {
   const text = trimQueryText({ value });
   return text === '' ? null : text;
 };
-
-export class VerificationDetailParamsDto extends VerificationRecordIdDto {
-  @Transform(parseVerificationId)
-  @IsInt()
-  @Min(1)
-  @Max(2147483647)
-  detailId!: number;
-}
-
-export class VerificationImageParamsDto extends VerificationDetailParamsDto {
-  @Transform(parseVerificationId)
-  @IsInt()
-  @Min(1)
-  @Max(2147483647)
-  imageId!: number;
-}
 
 export class CreateVerificationDetailDto {
   @Transform(quantityText)
@@ -77,6 +58,14 @@ export class CreateVerificationDetailDto {
   @IsString()
   @MaxLength(10000)
   note?: string | null;
+}
+
+export class InlineVerificationDetailDto extends CreateVerificationDetailDto {
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(MAX_RECEIPT_ATTACHMENT_FILES)
+  image_count?: number;
 }
 
 export class UpdateVerificationDetailDto extends PartialType(

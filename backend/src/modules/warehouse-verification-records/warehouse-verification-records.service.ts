@@ -15,10 +15,10 @@ import { PRODUCTION_ORDER_PERMISSIONS } from '../production-orders/production-or
 import {
   CreateVerificationDetailDto,
   UpdateVerificationDetailDto,
-  VerificationImageParamsDto,
 } from './warehouse-verification-record-details.dto';
 import {
   CreateVerificationRecordDto,
+  VerificationImageParamsDto,
   VerificationListQueryDto,
   VerificationSubjectsQueryDto,
 } from './warehouse-verification-records.dto';
@@ -58,7 +58,7 @@ const detailInclude = {
 } as const;
 const participantsInclude = {
   orderBy: { id: 'asc' },
-  select: { user: { select: participantSelect } },
+  select: { user: { select: participantSelect }, approved_at: true },
 } satisfies Prisma.WarehouseVerificationRecords$participantsArgs;
 
 const recordInclude = {
@@ -187,6 +187,28 @@ export class WarehouseVerificationRecordsService {
     if (!record)
       throw new NotFoundException('Không tìm thấy biên bản xác minh.');
     return record;
+  }
+
+  async approveParticipant(id: number, user: VerificationUser) {
+    const where = {
+      verification_record_id: id,
+      user_id: user.id,
+      verificationRecord: { is: recordScope(user) },
+    } satisfies Prisma.WarehouseVerificationRecordParticipantsWhereInput;
+
+    await this.prisma.warehouseVerificationRecordParticipants.updateMany({
+      where: { ...where, approved_at: null },
+      data: { approved_at: new Date() },
+    });
+    const participant =
+      await this.prisma.warehouseVerificationRecordParticipants.findFirst({
+        where,
+        select: { approved_at: true },
+      });
+    if (!participant) {
+      throw new NotFoundException('Không tìm thấy lượt phê duyệt của bạn.');
+    }
+    return participant;
   }
 
   async participantOptions(
@@ -482,7 +504,32 @@ export class WarehouseVerificationRecordsService {
     };
   }
 
-  async create(dto: CreateVerificationRecordDto, user: VerificationUser) {
+  async create(
+    dto: CreateVerificationRecordDto,
+    user: VerificationUser,
+    files: Express.Multer.File[] = [],
+  ) {
+    if (dto.defect && dto.defects !== undefined) {
+      throw new BadRequestException('Chỉ gửi một định dạng chi tiết lỗi.');
+    }
+    const defects = dto.defect
+      ? [{ ...dto.defect, image_count: files.length }]
+      : (dto.defects ?? []);
+    for (const defect of defects) {
+      validateDetailQuantities(
+        defect.verified_quantity,
+        defect.defect_quantity,
+      );
+    }
+    const imageCount = defects.reduce(
+      (total, defect) => total + (defect.image_count ?? 0),
+      0,
+    );
+    if (files.length !== imageCount) {
+      throw new BadRequestException(
+        'Số ảnh minh chứng không khớp với các dòng chi tiết lỗi.',
+      );
+    }
     const receiptId = dto.warehouse_receipt_item_id ?? null;
     const orderId = dto.production_order_id ?? null;
     if ((receiptId === null) === (orderId === null)) {
@@ -507,54 +554,68 @@ export class WarehouseVerificationRecordsService {
       throw new NotFoundException('Không tìm thấy đối tượng xác minh.');
 
     const participantIds = dto.participant_user_ids ?? [];
-    for (let attempt = 0; ; attempt++) {
-      try {
-        return await this.prisma.$transaction(async (tx) => {
-          if (participantIds.length) {
-            const available = await tx.users.count({
-              where: { id: { in: participantIds }, deleted_at: null },
+    return saveVerificationImages(files, user.id, async (images) => {
+      let offset = 0;
+      const details = defects.map(({ image_count, ...defect }) => {
+        const end = offset + (image_count ?? 0);
+        const rowImages = images.slice(offset, end);
+        offset = end;
+        return {
+          ...defect,
+          created_by_id: user.id,
+          ...(rowImages.length && { images: { create: rowImages } }),
+        };
+      });
+      for (let attempt = 0; ; attempt++) {
+        try {
+          return await this.prisma.$transaction(async (tx) => {
+            if (participantIds.length) {
+              const available = await tx.users.count({
+                where: { id: { in: participantIds }, deleted_at: null },
+              });
+              if (available !== participantIds.length) {
+                throw new BadRequestException(
+                  'Có người tham gia không còn khả dụng. Vui lòng chọn lại.',
+                );
+              }
+            }
+            // Keep the sequence locked until the new record is committed.
+            const sequence = await tx.warehouseVerificationCodeSequence.update({
+              where: { id: 1 },
+              data: { last_number: { increment: 1n } },
             });
-            if (available !== participantIds.length) {
-              throw new BadRequestException(
-                'Có người tham gia không còn khả dụng. Vui lòng chọn lại.',
+            return tx.warehouseVerificationRecords.create({
+              data: {
+                record_code: `BMXM${String(sequence.last_number).padStart(5, '0')}`,
+                location: dto.location,
+                warehouse_receipt_item_id: receiptId,
+                production_order_id: orderId,
+                created_by_id: user.id,
+                ...(details.length && { details: { create: details } }),
+                ...(participantIds.length && {
+                  participants: {
+                    createMany: {
+                      data: participantIds.map((user_id) => ({ user_id })),
+                    },
+                  },
+                }),
+              },
+              include: { ...recordInclude, participants: participantsInclude },
+            });
+          });
+        } catch (error) {
+          if (error instanceof Prisma.PrismaClientKnownRequestError) {
+            if (error.code === 'P2034' && attempt < 2) continue;
+            if (error.code === 'P2003') {
+              throw new ConflictException(
+                'Dữ liệu liên kết đã thay đổi. Vui lòng tải lại và chọn lại đối tượng.',
               );
             }
           }
-          // Keep the sequence locked until the new record is committed.
-          const sequence = await tx.warehouseVerificationCodeSequence.update({
-            where: { id: 1 },
-            data: { last_number: { increment: 1n } },
-          });
-          return tx.warehouseVerificationRecords.create({
-            data: {
-              record_code: `BMXM${String(sequence.last_number).padStart(5, '0')}`,
-              location: dto.location,
-              warehouse_receipt_item_id: receiptId,
-              production_order_id: orderId,
-              created_by_id: user.id,
-              ...(participantIds.length && {
-                participants: {
-                  createMany: {
-                    data: participantIds.map((user_id) => ({ user_id })),
-                  },
-                },
-              }),
-            },
-            include: { ...recordInclude, participants: participantsInclude },
-          });
-        });
-      } catch (error) {
-        if (error instanceof Prisma.PrismaClientKnownRequestError) {
-          if (error.code === 'P2034' && attempt < 2) continue;
-          if (error.code === 'P2003') {
-            throw new ConflictException(
-              'Dữ liệu liên kết đã thay đổi. Vui lòng tải lại và chọn lại đối tượng.',
-            );
-          }
+          throw error;
         }
-        throw error;
       }
-    }
+    });
   }
 
   private assertSubjectAccess(

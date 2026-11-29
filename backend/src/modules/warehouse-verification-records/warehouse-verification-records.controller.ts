@@ -1,5 +1,7 @@
 import {
+  BadRequestException,
   Body,
+  CallHandler,
   CanActivate,
   Controller,
   Delete,
@@ -8,6 +10,7 @@ import {
   HttpCode,
   HttpStatus,
   Injectable,
+  NestInterceptor,
   Param,
   Patch,
   Post,
@@ -23,7 +26,7 @@ import {
 } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiConsumes, ApiTags } from '@nestjs/swagger';
-import type { Response } from 'express';
+import type { Request as ExpressRequest, Response } from 'express';
 import { createReadStream } from 'node:fs';
 import { jwtAuthGuard } from 'src/guards/jwt-auth.guard';
 import { NetworkPolicyGuard } from 'src/guards/network-policy.guard';
@@ -35,11 +38,11 @@ import {
 import {
   CreateVerificationDetailDto,
   UpdateVerificationDetailDto,
-  VerificationDetailParamsDto,
-  VerificationImageParamsDto,
 } from './warehouse-verification-record-details.dto';
 import {
   CreateVerificationRecordDto,
+  VerificationDetailParamsDto,
+  VerificationImageParamsDto,
   VerificationListQueryDto,
   VerificationRecordIdDto,
   VerificationSubjectsQueryDto,
@@ -61,6 +64,46 @@ const VerificationImagesInterceptor = FilesInterceptor(
     },
   },
 );
+
+const VerificationCreateImagesInterceptor = FilesInterceptor(
+  'files',
+  MAX_RECEIPT_ATTACHMENT_FILES,
+  {
+    ...receiptAttachmentUploadOptions,
+    limits: {
+      ...receiptAttachmentUploadOptions.limits,
+      fields: 1,
+      fieldSize: 256 * 1024,
+    },
+  },
+);
+
+@Injectable()
+class VerificationCreatePayloadInterceptor implements NestInterceptor {
+  intercept(context: ExecutionContext, next: CallHandler) {
+    const request = context.switchToHttp().getRequest<ExpressRequest>();
+    if (request.is('multipart/form-data')) {
+      const { payload } = request.body as { payload?: unknown };
+      if (
+        typeof payload !== 'string' ||
+        Object.keys(request.body).length !== 1
+      ) {
+        throw new BadRequestException('Dữ liệu biên bản không hợp lệ.');
+      }
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(payload);
+      } catch {
+        throw new BadRequestException('Dữ liệu biên bản không hợp lệ.');
+      }
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        throw new BadRequestException('Dữ liệu biên bản không hợp lệ.');
+      }
+      request.body = parsed;
+    }
+    return next.handle();
+  }
+}
 
 @Injectable()
 export class VerificationRecordsWmsGuard implements CanActivate {
@@ -128,11 +171,26 @@ export class WarehouseVerificationRecordsController {
   }
 
   @Post()
+  @ApiConsumes('application/json', 'multipart/form-data')
+  @UseInterceptors(
+    VerificationCreateImagesInterceptor,
+    VerificationCreatePayloadInterceptor,
+  )
   create(
     @Body() dto: CreateVerificationRecordDto,
     @Request() req: { user: VerificationUser },
+    @UploadedFiles() files?: Express.Multer.File[],
   ) {
-    return this.service.create(dto, req.user);
+    return this.service.create(dto, req.user, files);
+  }
+
+  @Post(':id/participants/me/approve')
+  @HttpCode(HttpStatus.OK)
+  approveParticipant(
+    @Param() params: VerificationRecordIdDto,
+    @Request() req: { user: VerificationUser },
+  ) {
+    return this.service.approveParticipant(params.id, req.user);
   }
 
   @Post(':id/details')

@@ -1,22 +1,28 @@
 import { PickType } from '@nestjs/swagger';
-import { Transform } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   ArrayUnique,
   IsArray,
   IsIn,
   IsInt,
   IsNotEmpty,
+  IsObject,
   IsOptional,
   IsString,
   Max,
   MaxLength,
   Min,
   ValidateIf,
+  ValidateNested,
 } from 'class-validator';
 import {
   RecordListQueryDto,
   trimQueryText,
 } from 'src/common/dto/record-list-query.dto';
+import {
+  CreateVerificationDetailDto,
+  InlineVerificationDetailDto,
+} from './warehouse-verification-record-details.dto';
 
 const MAX_ID = 2147483647;
 export const parseVerificationId = ({ value }: { value: unknown }) =>
@@ -41,6 +47,22 @@ export class VerificationRecordIdDto {
   @Min(1)
   @Max(MAX_ID)
   id!: number;
+}
+
+export class VerificationDetailParamsDto extends VerificationRecordIdDto {
+  @Transform(parseVerificationId)
+  @IsInt()
+  @Min(1)
+  @Max(MAX_ID)
+  detailId!: number;
+}
+
+export class VerificationImageParamsDto extends VerificationDetailParamsDto {
+  @Transform(parseVerificationId)
+  @IsInt()
+  @Min(1)
+  @Max(MAX_ID)
+  imageId!: number;
 }
 
 export class CreateVerificationRecordDto {
@@ -69,4 +91,17 @@ export class CreateVerificationRecordDto {
   @Min(1, { each: true })
   @Max(MAX_ID, { each: true })
   participant_user_ids?: number[];
+
+  @ValidateIf((_dto, value) => value !== undefined)
+  @IsObject()
+  @ValidateNested()
+  @Type(() => CreateVerificationDetailDto)
+  defect?: CreateVerificationDetailDto;
+
+  @ValidateIf((_dto, value) => value !== undefined)
+  @IsArray()
+  @IsObject({ each: true })
+  @ValidateNested({ each: true })
+  @Type(() => InlineVerificationDetailDto)
+  defects?: InlineVerificationDetailDto[];
 }

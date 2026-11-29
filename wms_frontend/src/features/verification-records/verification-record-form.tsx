@@ -21,14 +21,24 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { MAX_RECEIPT_IMAGES_PER_UPLOAD } from "@/features/warehouse-receipt-items/receipt-attachments";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import type { RecordListPage } from "@/hooks/use-infinite-record-list";
 import { API_ROUTES } from "@/lib/api-routes";
 import service, {
+  type VerificationDefectDraft,
   type VerificationParticipant,
   type VerificationSubject,
 } from "@/services/warehouse-verification-records.service";
 import useUserStore from "@/store/user.store";
+import {
+  readVerificationDefect,
+  validateVerificationDefect,
+} from "./verification-defect-fields";
+import VerificationDefectTable, {
+  type VerificationDefectRow,
+  verificationDefectRowPrefix,
+} from "./verification-defect-table";
 import VerificationParticipantPicker from "./verification-participant-picker";
 import {
   formatVerificationDate,
@@ -92,6 +102,8 @@ export default function VerificationRecordForm({
   const [participants, setParticipants] = useState<VerificationParticipant[]>(
     [],
   );
+  const [defectRows, setDefectRows] = useState<VerificationDefectRow[]>([]);
+  const [expandedDefectId, setExpandedDefectId] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
   const formRef = useRef<HTMLFormElement>(null);
@@ -155,17 +167,44 @@ export default function VerificationRecordForm({
       );
       return;
     }
+    const form = new FormData(event.currentTarget);
+    const defects: VerificationDefectDraft[] = [];
+    let imageCount = 0;
+    for (const [index, { id, files }] of defectRows.entries()) {
+      const detail = readVerificationDefect(
+        form,
+        verificationDefectRowPrefix(id),
+      );
+      if (!files.length && !Object.values(detail).some(Boolean)) continue;
+      const error = validateVerificationDefect(detail);
+      if (error) {
+        setExpandedDefectId(id);
+        setSaveError(`Lỗi ${index + 1}. ${error}`);
+        return;
+      }
+      defects.push({ detail, files });
+      imageCount += files.length;
+    }
+    if (imageCount > MAX_RECEIPT_IMAGES_PER_UPLOAD) {
+      setSaveError(
+        `Mỗi biên bản được lưu tối đa ${MAX_RECEIPT_IMAGES_PER_UPLOAD} ảnh minh chứng trong lần tạo.`,
+      );
+      return;
+    }
     submitting.current = true;
     setSaving(true);
     setSaveError("");
     try {
-      const record = await service.create({
-        location: resolvedLocation,
-        participant_user_ids: participants.map(({ id }) => id),
-        ...(subject.type === "receipt"
-          ? { warehouse_receipt_item_id: subject.id }
-          : { production_order_id: subject.id }),
-      });
+      const record = await service.create(
+        {
+          location: resolvedLocation,
+          participant_user_ids: participants.map(({ id }) => id),
+          ...(subject.type === "receipt"
+            ? { warehouse_receipt_item_id: subject.id }
+            : { production_order_id: subject.id }),
+        },
+        defects,
+      );
       toast.success(`Đã tạo biên bản ${record.record_code}.`);
       onSaved();
       router.push(`/verification-records/${record.id}`);
@@ -181,7 +220,7 @@ export default function VerificationRecordForm({
 
   return (
     <DialogContent
-      className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-2xl"
+      className="max-h-[calc(100dvh-2rem)] overflow-x-hidden overflow-y-auto sm:max-w-2xl"
       aria-describedby={undefined}
       showCloseButton={!saving}
       onEscapeKeyDown={(event) => {
@@ -369,8 +408,15 @@ export default function VerificationRecordForm({
             portalContainer={formRef}
             disabled={saving}
           />
+          <VerificationDefectTable
+            rows={defectRows}
+            setRows={setDefectRows}
+            expandedId={expandedDefectId}
+            onExpandedChange={setExpandedDefectId}
+            disabled={saving}
+          />
           <div className="space-y-2">
-            <Label htmlFor="verification-entered-by">Người nhập</Label>
+            <Label htmlFor="verification-entered-by">Người tạo</Label>
             <Input id="verification-entered-by" value={enteredBy} readOnly />
           </div>
         </fieldset>
