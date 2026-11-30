@@ -149,6 +149,7 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
   const itemName = subject?.item.item_name;
   const itemCode = subject?.item_code;
   const canEdit = Boolean(record?.can_manage && !error && !record.qa_approved_at);
+  const canShareReceipt = Boolean(receipt && record?.can_manage && !error);
   const unit = receipt?.item.unit ?? order?.item.unit;
   const defects = record?.details ?? [];
 
@@ -299,17 +300,6 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
               )}
             </div>
           )}
-          {canEdit && (
-            <Button
-              type="button"
-              className="h-9 bg-gray-950 px-2 text-white hover:bg-gray-800 sm:px-3"
-              aria-label="Thêm chi tiết lỗi"
-              onClick={() => setAction({ type: "add" })}
-            >
-              <Plus className="size-4" />
-              <span className="hidden sm:inline">Thêm chi tiết lỗi</span>
-            </Button>
-          )}
           <Button asChild variant="ghost" size="icon" className="size-9">
             <Link
               href="/verification-records"
@@ -354,41 +344,59 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
               <h1 className="break-words text-2xl font-bold leading-tight text-blue-500 md:text-3xl">
                 Biên bản xác minh - {record.record_code}
               </h1>
-              {receipt && record.can_manage && !error && (
+              {(canShareReceipt || canEdit) && (
                 <div className="flex flex-wrap items-start justify-center gap-x-3 gap-y-2 pt-3">
-                  <button
-                    type="button"
-                    className="group inline-flex cursor-pointer flex-col items-center rounded-md p-0.5 disabled:cursor-wait disabled:opacity-60 md:p-1"
-                    aria-busy={exportingPdf}
-                    disabled={exportingPdf}
-                    onClick={() => void exportPdf()}
-                  >
-                    <span className="flex size-9 items-center justify-center rounded-full bg-blue-500 text-white group-hover:bg-blue-600 md:size-10">
-                      {exportingPdf ? (
-                        <Loader2 className="size-5 animate-spin" aria-hidden="true" />
-                      ) : (
-                        <Download className="size-5" aria-hidden="true" />
-                      )}
-                    </span>
-                    <span className="mt-1 w-[90px] text-center text-xs font-semibold leading-tight text-gray-700 md:text-sm">
-                      Xuất PDF
-                    </span>
-                  </button>
-                  <VerificationReceiptEmailButton
-                    id={id}
-                    recordCode={record.record_code}
-                    approved={Boolean(record.qa_approved_at)}
-                    sent={Boolean(record.email_sent_at)}
-                    onSent={(email_sent_at) => {
-                      void mutate(
-                        (current) => current && { ...current, email_sent_at },
-                        { revalidate: false },
-                      );
-                      void refreshItemCatalog(
-                        API_ROUTES.warehouseVerificationRecords.base,
-                      ).catch(() => {});
-                    }}
-                  />
+                  {canShareReceipt && (
+                    <>
+                      <button
+                        type="button"
+                        className="group inline-flex cursor-pointer flex-col items-center rounded-md p-0.5 disabled:cursor-wait disabled:opacity-60 md:p-1"
+                        aria-busy={exportingPdf}
+                        disabled={exportingPdf}
+                        onClick={() => void exportPdf()}
+                      >
+                        <span className="flex size-9 items-center justify-center rounded-full bg-blue-500 text-white group-hover:bg-blue-600 md:size-10">
+                          {exportingPdf ? (
+                            <Loader2 className="size-5 animate-spin" aria-hidden="true" />
+                          ) : (
+                            <Download className="size-5" aria-hidden="true" />
+                          )}
+                        </span>
+                        <span className="mt-1 w-[90px] text-center text-xs font-semibold leading-tight text-gray-700 md:text-sm">
+                          Xuất PDF
+                        </span>
+                      </button>
+                      <VerificationReceiptEmailButton
+                        id={id}
+                        recordCode={record.record_code}
+                        approved={Boolean(record.qa_approved_at)}
+                        sent={Boolean(record.email_sent_at)}
+                        onSent={(email_sent_at) => {
+                          void mutate(
+                            (current) => current && { ...current, email_sent_at },
+                            { revalidate: false },
+                          );
+                          void refreshItemCatalog(
+                            API_ROUTES.warehouseVerificationRecords.base,
+                          ).catch(() => {});
+                        }}
+                      />
+                    </>
+                  )}
+                  {canEdit && (
+                    <button
+                      type="button"
+                      className="group inline-flex cursor-pointer flex-col items-center rounded-md p-0.5 md:p-1"
+                      onClick={() => setAction({ type: "add" })}
+                    >
+                      <span className="flex size-9 items-center justify-center rounded-full bg-blue-500 text-white group-hover:bg-blue-600 md:size-10">
+                        <Plus className="size-5" aria-hidden="true" />
+                      </span>
+                      <span className="mt-1 w-[90px] text-center text-xs font-semibold leading-tight text-gray-700 md:text-sm">
+                        Thêm chi tiết lỗi
+                      </span>
+                    </button>
+                  )}
                 </div>
               )}
             </div>
