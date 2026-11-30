@@ -119,6 +119,9 @@ describe('Warehouse verification records HTTP API', () => {
             id: 5,
             permissions: [
               'warehouse-receipt-items.read-own',
+              ...(req.headers['x-test-qa']
+                ? ['warehouse-verification-records.approve-qa']
+                : []),
               ...(req.headers['x-test-orders']
                 ? ['production-orders.list']
                 : []),
@@ -910,10 +913,24 @@ describe('Warehouse verification records HTTP API', () => {
     prisma.userApplications.findFirst.mockResolvedValue(null);
     await request(app.getHttpServer())
       .post(`${route}/9/qa-approval`)
+      .set('x-test-qa', 'true')
       .expect(403);
     expect(
       prisma.warehouseVerificationRecords.updateMany,
     ).not.toHaveBeenCalled();
+  });
+
+  it('requires the QA signing permission even when every participant has signed', async () => {
+    prisma.warehouseVerificationRecords.findFirst.mockResolvedValue({
+      id: 9,
+      qa_approved_at: null,
+      participants: [{ approved_at: new Date() }],
+    });
+    const http = request(app.getHttpServer());
+    const response = await http.get(`${route}/9`).expect(200);
+    expect(response.body.can_approve_qa).toBe(false);
+    await http.post(`${route}/9/qa-approval`).expect(403);
+    expect(prisma.warehouseVerificationRecords.updateMany).not.toHaveBeenCalled();
   });
 
   it('only offers QA signing once every participant has signed', async () => {
@@ -929,7 +946,10 @@ describe('Warehouse verification records HTTP API', () => {
         qa_approved_at: null,
         participants,
       });
-      const response = await http.get(`${route}/9`).expect(200);
+      const response = await http
+        .get(`${route}/9`)
+        .set('x-test-qa', 'true')
+        .expect(200);
       expect(response.body.can_approve_qa).toBe(canApprove);
     }
   });
@@ -940,13 +960,14 @@ describe('Warehouse verification records HTTP API', () => {
     });
     const response = await request(app.getHttpServer())
       .post(`${route}/9/qa-approval`)
+      .set('x-test-qa', 'true')
       .expect(409);
     expect(response.body.message).toBe(
       'Biên bản cần có người tham gia và tất cả phải ký trước khi ĐBCL xác nhận.',
     );
   });
 
-  it('allows a user without the QA permission to sign and preserves a prior signature on retries', async () => {
+  it('allows a user with the QA permission to sign and preserves a prior signature on retries', async () => {
     const approvedAt = new Date('2026-11-29T08:00:00Z');
     const qaApprovedBy = { id: 5, name: 'QA user', username: 'qa' };
     prisma.warehouseVerificationRecords.updateMany
@@ -965,6 +986,7 @@ describe('Warehouse verification records HTTP API', () => {
     for (let attempt = 0; attempt < 2; attempt++) {
       await request(app.getHttpServer())
         .post(`${route}/9/qa-approval`)
+        .set('x-test-qa', 'true')
         .send({ qa_approved_by_id: 99 })
         .expect(200, {
           qa_approved_at: approvedAt.toISOString(),
@@ -1002,6 +1024,7 @@ describe('Warehouse verification records HTTP API', () => {
     prisma.warehouseVerificationRecords.findFirst.mockResolvedValue(null);
     await request(app.getHttpServer())
       .post(`${route}/9/qa-approval`)
+      .set('x-test-qa', 'true')
       .expect(404);
   });
 

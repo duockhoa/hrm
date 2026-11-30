@@ -76,6 +76,7 @@ const recordInclude = {
 
 const recordOmit = { email_sent_by_id: true } as const;
 const bbxmSequenceId = 2;
+const approveQaPermission = 'warehouse-verification-records.approve-qa';
 const wmsParticipantWhere = {
   deleted_at: null,
   userApplications: {
@@ -100,10 +101,11 @@ function withQaApprovalAvailability<
     qa_approved_at: Date | null;
     participants: { approved_at: Date | null }[];
   },
->(record: T) {
+>(record: T, user: VerificationUser) {
   return {
     ...record,
     can_approve_qa:
+      hasQaApprovalPermission(user) &&
       !record.qa_approved_at &&
       record.participants.length > 0 &&
       record.participants.every(({ approved_at }) => approved_at !== null),
@@ -164,6 +166,10 @@ function canReadOrders(user: VerificationUser) {
       permission === PRODUCTION_ORDER_PERMISSIONS.LIST ||
       permission === PRODUCTION_ORDER_PERMISSIONS.READ,
   );
+}
+
+function hasQaApprovalPermission(user: VerificationUser) {
+  return verificationPermissions(user).includes(approveQaPermission);
 }
 
 function recordScope(
@@ -296,7 +302,7 @@ export class WarehouseVerificationRecordsService {
       where: { AND: [{ id }, recordScope(user)] },
     });
     if (record) {
-      return { ...withQaApprovalAvailability(record), can_manage: true };
+      return { ...withQaApprovalAvailability(record, user), can_manage: true };
     }
     const assigned = await forVerificationParticipant(id, user.id, async () =>
       this.prisma.warehouseVerificationRecords.findFirst({
@@ -464,7 +470,7 @@ export class WarehouseVerificationRecordsService {
         return { record: updated, added };
       });
       if (added.length) this.events.emit(EventNames.WMS_NOTIFICATIONS_CHANGED, added);
-      return { ...withQaApprovalAvailability(record), can_manage: true };
+      return { ...withQaApprovalAvailability(record, user), can_manage: true };
     } catch (error) {
       if (isPrismaError(error, 'P2025')) {
         throw new NotFoundException('Không tìm thấy biên bản xác minh.');
@@ -479,6 +485,9 @@ export class WarehouseVerificationRecordsService {
   }
 
   async approveQa(id: number, user: VerificationUser) {
+    if (!hasQaApprovalPermission(user)) {
+      throw new ForbiddenException('Bạn chưa có quyền ĐBCL ký biên bản xác minh.');
+    }
     const where = { AND: [{ id }, recordScope(user)] };
     try {
       return await this.prisma.$transaction(

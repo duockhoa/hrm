@@ -707,9 +707,11 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
                     !record.qa_approved_at &&
                     !record.can_approve_qa && (
                       <p className="text-sm text-muted-foreground">
-                        {record.participants.length
-                          ? "ĐBCL chỉ xác nhận sau khi tất cả người tham gia đã ký."
-                          : "Thêm người tham gia và hoàn tất chữ ký trước khi ĐBCL xác nhận."}
+                        {!record.participants.length
+                          ? "Thêm người tham gia và hoàn tất chữ ký trước khi ĐBCL xác nhận."
+                          : record.participants.some(({ approved_at }) => !approved_at)
+                            ? "ĐBCL chỉ xác nhận sau khi tất cả người tham gia đã ký."
+                            : "Chờ người có quyền ĐBCL ký biên bản."}
                       </p>
                     )}
                   {qaApprovalError && (
