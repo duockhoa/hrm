@@ -242,6 +242,8 @@ async function nextVerificationNumber(tx: Prisma.TransactionClient) {
 
 @Injectable()
 export class WarehouseVerificationRecordsService {
+  private readonly emailOrDeletePending = new Set<number>();
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly events: EventEmitter2,
@@ -367,6 +369,20 @@ export class WarehouseVerificationRecordsService {
       data: { email_sent_at: new Date(), email_sent_by_id: userId },
       select: { email_sent_at: true },
     });
+  }
+
+  async withEmailOrDeleteLock<T>(id: number, action: () => Promise<T>) {
+    if (this.emailOrDeletePending.has(id)) {
+      throw new ConflictException(
+        'Biên bản đang được gửi email hoặc xóa. Vui lòng thử lại.',
+      );
+    }
+    this.emailOrDeletePending.add(id);
+    try {
+      return await action();
+    } finally {
+      this.emailOrDeletePending.delete(id);
+    }
   }
 
   private async editUnconfirmedRecord<T>(
@@ -751,13 +767,18 @@ export class WarehouseVerificationRecordsService {
     }
   }
 
-  async deleteRecord(id: number, user: VerificationUser) {
+  deleteRecord(id: number, user: VerificationUser) {
+    return this.withEmailOrDeleteLock(id, () => this.removeRecord(id, user));
+  }
+
+  private async removeRecord(id: number, user: VerificationUser) {
     const where = { id, AND: [recordScope(user)] };
     try {
-      const { images, recipients } = await this.editUnconfirmedRecord(id, user, async (tx) => {
+      const { images, recipients } = await this.prisma.$transaction(async (tx) => {
         const record = await tx.warehouseVerificationRecords.findUnique({
           where,
           select: {
+            qa_approved_at: true,
             participants: {
               where: { approved_at: { not: null } },
               take: 1,
@@ -771,8 +792,10 @@ export class WarehouseVerificationRecordsService {
         if (!record) {
           throw new NotFoundException('Không tìm thấy biên bản xác minh.');
         }
-        if (record.participants.length) {
-          throw new ConflictException('Biên bản đã có chữ ký của người tham gia.');
+        if (!record.qa_approved_at && record.participants.length) {
+          throw new ConflictException(
+            'Biên bản đã có chữ ký của người tham gia. Chờ ĐBCL ký trước khi xóa.',
+          );
         }
         const detailWhere = { verification_record_id: id };
         await tx.warehouseVerificationDetailImages.deleteMany({
@@ -793,7 +816,7 @@ export class WarehouseVerificationRecordsService {
         });
         await tx.notifications.deleteMany({ where: notificationWhere });
         return { images: record.details.flatMap(({ images }) => images), recipients };
-      });
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
       if (recipients.length) {
         this.events.emit(
           EventNames.WMS_NOTIFICATIONS_CHANGED,
@@ -802,7 +825,7 @@ export class WarehouseVerificationRecordsService {
       }
       await removeVerificationImages(images);
     } catch (error) {
-      if (isPrismaError(error, 'P2003')) {
+      if (isPrismaError(error, 'P2003') || isPrismaError(error, 'P2034')) {
         throw new ConflictException('Biên bản đã thay đổi. Vui lòng tải lại.');
       }
       if (isPrismaError(error, 'P2025')) {

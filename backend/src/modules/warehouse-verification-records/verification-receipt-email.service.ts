@@ -18,8 +18,6 @@ import {
 
 @Injectable()
 export class VerificationReceiptEmailService {
-  private readonly pending = new Set<number>();
-
   constructor(
     private readonly records: WarehouseVerificationRecordsService,
     private readonly receiptPdf: VerificationReceiptPdfService,
@@ -28,11 +26,7 @@ export class VerificationReceiptEmailService {
   ) {}
 
   async send(id: number, user: VerificationUser) {
-    if (this.pending.has(id)) {
-      throw new ConflictException('Biên bản này đang được gửi email.');
-    }
-    this.pending.add(id);
-    try {
+    return this.records.withEmailOrDeleteLock(id, async () => {
       const record = await this.records.detailForReceiptPdf(id, user);
       if (!record.qa_approved_at) {
         throw new ConflictException('Chỉ gửi email sau khi ĐBCL đã ký biên bản.');
@@ -87,8 +81,6 @@ export class VerificationReceiptEmailService {
       }
       const { email_sent_at } = await this.records.recordEmailSent(id, user.id);
       return { recipients, email_sent_at };
-    } finally {
-      this.pending.delete(id);
-    }
+    });
   }
 }

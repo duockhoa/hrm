@@ -149,6 +149,12 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
   const itemName = subject?.item.item_name;
   const itemCode = subject?.item_code;
   const canEdit = Boolean(record?.can_manage && !error && !record.qa_approved_at);
+  const canDelete = Boolean(
+    record?.can_manage &&
+      !error &&
+      (record.qa_approved_at ||
+        !record.participants.some(({ approved_at }) => approved_at)),
+  );
   const canShareReceipt = Boolean(receipt && record?.can_manage && !error);
   const unit = receipt?.item.unit ?? order?.item.unit;
   const defects = record?.details ?? [];
@@ -257,35 +263,37 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
           </span>
         </div>
         <div className="flex shrink-0 items-center gap-1 sm:gap-2">
-          {record && canEdit && (
+          {record && (canEdit || canDelete) && (
             <div className="flex items-center gap-1">
-              <Dialog open={editing} onOpenChange={setEditing}>
-                <DialogTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="icon"
-                    aria-label="Chỉnh sửa biên bản xác minh"
-                    title="Chỉnh sửa biên bản xác minh"
-                  >
-                    <Pencil className="size-4" aria-hidden="true" />
-                  </Button>
-                </DialogTrigger>
-                {editing && (
-                  <VerificationRecordEditDialog
-                    record={record}
-                    onClose={() => setEditing(false)}
-                    onSaved={(saved) => {
-                      setEditing(false);
-                      void mutate(saved, { revalidate: false });
-                      void refreshItemCatalog(
-                        API_ROUTES.warehouseVerificationRecords.base,
-                      ).catch(() => {});
-                    }}
-                  />
-                )}
-              </Dialog>
-              {!record.participants.some(({ approved_at }) => approved_at) && (
+              {canEdit && (
+                <Dialog open={editing} onOpenChange={setEditing}>
+                  <DialogTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      aria-label="Chỉnh sửa biên bản xác minh"
+                      title="Chỉnh sửa biên bản xác minh"
+                    >
+                      <Pencil className="size-4" aria-hidden="true" />
+                    </Button>
+                  </DialogTrigger>
+                  {editing && (
+                    <VerificationRecordEditDialog
+                      record={record}
+                      onClose={() => setEditing(false)}
+                      onSaved={(saved) => {
+                        setEditing(false);
+                        void mutate(saved, { revalidate: false });
+                        void refreshItemCatalog(
+                          API_ROUTES.warehouseVerificationRecords.base,
+                        ).catch(() => {});
+                      }}
+                    />
+                  )}
+                </Dialog>
+              )}
+              {canDelete && (
                 <VerificationRecordDeleteDialog
                   id={record.id}
                   recordCode={record.record_code}

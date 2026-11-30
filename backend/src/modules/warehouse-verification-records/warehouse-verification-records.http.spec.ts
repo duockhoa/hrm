@@ -17,6 +17,7 @@ import {
   saveVerificationImages,
 } from './verification-image-files';
 import { WarehouseVerificationRecordsModule } from './warehouse-verification-records.module';
+import { WarehouseVerificationRecordsService } from './warehouse-verification-records.service';
 
 const route = '/warehouse-verification-records';
 const notificationType = 'wms-verification-participant';
@@ -1055,7 +1056,10 @@ describe('Warehouse verification records HTTP API', () => {
     ).not.toHaveBeenCalled();
   });
 
-  it('deletes an unsigned record with its details, evidence and notifications', async () => {
+  it.each([
+    ['unsigned', null, []],
+    ['QA-approved', new Date('2026-11-29T08:00:00Z'), [{ id: 1 }]],
+  ] as const)('deletes a %s record with its details, evidence and notifications', async (_state, qa_approved_at, participants) => {
     const buffer = await sharp({
       create: { width: 16, height: 16, channels: 3, background: '#ed7400' },
     }).png().toBuffer();
@@ -1068,7 +1072,8 @@ describe('Warehouse verification records HTTP API', () => {
     try {
       prisma.notifications.findMany.mockResolvedValue([{ user_id: 7 }]);
       prisma.warehouseVerificationRecords.findUnique.mockResolvedValue({
-        participants: [],
+        qa_approved_at,
+        participants,
         details: [{ images }],
       });
       await request(app.getHttpServer()).delete(`${route}/9`).expect(204);
@@ -1094,23 +1099,30 @@ describe('Warehouse verification records HTTP API', () => {
     }
   });
 
-  it('does not delete an inaccessible or signed verification record', async () => {
-    prisma.warehouseVerificationRecords.findFirst
+  it('blocks deletion outside the management scope or while awaiting QA after a participant signs', async () => {
+    prisma.warehouseVerificationRecords.findUnique
       .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce({ qa_approved_at: new Date() })
-      .mockResolvedValueOnce({ qa_approved_at: null });
-    prisma.warehouseVerificationRecords.findUnique.mockResolvedValue({
-      participants: [{ id: 1 }],
-      details: [],
-    });
+      .mockResolvedValueOnce({
+        qa_approved_at: null,
+        participants: [{ id: 1 }],
+        details: [],
+      });
     const http = request(app.getHttpServer());
     await http.delete(`${route}/9`).expect(404);
-    await http.delete(`${route}/9`).expect(409);
     await http.delete(`${route}/9`).expect(409);
     expect(prisma.warehouseVerificationRecordDetails.deleteMany).not.toHaveBeenCalled();
     expect(prisma.warehouseVerificationRecords.delete).not.toHaveBeenCalled();
     expect(prisma.notifications.deleteMany).not.toHaveBeenCalled();
     expect(emit).not.toHaveBeenCalled();
+  });
+
+  it('blocks deletion while the same verification record is being emailed', async () => {
+    await app
+      .get(WarehouseVerificationRecordsService)
+      .withEmailOrDeleteLock(9, async () => {
+        await request(app.getHttpServer()).delete(`${route}/9`).expect(409);
+      });
+    expect(prisma.warehouseVerificationRecords.delete).not.toHaveBeenCalled();
   });
 
   it('creates multiple inline defects and assigns each uploaded image to the right row', async () => {
