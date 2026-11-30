@@ -42,7 +42,7 @@ export default function Header() {
 
       <div className="flex items-center gap-4">
         <Search />
-        <Notification content={[]} />
+        <Notification userId={Number(user?.id) || undefined} />
 
         <UserCard user={user} />
       </div>

@@ -145,7 +145,7 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
   const subject = receipt ?? order;
   const itemName = subject?.item.item_name;
   const itemCode = subject?.item_code;
-  const canEdit = Boolean(record && !error && !record.qa_approved_at);
+  const canEdit = Boolean(record?.can_manage && !error && !record.qa_approved_at);
   const unit = receipt?.item.unit ?? order?.item.unit;
   const defects = record?.details ?? [];
 
@@ -186,7 +186,6 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
                 : participant,
             ),
           },
-        { revalidate: false },
       );
       toast.success("Đã xác nhận tham gia.");
     } catch (error) {
@@ -197,13 +196,14 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
   }
 
   async function approveQa() {
-    if (qaApproving) return;
+    if (qaApproving || !record?.can_approve_qa || record.qa_approved_at) return;
     setQaApproving(true);
     setQaApprovalError("");
     try {
       const approval = await service.approveQa(id);
       await mutate(
-        (current) => current && { ...current, ...approval },
+        (current) =>
+          current && { ...current, ...approval, can_approve_qa: false },
         { revalidate: false },
       );
       toast.success("ĐBCL đã xác nhận biên bản.");
@@ -337,7 +337,7 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
               <h1 className="break-words text-2xl font-bold leading-tight text-blue-500 md:text-3xl">
                 Biên bản xác minh - {record.record_code}
               </h1>
-              {receipt && !error && (
+              {receipt && record.can_manage && !error && (
                 <div className="flex flex-wrap items-start justify-center gap-x-3 gap-y-2 pt-3">
                   <button
                     type="button"
@@ -366,6 +366,9 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
                         (current) => current && { ...current, email_sent_at },
                         { revalidate: false },
                       );
+                      void refreshItemCatalog(
+                        API_ROUTES.warehouseVerificationRecords.base,
+                      ).catch(() => {});
                     }}
                   />
                 </div>
@@ -670,8 +673,19 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
                       record.qaApprovedBy?.name || record.qaApprovedBy?.username
                     }
                     signing={qaApproving}
-                    onSign={() => void approveQa()}
+                    onSign={
+                      record.can_approve_qa ? () => void approveQa() : undefined
+                    }
                   />
+                  {record.can_manage &&
+                    !record.qa_approved_at &&
+                    !record.can_approve_qa && (
+                      <p className="text-sm text-muted-foreground">
+                        {record.participants.length
+                          ? "ĐBCL chỉ xác nhận sau khi tất cả người tham gia đã ký."
+                          : "Thêm người tham gia và hoàn tất chữ ký trước khi ĐBCL xác nhận."}
+                      </p>
+                    )}
                   {qaApprovalError && (
                     <p role="alert" className="text-sm text-red-700">
                       {qaApprovalError}

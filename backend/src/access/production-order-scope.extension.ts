@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { getProductionOrderScope } from './production-order-scope';
+import { verificationParticipantWhere } from './verification-participant-access';
 
 type QueryArgs = Record<string, any>;
 const models = new Map(
@@ -155,6 +156,13 @@ export const productionOrderScopeExtension = Prisma.defineExtension((client) =>
         async $allOperations({ model, operation, args, query }) {
           if (!filteredOperations.has(operation)) return query(args);
           const queryArgs = (args ?? {}) as QueryArgs;
+          const assignment = verificationParticipantWhere(model, operation);
+          if (assignment) {
+            return (query as (value: any) => any)({
+              ...queryArgs,
+              where: intersect(queryArgs.where, assignment),
+            });
+          }
           // Catalog lookups without relation projections need no scope lookup.
           if (
             !ownership.has(model) &&

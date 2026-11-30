@@ -11,6 +11,8 @@ import {
   productionOrderScopeExtension,
   scopeProductionOrderQuery,
 } from './production-order-scope.extension';
+import { forVerificationParticipant } from './verification-participant-access';
+import { warehouseReceiptScopeExtension } from './warehouse-receipt-scope.extension';
 
 describe('production order visibility policy', () => {
   const role = (limit: number | null) => ({
@@ -191,6 +193,7 @@ describe('Prisma scope extension', () => {
   const query = jest.fn(({ args }: { args: unknown }) => Promise.resolve(args));
   const client = new PrismaClient()
     .$extends(productionOrderScopeExtension)
+    .$extends(warehouseReceiptScopeExtension)
     .$extends({
       query: { $allModels: { $allOperations: query } },
     });
@@ -208,6 +211,56 @@ describe('Prisma scope extension', () => {
     );
 
   afterAll(() => client.$disconnect());
+
+  it('only grants access to the assigned record and the assignee’s own signature', async () => {
+    await run(() =>
+      forVerificationParticipant(5, 7, async () =>
+        client.warehouseVerificationRecords.findFirst({
+          where: { id: 5 },
+          include: { productionOrder: true, warehouseReceiptItem: true },
+        }),
+      ),
+    );
+    expect(query.mock.calls.at(-1)?.[0].args).toEqual({
+      where: {
+        id: 5,
+        AND: [{ id: 5, participants: { some: { user_id: 7 } } }],
+      },
+      include: { productionOrder: true, warehouseReceiptItem: true },
+    });
+
+    await run(() =>
+      forVerificationParticipant(5, 7, async () =>
+        client.warehouseVerificationRecordParticipants.updateMany({
+          where: { approved_at: null },
+          data: { approved_at: new Date() },
+        }),
+      ),
+    );
+    expect(query.mock.calls.at(-1)?.[0].args).toMatchObject({
+      where: {
+        approved_at: null,
+        AND: [{ verification_record_id: 5, user_id: 7 }],
+      },
+    });
+
+    await run(() =>
+      forVerificationParticipant(5, 7, async () =>
+        client.warehouseVerificationRecords.updateMany({
+          where: { id: 5 },
+          data: { location: 'Kho B' },
+        }),
+      ),
+    );
+    expect(query.mock.calls.at(-1)?.[0].args).toMatchObject({
+      where: {
+        id: 5,
+        AND: [
+          { OR: [{ production_order_id: null }, { production_order_id: { in: [301, 300] } }] },
+        ],
+      },
+    });
+  });
 
   it('adds visibility before list pagination, count and lookup by ID', async () => {
     await run(() =>

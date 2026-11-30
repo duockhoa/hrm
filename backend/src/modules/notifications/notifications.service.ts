@@ -1,8 +1,11 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from 'src/prisma.service';
 import { CreateNotificationDto } from './dto/create-notification.dto';
 import { GetNotificationsDto } from './dto/get-notifications.dto';
+
+export const WMS_VERIFICATION_PARTICIPANT_NOTIFICATION =
+  'wms-verification-participant';
 
 @Injectable()
 export class NotificationsService {
@@ -13,6 +16,7 @@ export class NotificationsService {
     const limit = query.limit ?? 20;
     const where: Prisma.NotificationsWhereInput = {
       user_id: userId,
+      ...(query.type && { type: query.type }),
       ...(query.unread_only ? { is_read: false } : {}),
     };
 
@@ -21,7 +25,7 @@ export class NotificationsService {
         where,
         skip: (page - 1) * limit,
         take: limit,
-        orderBy: { created_at: 'desc' },
+        orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
         include: {
           actorUser: {
             select: { id: true, username: true, name: true, avatar: true },
@@ -55,6 +59,14 @@ export class NotificationsService {
   }
 
   async create(dto: CreateNotificationDto, actorUserId: number) {
+    const type = dto.type?.trim() || 'system';
+    if (
+      type.localeCompare(WMS_VERIFICATION_PARTICIPANT_NOTIFICATION, 'en', {
+        sensitivity: 'base',
+      }) === 0
+    ) {
+      throw new ForbiddenException('Loại thông báo này do WMS tự tạo.');
+    }
     await this.ensureUserExists(dto.user_id);
 
     return this.prisma.notifications.create({
@@ -63,7 +75,7 @@ export class NotificationsService {
         actor_user_id: actorUserId,
         title: dto.title.trim(),
         message: dto.message.trim(),
-        type: dto.type?.trim() || 'system',
+        type,
         action_url: this.normalizeOptionalString(dto.action_url),
         metadata:
           dto.metadata === null
@@ -90,9 +102,9 @@ export class NotificationsService {
     });
   }
 
-  async unreadCount(userId: number) {
+  async unreadCount(userId: number, type?: string) {
     const count = await this.prisma.notifications.count({
-      where: { user_id: userId, is_read: false },
+      where: { user_id: userId, is_read: false, ...(type && { type }) },
     });
 
     return { count };

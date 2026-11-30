@@ -28,10 +28,6 @@ const dayFormatter = new Intl.DateTimeFormat("vi-VN", {
   year: "numeric",
   timeZone: "Asia/Ho_Chi_Minh",
 });
-const timeFormatter = new Intl.DateTimeFormat("vi-VN", {
-  timeStyle: "short",
-  timeZone: "Asia/Ho_Chi_Minh",
-});
 const defectRateFormatter = new Intl.NumberFormat("vi-VN", {
   style: "percent",
   maximumFractionDigits: 2,
@@ -52,10 +48,6 @@ export function formatVerificationDate(value: string) {
 
 export function formatVerificationDay(value: string) {
   return dayFormatter.format(new Date(value));
-}
-
-export function formatVerificationTime(value: string) {
-  return timeFormatter.format(new Date(value));
 }
 
 export function verificationError(error: unknown, fallback: string) {

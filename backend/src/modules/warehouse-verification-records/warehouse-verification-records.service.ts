@@ -6,11 +6,13 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { forVerificationParticipant } from 'src/access/verification-participant-access';
 import {
   ReceiptScopeUser,
   warehouseReceiptScopeForUser,
 } from 'src/access/warehouse-receipt-scope';
 import { PrismaService } from 'src/prisma.service';
+import { WMS_VERIFICATION_PARTICIPANT_NOTIFICATION } from '../notifications/notifications.service';
 import { PRODUCTION_ORDER_PERMISSIONS } from '../production-orders/production-orders.permissions';
 import {
   CreateVerificationDetailDto,
@@ -71,6 +73,13 @@ const recordInclude = {
 } satisfies Prisma.WarehouseVerificationRecordsInclude;
 
 const recordOmit = { email_sent_by_id: true } as const;
+const bbxmSequenceId = 2;
+const wmsParticipantWhere = {
+  deleted_at: null,
+  userApplications: {
+    some: { application: { key: 'wms', is_active: true } },
+  },
+} satisfies Prisma.UsersWhereInput;
 
 const qaApprovalSelect = {
   qa_approved_at: true,
@@ -84,19 +93,53 @@ const recordDetailInclude = {
   qaApprovedBy: qaApprovalSelect.qaApprovedBy,
 } as const satisfies Prisma.WarehouseVerificationRecordsInclude;
 
+function withQaApprovalAvailability<
+  T extends {
+    qa_approved_at: Date | null;
+    participants: { approved_at: Date | null }[];
+  },
+>(record: T) {
+  return {
+    ...record,
+    can_approve_qa:
+      !record.qa_approved_at &&
+      record.participants.length > 0 &&
+      record.participants.every(({ approved_at }) => approved_at !== null),
+  };
+}
+
 async function validateParticipantIds(
   tx: Prisma.TransactionClient,
   ids: number[],
 ) {
   if (!ids.length) return;
   const available = await tx.users.count({
-    where: { id: { in: ids }, deleted_at: null },
+    where: { id: { in: ids }, ...wmsParticipantWhere },
   });
   if (available !== ids.length) {
     throw new BadRequestException(
-      'Có người tham gia không còn khả dụng. Vui lòng chọn lại.',
+      'Có người tham gia không còn khả dụng hoặc chưa được cấp quyền truy cập WMS. Vui lòng chọn lại.',
     );
   }
+}
+
+async function notifyParticipants(
+  tx: Prisma.TransactionClient,
+  record: { id: number; record_code: string },
+  participantIds: number[],
+  actorId: number,
+) {
+  if (!participantIds.length) return;
+  await tx.notifications.createMany({
+    data: participantIds.map((user_id) => ({
+      user_id,
+      actor_user_id: actorId,
+      type: WMS_VERIFICATION_PARTICIPANT_NOTIFICATION,
+      title: 'Yêu cầu xác nhận biên bản xác minh',
+      message: `Bạn được mời ký xác nhận biên bản ${record.record_code}.`,
+      action_url: `/verification-records/${record.id}`,
+    })),
+  });
 }
 
 function verificationPermissions(user: VerificationUser) {
@@ -214,14 +257,27 @@ export class WarehouseVerificationRecordsService {
   }
 
   async detail(id: number, user: VerificationUser) {
-    const record = await this.prisma.warehouseVerificationRecords.findFirst({
-      where: { AND: [{ id }, recordScope(user)] },
+    const query = {
       omit: recordOmit,
       include: recordDetailInclude,
+    } as const;
+    const record = await this.prisma.warehouseVerificationRecords.findFirst({
+      ...query,
+      where: { AND: [{ id }, recordScope(user)] },
     });
-    if (!record)
+    if (record) {
+      return { ...withQaApprovalAvailability(record), can_manage: true };
+    }
+    const assigned = await forVerificationParticipant(id, user.id, async () =>
+      this.prisma.warehouseVerificationRecords.findFirst({
+        ...query,
+        where: { id, participants: { some: { user_id: user.id } } },
+      }),
+    );
+    if (!assigned) {
       throw new NotFoundException('Không tìm thấy biên bản xác minh.');
-    return { ...record, can_approve_qa: true };
+    }
+    return { ...assigned, can_approve_qa: false, can_manage: false };
   }
 
   async detailForReceiptPdf(id: number, user: VerificationUser) {
@@ -374,9 +430,10 @@ export class WarehouseVerificationRecordsService {
             'Không thể bỏ người tham gia đã ký xác minh.',
           );
         }
+        await notifyParticipants(tx, updated, added, user.id);
         return updated;
       });
-      return { ...record, can_approve_qa: true };
+      return { ...withQaApprovalAvailability(record), can_manage: true };
     } catch (error) {
       if (isPrismaError(error, 'P2025')) {
         throw new NotFoundException('Không tìm thấy biên bản xác minh.');
@@ -391,42 +448,63 @@ export class WarehouseVerificationRecordsService {
   }
 
   async approveQa(id: number, user: VerificationUser) {
-    // Temporarily allow QA signing within the user's existing record scope.
     const where = { AND: [{ id }, recordScope(user)] };
-    await this.prisma.warehouseVerificationRecords.updateMany({
-      where: { ...where, qa_approved_at: null },
-      data: { qa_approved_by_id: user.id, qa_approved_at: new Date() },
-    });
-    const approval = await this.prisma.warehouseVerificationRecords.findFirst({
-      where,
-      select: qaApprovalSelect,
-    });
-    if (!approval) {
-      throw new NotFoundException('Không tìm thấy biên bản xác minh.');
+    try {
+      return await this.prisma.$transaction(
+        async (tx) => {
+          await tx.warehouseVerificationRecords.updateMany({
+            where: {
+              ...where,
+              qa_approved_at: null,
+              participants: { some: {}, none: { approved_at: null } },
+            },
+            data: { qa_approved_by_id: user.id, qa_approved_at: new Date() },
+          });
+          const approval = await tx.warehouseVerificationRecords.findFirst({
+            where,
+            select: qaApprovalSelect,
+          });
+          if (!approval) {
+            throw new NotFoundException('Không tìm thấy biên bản xác minh.');
+          }
+          if (!approval.qa_approved_at) {
+            throw new ConflictException(
+              'Biên bản cần có người tham gia và tất cả phải ký trước khi ĐBCL xác nhận.',
+            );
+          }
+          return approval;
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      );
+    } catch (error) {
+      if (isPrismaError(error, 'P2034')) {
+        throw new ConflictException('Biên bản đã thay đổi. Vui lòng tải lại.');
+      }
+      throw error;
     }
-    return approval;
   }
 
   async approveParticipant(id: number, user: VerificationUser) {
     const where = {
       verification_record_id: id,
       user_id: user.id,
-      verificationRecord: { is: recordScope(user) },
     } satisfies Prisma.WarehouseVerificationRecordParticipantsWhereInput;
 
-    await this.prisma.warehouseVerificationRecordParticipants.updateMany({
-      where: { ...where, approved_at: null },
-      data: { approved_at: new Date() },
-    });
-    const participant =
-      await this.prisma.warehouseVerificationRecordParticipants.findFirst({
-        where,
-        select: { approved_at: true },
+    return forVerificationParticipant(id, user.id, async () => {
+      await this.prisma.warehouseVerificationRecordParticipants.updateMany({
+        where: { ...where, approved_at: null },
+        data: { approved_at: new Date() },
       });
-    if (!participant) {
-      throw new NotFoundException('Không tìm thấy lượt phê duyệt của bạn.');
-    }
-    return participant;
+      const participant =
+        await this.prisma.warehouseVerificationRecordParticipants.findFirst({
+          where,
+          select: { approved_at: true },
+        });
+      if (!participant) {
+        throw new NotFoundException('Không tìm thấy lượt phê duyệt của bạn.');
+      }
+      return participant;
+    });
   }
 
   async participantOptions(
@@ -440,7 +518,7 @@ export class WarehouseVerificationRecordsService {
       throw new ForbiddenException('Bạn chưa có quyền lập biên bản xác minh.');
     }
     const where: Prisma.UsersWhereInput = {
-      deleted_at: null,
+      ...wmsParticipantWhere,
       ...(search && {
         OR: [
           { name: { contains: search } },
@@ -568,9 +646,11 @@ export class WarehouseVerificationRecordsService {
     user: VerificationUser,
     thumbnail: boolean,
   ) {
-    const detail =
-      await this.prisma.warehouseVerificationRecordDetails.findUnique({
-        where: verificationDetailWhere(id, detailId, user),
+    const readDetail = (
+      where: Prisma.WarehouseVerificationRecordDetailsWhereUniqueInput,
+    ) =>
+      this.prisma.warehouseVerificationRecordDetails.findUnique({
+        where,
         select: {
           images: {
             where: { id: imageId },
@@ -578,6 +658,17 @@ export class WarehouseVerificationRecordsService {
           },
         },
       });
+    const detail =
+      (await readDetail(verificationDetailWhere(id, detailId, user))) ??
+      (await forVerificationParticipant(id, user.id, async () =>
+        readDetail({
+          id: detailId,
+          verification_record_id: id,
+          verificationRecord: {
+            is: { participants: { some: { user_id: user.id } } },
+          },
+        }),
+      ));
     const image = detail?.images[0];
     const file =
       image && (await findVerificationImage(image.storage_key, thumbnail));
@@ -771,12 +862,12 @@ export class WarehouseVerificationRecordsService {
             await validateParticipantIds(tx, participantIds);
             // Keep the sequence locked until the new record is committed.
             const sequence = await tx.warehouseVerificationCodeSequence.update({
-              where: { id: 1 },
+              where: { id: bbxmSequenceId },
               data: { last_number: { increment: 1n } },
             });
-            return tx.warehouseVerificationRecords.create({
+            const record = await tx.warehouseVerificationRecords.create({
               data: {
-                record_code: `BMXM${String(sequence.last_number).padStart(5, '0')}`,
+                record_code: `BBXM${String(sequence.last_number).padStart(4, '0')}`,
                 location: dto.location,
                 warehouse_receipt_item_id: receiptId,
                 production_order_id: orderId,
@@ -793,6 +884,8 @@ export class WarehouseVerificationRecordsService {
               include: { ...recordInclude, participants: participantsInclude },
               omit: recordOmit,
             });
+            await notifyParticipants(tx, record, participantIds, user.id);
+            return record;
           });
         } catch (error) {
           if (error instanceof Prisma.PrismaClientKnownRequestError) {

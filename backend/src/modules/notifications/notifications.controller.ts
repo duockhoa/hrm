@@ -16,7 +16,10 @@ import {
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { jwtAuthGuard } from 'src/guards/jwt-auth.guard';
 import { CreateNotificationDto } from './dto/create-notification.dto';
-import { GetNotificationsDto } from './dto/get-notifications.dto';
+import {
+  GetNotificationsDto,
+  NotificationTypeQueryDto,
+} from './dto/get-notifications.dto';
 import { NotificationsService } from './notifications.service';
 
 @Controller('notifications')
@@ -33,8 +36,8 @@ export class NotificationsController {
   }
 
   @Get('unread-count')
-  unreadCount(@Request() req: any) {
-    return this.notificationsService.unreadCount(req.user.id);
+  unreadCount(@Request() req: any, @Query() query: NotificationTypeQueryDto) {
+    return this.notificationsService.unreadCount(req.user.id, query.type);
   }
 
   @Get(':id')

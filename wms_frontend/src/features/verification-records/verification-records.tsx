@@ -3,6 +3,7 @@
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import InfiniteRecordLoadStatus from "@/components/infinite-record-load-status/infinite-record-load-status";
+import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useInfiniteRecordList } from "@/hooks/use-infinite-record-list";
@@ -12,10 +13,7 @@ import {
   verificationDefectLabels,
 } from "@/services/warehouse-verification-records.service";
 import useSearchStore from "@/store/search.store";
-import {
-  formatVerificationDay,
-  formatVerificationTime,
-} from "./verification-record-format";
+import { formatVerificationDay } from "./verification-record-format";
 
 const route = "/verification-records";
 
@@ -126,9 +124,16 @@ export default function VerificationRecords({
                           {record.record_code}
                         </p>
                         <p>{record.createdBy.name || record.createdBy.username}</p>
-                        <time dateTime={record.created_at} className="block">
-                          {formatVerificationTime(record.created_at)}
-                        </time>
+                        <Badge
+                          variant="outline"
+                          className={
+                            record.email_sent_at
+                              ? "max-w-full whitespace-normal border-emerald-200 bg-emerald-50 text-emerald-800"
+                              : "max-w-full whitespace-normal border-gray-200 bg-gray-50 text-gray-700"
+                          }
+                        >
+                          {record.email_sent_at ? "Đã gửi email" : "Chưa gửi email"}
+                        </Badge>
                       </div>
                     </Link>
                   );

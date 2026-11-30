@@ -1,4 +1,5 @@
 import { Prisma } from '@prisma/client';
+import { verificationParticipantWhere } from './verification-participant-access';
 import {
   currentWarehouseReceiptScope,
   WarehouseReceiptScope,
@@ -123,6 +124,8 @@ export const warehouseReceiptScopeExtension = Prisma.defineExtension({
     $allModels: {
       async $allOperations({ model, operation, args, query }) {
         if (!operations.has(operation)) return query(args);
+        // The production order extension enforces the exact assignment here.
+        if (verificationParticipantWhere(model, operation)) return query(args);
         const scope = currentWarehouseReceiptScope();
         if (scope.kind === 'all') return query(args);
         return (query as (value: any) => any)(

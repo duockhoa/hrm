@@ -7,6 +7,7 @@ import { jwtAuthGuard } from 'src/guards/jwt-auth.guard';
 import { NetworkPolicyGuard } from 'src/guards/network-policy.guard';
 import { PrismaService } from 'src/prisma.service';
 import { EmailService } from '../email/email.service';
+import { NotificationsModule } from '../notifications/notifications.module';
 import { ProductionOrderPdfRendererService } from '../production-orders/exports/production-order-pdf-renderer.service';
 import {
   findVerificationImage,
@@ -16,6 +17,8 @@ import {
 import { WarehouseVerificationRecordsModule } from './warehouse-verification-records.module';
 
 const route = '/warehouse-verification-records';
+const notificationType = 'wms-verification-participant';
+const activeWms = { some: { application: { key: 'wms', is_active: true } } };
 const payload = { location: 'Kho A' };
 const detailPayload = {
   verified_quantity: '12.75',
@@ -38,6 +41,13 @@ describe('Warehouse verification records HTTP API', () => {
   const sendEmail = jest.fn();
   let app: INestApplication;
   const prisma = {
+    notifications: {
+      createMany: jest.fn(),
+      findMany: jest.fn(),
+      findFirst: jest.fn(),
+      count: jest.fn(),
+      update: jest.fn(),
+    },
     users: { findMany: jest.fn(), findUnique: jest.fn(), count: jest.fn() },
     emailTypes: { findUnique: jest.fn() },
     userApplications: { findFirst: jest.fn() },
@@ -80,7 +90,7 @@ describe('Warehouse verification records HTTP API', () => {
 
   beforeAll(async () => {
     const module = await Test.createTestingModule({
-      imports: [WarehouseVerificationRecordsModule],
+      imports: [WarehouseVerificationRecordsModule, NotificationsModule],
     })
       .overrideProvider(PrismaService)
       .useValue(prisma)
@@ -322,14 +332,15 @@ describe('Warehouse verification records HTTP API', () => {
       'Kho &lt;A&gt;',
       'Nguyên liệu A (NL-01)',
       '28/11/2026',
-      'Hôm nay ngày:</strong> 29/11/2026 01:04:05',
+      'Hôm nay ngày:</strong> 29/11/2026</p>',
       '0 Cái',
       '17,6 Cái',
       '19,6%',
       '✓',
       'Ghi chú A &amp; B',
       'Người duyệt',
-      'class="watermark" src="data:image/png;base64,',
+      'class="watermark watermark-top" src="data:image/png;base64,',
+      'class="watermark watermark-bottom" src="data:image/png;base64,',
     ]) {
       expect(html).toContain(value);
     }
@@ -427,9 +438,9 @@ describe('Warehouse verification records HTTP API', () => {
   });
 
   it.each([
-    [1n, 'BMXM00001'],
-    [37n, 'BMXM00037'],
-    [100000n, 'BMXM100000'],
+    [1n, 'BBXM0001'],
+    [37n, 'BBXM0037'],
+    [10000n, 'BBXM10000'],
   ])(
     'creates with the authenticated creator and formats sequence %s as %s',
     async (last_number, record_code) => {
@@ -452,7 +463,7 @@ describe('Warehouse verification records HTTP API', () => {
       expect(
         prisma.warehouseVerificationCodeSequence.update,
       ).toHaveBeenCalledWith({
-        where: { id: 1 },
+        where: { id: 2 },
         data: { last_number: { increment: 1n } },
       });
       expect(prisma.warehouseVerificationRecords.create).toHaveBeenCalledWith(
@@ -512,6 +523,25 @@ describe('Warehouse verification records HTTP API', () => {
     await request(app.getHttpServer()).get(`${route}/9`).expect(404);
     expect(prisma.warehouseVerificationRecords.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({ where: { AND: [{ id: 9 }, where] } }),
+    );
+  });
+
+  it('opens an assigned record outside the normal scope without management access', async () => {
+    prisma.warehouseVerificationRecords.findFirst
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ id: 9, participants: [{ user: { id: 5 } }] });
+    await request(app.getHttpServer())
+      .get(`${route}/9`)
+      .expect(200, {
+        id: 9,
+        participants: [{ user: { id: 5 } }],
+        can_manage: false,
+        can_approve_qa: false,
+      });
+    expect(prisma.warehouseVerificationRecords.findFirst).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: { id: 9, participants: { some: { user_id: 5 } } },
+      }),
     );
   });
 
@@ -597,6 +627,7 @@ describe('Warehouse verification records HTTP API', () => {
       expect.objectContaining({
         where: {
           deleted_at: null,
+          userApplications: activeWms,
           OR: [
             { name: { contains: 'Văn' } },
             { username: { contains: 'Văn' } },
@@ -608,9 +639,12 @@ describe('Warehouse verification records HTTP API', () => {
     );
   });
 
-  it('creates the record and participant links in the same write', async () => {
+  it('creates the record, participant links and a notification for each assignee', async () => {
     prisma.users.count.mockResolvedValue(2);
-    prisma.warehouseVerificationRecords.create.mockResolvedValue({ id: 1 });
+    prisma.warehouseVerificationRecords.create.mockResolvedValue({
+      id: 1,
+      record_code: 'BBXM0001',
+    });
     await request(app.getHttpServer())
       .post(route)
       .send({
@@ -620,7 +654,7 @@ describe('Warehouse verification records HTTP API', () => {
       })
       .expect(201);
     expect(prisma.users.count).toHaveBeenCalledWith({
-      where: { id: { in: [7, 10] }, deleted_at: null },
+      where: { id: { in: [7, 10] }, deleted_at: null, userApplications: activeWms },
     });
     expect(prisma.warehouseVerificationRecords.create).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -631,6 +665,59 @@ describe('Warehouse verification records HTTP API', () => {
         }),
       }),
     );
+    expect(prisma.notifications.createMany).toHaveBeenCalledWith({
+      data: [7, 10].map((user_id) => ({
+        user_id,
+        actor_user_id: 5,
+        type: notificationType,
+        title: 'Yêu cầu xác nhận biên bản xác minh',
+        message: 'Bạn được mời ký xác nhận biên bản BBXM0001.',
+        action_url: '/verification-records/1',
+      })),
+    });
+  });
+
+  it('lists and counts WMS notifications and marks only the owner’s notification read', async () => {
+    const notifications = prisma.notifications;
+    const row = { id: 8, is_read: false, action_url: '/verification-records/9' };
+    notifications.findMany.mockResolvedValue([row]);
+    notifications.count.mockResolvedValue(1);
+    notifications.findFirst.mockResolvedValueOnce(row).mockResolvedValueOnce(null);
+    notifications.update.mockResolvedValue({ ...row, is_read: true });
+    const http = request(app.getHttpServer());
+    await http.get('/notifications').query({ type: notificationType }).expect(200, {
+      data: [row],
+      meta: { page: 1, limit: 20, total: 1, total_pages: 1 },
+    });
+    expect(notifications.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { user_id: 5, type: notificationType } }),
+    );
+    await http
+      .get('/notifications/unread-count')
+      .query({ type: notificationType })
+      .expect(200, { count: 1 });
+    expect(notifications.count).toHaveBeenLastCalledWith({
+      where: { user_id: 5, is_read: false, type: notificationType },
+    });
+    await http.patch('/notifications/8/read').expect(200, { ...row, is_read: true });
+    await http.patch('/notifications/99/read').expect(404);
+    expect(notifications.findFirst).toHaveBeenLastCalledWith(
+      expect.objectContaining({ where: { id: 99, user_id: 5 } }),
+    );
+    expect(notifications.update).toHaveBeenCalledTimes(1);
+  });
+
+  it('only creates assignment notifications through the verification workflow', async () => {
+    await request(app.getHttpServer())
+      .post('/notifications')
+      .send({
+        user_id: 7,
+        title: 'Yêu cầu xác nhận',
+        message: 'Ký xác nhận biên bản',
+        type: notificationType.toUpperCase(),
+        action_url: '/verification-records/9',
+      })
+      .expect(403);
   });
 
   it('approves only the signed-in participant and keeps the original timestamp on retries', async () => {
@@ -643,9 +730,6 @@ describe('Warehouse verification records HTTP API', () => {
     const where = {
       verification_record_id: 9,
       user_id: 5,
-      verificationRecord: {
-        is: { OR: [{ warehouseReceiptItem: { is: { entered_by_id: 5 } } }] },
-      },
     };
     for (let attempt = 0; attempt < 2; attempt++) {
       await request(app.getHttpServer())
@@ -677,7 +761,9 @@ describe('Warehouse verification records HTTP API', () => {
     const signed = { user: { id: 7 }, approved_at: '2026-11-29T08:00:00Z' };
     const updated = {
       id: 9,
+      record_code: 'BMXM00009',
       location: 'Kho mới',
+      qa_approved_at: null,
       participants: [signed, { user: { id: 22 }, approved_at: null }],
     };
     prisma.warehouseVerificationRecords.findUnique.mockResolvedValue({
@@ -688,9 +774,9 @@ describe('Warehouse verification records HTTP API', () => {
     await request(app.getHttpServer())
       .patch(`${route}/9`)
       .send({ location: '  Kho mới  ', participant_user_ids: [7, 22] })
-      .expect(200, { ...updated, can_approve_qa: true });
+      .expect(200, { ...updated, can_approve_qa: false, can_manage: true });
     expect(prisma.users.count).toHaveBeenCalledWith({
-      where: { id: { in: [22] }, deleted_at: null },
+      where: { id: { in: [22] }, deleted_at: null, userApplications: activeWms },
     });
     expect(prisma.warehouseVerificationRecords.update).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -709,6 +795,14 @@ describe('Warehouse verification records HTTP API', () => {
         },
       }),
     );
+    expect(prisma.notifications.createMany).toHaveBeenCalledWith({
+      data: [
+        expect.objectContaining({
+          user_id: 22,
+          action_url: '/verification-records/9',
+        }),
+      ],
+    });
   });
 
   it('rejects trying to remove a participant who already signed', async () => {
@@ -747,6 +841,36 @@ describe('Warehouse verification records HTTP API', () => {
     ).not.toHaveBeenCalled();
   });
 
+  it('only offers QA signing once every participant has signed', async () => {
+    const signedAt = new Date('2026-11-29T08:00:00Z');
+    const http = request(app.getHttpServer());
+    for (const [participants, canApprove] of [
+      [[], false],
+      [[{ approved_at: signedAt }, { approved_at: null }], false],
+      [[{ approved_at: signedAt }, { approved_at: signedAt }], true],
+    ] as const) {
+      prisma.warehouseVerificationRecords.findFirst.mockResolvedValue({
+        id: 9,
+        qa_approved_at: null,
+        participants,
+      });
+      const response = await http.get(`${route}/9`).expect(200);
+      expect(response.body.can_approve_qa).toBe(canApprove);
+    }
+  });
+
+  it('rejects a QA approval request when the required signatures are missing', async () => {
+    prisma.warehouseVerificationRecords.updateMany.mockResolvedValue({
+      count: 0,
+    });
+    const response = await request(app.getHttpServer())
+      .post(`${route}/9/qa-approval`)
+      .expect(409);
+    expect(response.body.message).toBe(
+      'Biên bản cần có người tham gia và tất cả phải ký trước khi ĐBCL xác nhận.',
+    );
+  });
+
   it('allows a user without the QA permission to sign and preserves a prior signature on retries', async () => {
     const approvedAt = new Date('2026-11-29T08:00:00Z');
     const qaApprovedBy = { id: 5, name: 'QA user', username: 'qa' };
@@ -778,7 +902,11 @@ describe('Warehouse verification records HTTP API', () => {
     expect(
       prisma.warehouseVerificationRecords.updateMany,
     ).toHaveBeenLastCalledWith({
-      where: { ...where, qa_approved_at: null },
+      where: {
+        ...where,
+        qa_approved_at: null,
+        participants: { some: {}, none: { approved_at: null } },
+      },
       data: { qa_approved_by_id: 5, qa_approved_at: expect.any(Date) },
     });
     expect(
@@ -956,8 +1084,10 @@ describe('Warehouse verification records HTTP API', () => {
     const record = {
       id: 3,
       ...payload,
-      record_code: 'BMXM00001',
+      record_code: 'BBXM0001',
       productionOrder: order,
+      qa_approved_at: null,
+      participants: [],
     };
     prisma.warehouseVerificationRecords.create.mockResolvedValue(record);
     prisma.warehouseVerificationRecords.findFirst.mockResolvedValue(record);
@@ -984,7 +1114,7 @@ describe('Warehouse verification records HTTP API', () => {
       expect.objectContaining({
         data: {
           ...payload,
-          record_code: 'BMXM00001',
+          record_code: 'BBXM0001',
           created_by_id: 5,
           warehouse_receipt_item_id: null,
           production_order_id: order.id,
@@ -994,7 +1124,7 @@ describe('Warehouse verification records HTTP API', () => {
     await request(app.getHttpServer())
       .get(`${route}/3`)
       .set('x-test-orders', 'true')
-      .expect(200, { ...record, can_approve_qa: true });
+      .expect(200, { ...record, can_approve_qa: false, can_manage: true });
   });
 
   it('adds details using the parent and signed-in user and includes details in the parent response', async () => {
@@ -1022,11 +1152,17 @@ describe('Warehouse verification records HTTP API', () => {
         }),
       }),
     );
-    const record = { id: 9, record_code: 'BMXM00009', details: [detail] };
+    const record = {
+      id: 9,
+      record_code: 'BMXM00009',
+      details: [detail],
+      qa_approved_at: null,
+      participants: [],
+    };
     prisma.warehouseVerificationRecords.findFirst.mockResolvedValue(record);
     await request(app.getHttpServer())
       .get(`${route}/9`)
-      .expect(200, { ...record, can_approve_qa: true });
+      .expect(200, { ...record, can_approve_qa: false, can_manage: true });
     expect(
       prisma.warehouseVerificationRecords.findFirst,
     ).toHaveBeenLastCalledWith(

@@ -35,6 +35,7 @@ export type VerificationRecord = {
   location: string;
   created_at: string;
   updated_at: string;
+  email_sent_at: string | null;
   createdBy: { name: string | null; username: string };
   warehouseReceiptItem: {
     id: number;
@@ -99,8 +100,8 @@ type VerificationQaApproval = {
 };
 
 export type VerificationRecordDetail = VerificationRecord & VerificationQaApproval & {
-  email_sent_at: string | null;
   can_approve_qa: boolean;
+  can_manage: boolean;
   participants: { user: VerificationParticipant; approved_at: string | null }[];
   details: VerificationDefect[];
 };

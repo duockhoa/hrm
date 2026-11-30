@@ -25,12 +25,6 @@ const dateTime = new Intl.DateTimeFormat('vi-VN', {
   hour: '2-digit',
   minute: '2-digit',
 });
-const timeWithSeconds = new Intl.DateTimeFormat('vi-VN', {
-  timeZone: dateOptions.timeZone,
-  hour: '2-digit',
-  minute: '2-digit',
-  second: '2-digit',
-});
 const number = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 3 });
 const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;' };
 const imagesPerPage = 2;
@@ -191,8 +185,10 @@ export class VerificationReceiptPdfService {
           html { font: 11pt/1.24 "Times New Roman", "Liberation Serif", "Noto Serif", serif; color: #111; }
           body { margin: 0; }
           main { position: relative; }
-          .watermark { position: fixed; left: 50%; top: 49%; width: 122mm;
+          .watermark { position: fixed; left: 50%; width: 122mm;
             transform: translate(-50%, -50%) rotate(-28deg); opacity: .12; }
+          .watermark-top { top: 27%; }
+          .watermark-bottom { top: 73%; }
           table { width: 100%; border-collapse: collapse; table-layout: fixed; }
           td, th { border: 1px solid #333; padding: 1mm 1.8mm; vertical-align: top; }
           thead { display: table-header-group; }
@@ -231,14 +227,16 @@ export class VerificationReceiptPdfService {
           .evidence-page h3 { font-size: 11pt; margin: 0 0 3mm;
             overflow-wrap: anywhere; max-height: 2.48em; overflow: hidden; }
           .evidence-page figure { margin: 0 0 5mm; break-inside: avoid; text-align: center; }
-          .evidence-page img { display: block; max-width: 100%; max-height: 106mm; margin: 0 auto; }
+          .evidence-page img { display: block; max-width: 100%; max-height: 106mm; margin: 0 auto;
+            border: 2px solid #555; }
           .evidence-page figcaption { margin-top: 1.5mm; font-size: 10pt;
             white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
           .missing-photo { border: 1px solid #aaa; padding: 8mm; color: #555; }
         </style>
       </head>
       <body>
-        <img class="watermark" src="data:image/png;base64,${watermark}" alt="">
+        <img class="watermark watermark-top" src="data:image/png;base64,${watermark}" alt="">
+        <img class="watermark watermark-bottom" src="data:image/png;base64,${watermark}" alt="">
         <main class="report-page">
           <table class="form-header" aria-label="Thông tin biểu mẫu"><tbody>
             <tr>
@@ -250,7 +248,7 @@ export class VerificationReceiptPdfService {
             <tr><td class="meta">Lần ban hành: 02</td></tr>
           </tbody></table>
           <p><strong>Mã biên bản:</strong> ${recordCode}</p>
-          <p><strong>Hôm nay ngày:</strong> ${date.format(record.created_at)} ${timeWithSeconds.format(record.created_at)}</p>
+          <p><strong>Hôm nay ngày:</strong> ${date.format(record.created_at)}</p>
           <p><strong>Tại địa điểm:</strong> ${escapeHtml(record.location)}</p>
           <p class="section-caption">Chúng tôi, thành viên tham gia xác minh gồm:</p>
           <table class="members">
