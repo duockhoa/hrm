@@ -5,7 +5,10 @@ import { io } from "socket.io-client";
 import axiosClient, { refreshAccessToken } from "@/lib/axios-client";
 import { getTokenCache, subscribeTokenCache } from "@/store/token.store";
 import { CONNECTION_HISTORY_URL } from "./connection-history.service";
-import { createWmsPresenceConnection } from "./wms-presence-connection";
+import {
+  createWmsPresenceConnection,
+  WMS_NOTIFICATIONS_CHANGED,
+} from "./wms-presence-connection";
 import { claimWmsTabIdentity } from "./wms-tab-identity";
 
 let logoutPresence: (() => Promise<void>) | undefined;
@@ -51,6 +54,9 @@ export default function WmsPresence() {
         getAccessToken: () => getTokenCache().accessToken,
         subscribeTokens: subscribeTokenCache,
         refreshAccessToken,
+        refreshNotifications: () => {
+          window.dispatchEvent(new Event(WMS_NOTIFICATIONS_CHANGED));
+        },
       });
     });
     return () => {

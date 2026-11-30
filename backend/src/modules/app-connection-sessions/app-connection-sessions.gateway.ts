@@ -1,12 +1,15 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { OnEvent } from '@nestjs/event-emitter';
 import { JwtService } from '@nestjs/jwt';
 import {
   OnGatewayConnection,
   OnGatewayInit,
   WebSocketGateway,
+  WebSocketServer,
 } from '@nestjs/websockets';
 import { isUUID } from 'class-validator';
 import type { DefaultEventsMap, Namespace, Socket } from 'socket.io';
+import { EventNames } from 'src/event.interface';
 import { PrismaService } from 'src/prisma.service';
 import { getClientIp } from '../network-policies/client-ip';
 import { NetworkPoliciesService } from '../network-policies/network-policies.service';
@@ -18,6 +21,7 @@ import {
 
 const socketError = (code: string) =>
   Object.assign(new Error(code), { data: { code } });
+const userRoom = (userId: number) => `user:${userId}`;
 
 type PresenceData = {
   userId: number;
@@ -226,6 +230,9 @@ abstract class AppConnectionSessionsGateway
         ),
       );
       expirationTimer.unref();
+      if (this.applicationKey === 'wms') {
+        await socket.join(userRoom(socket.data.userId));
+      }
       socket.emit(`${this.eventPrefix}:ready`, { sessionId: session.id });
     } catch (error) {
       reportError(error);
@@ -249,4 +256,13 @@ export class EbrConnectionSessionsGateway extends AppConnectionSessionsGateway {
 export class WmsConnectionSessionsGateway extends AppConnectionSessionsGateway {
   protected readonly applicationKey = 'wms' as const;
   protected readonly eventPrefix = 'wms-session';
+
+  @WebSocketServer()
+  private server?: PresenceNamespace;
+
+  @OnEvent(EventNames.WMS_NOTIFICATIONS_CHANGED)
+  notifyUsers(userIds: number[]) {
+    if (!userIds.length) return;
+    this.server?.to(userIds.map(userRoom)).emit('wms-notifications:changed');
+  }
 }

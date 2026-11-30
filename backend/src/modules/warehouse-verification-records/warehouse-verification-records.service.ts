@@ -6,12 +6,14 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { forVerificationParticipant } from 'src/access/verification-participant-access';
 import {
   ReceiptScopeUser,
   warehouseReceiptScopeForUser,
 } from 'src/access/warehouse-receipt-scope';
 import { PrismaService } from 'src/prisma.service';
+import { EventNames } from 'src/event.interface';
 import { WMS_VERIFICATION_PARTICIPANT_NOTIFICATION } from '../notifications/notifications.service';
 import { PRODUCTION_ORDER_PERMISSIONS } from '../production-orders/production-orders.permissions';
 import {
@@ -207,9 +209,37 @@ function isPrismaError(error: unknown, code: string) {
   );
 }
 
+async function nextVerificationNumber(tx: Prisma.TransactionClient) {
+  const increment = {
+    where: { id: bbxmSequenceId },
+    data: { last_number: { increment: 1n } },
+  };
+  try {
+    const sequence = await tx.warehouseVerificationCodeSequence.update(increment);
+    return sequence.last_number;
+  } catch (error) {
+    if (!isPrismaError(error, 'P2025')) throw error;
+  }
+
+  const [seed] = await tx.$queryRaw<{ last_number: bigint }[]>`
+    SELECT COALESCE(MAX(CAST(SUBSTRING(record_code, 5) AS UNSIGNED)), 0) AS last_number
+    FROM warehouse_verification_records
+    WHERE record_code REGEXP '^BBXM[0-9]{1,18}$'
+  `;
+  await tx.warehouseVerificationCodeSequence.createMany({
+    data: [{ id: bbxmSequenceId, last_number: seed.last_number }],
+    skipDuplicates: true,
+  });
+  const sequence = await tx.warehouseVerificationCodeSequence.update(increment);
+  return sequence.last_number;
+}
+
 @Injectable()
 export class WarehouseVerificationRecordsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly events: EventEmitter2,
+  ) {}
 
   async list(
     { search, page = 1, limit = 20 }: VerificationListQueryDto,
@@ -373,7 +403,7 @@ export class WarehouseVerificationRecordsService {
   ) {
     const where = { id, AND: [recordScope(user)] };
     try {
-      const record = await this.editUnconfirmedRecord(id, user, async (tx) => {
+      const { record, added } = await this.editUnconfirmedRecord(id, user, async (tx) => {
         const participantIds =
           participant_user_ids && new Set(participant_user_ids);
         let added: number[] = [];
@@ -431,8 +461,9 @@ export class WarehouseVerificationRecordsService {
           );
         }
         await notifyParticipants(tx, updated, added, user.id);
-        return updated;
+        return { record: updated, added };
       });
+      if (added.length) this.events.emit(EventNames.WMS_NOTIFICATIONS_CHANGED, added);
       return { ...withQaApprovalAvailability(record), can_manage: true };
     } catch (error) {
       if (isPrismaError(error, 'P2025')) {
@@ -711,6 +742,67 @@ export class WarehouseVerificationRecordsService {
     }
   }
 
+  async deleteRecord(id: number, user: VerificationUser) {
+    const where = { id, AND: [recordScope(user)] };
+    try {
+      const { images, recipients } = await this.editUnconfirmedRecord(id, user, async (tx) => {
+        const record = await tx.warehouseVerificationRecords.findUnique({
+          where,
+          select: {
+            participants: {
+              where: { approved_at: { not: null } },
+              take: 1,
+              select: { id: true },
+            },
+            details: {
+              select: { images: { select: { storage_key: true } } },
+            },
+          },
+        });
+        if (!record) {
+          throw new NotFoundException('Không tìm thấy biên bản xác minh.');
+        }
+        if (record.participants.length) {
+          throw new ConflictException('Biên bản đã có chữ ký của người tham gia.');
+        }
+        const detailWhere = { verification_record_id: id };
+        await tx.warehouseVerificationDetailImages.deleteMany({
+          where: { verificationDetail: { is: detailWhere } },
+        });
+        await tx.warehouseVerificationRecordDetails.deleteMany({
+          where: detailWhere,
+        });
+        await tx.warehouseVerificationRecords.delete({ where });
+        const notificationWhere = {
+          type: WMS_VERIFICATION_PARTICIPANT_NOTIFICATION,
+          action_url: `/verification-records/${id}`,
+        };
+        const recipients = await tx.notifications.findMany({
+          where: notificationWhere,
+          select: { user_id: true },
+          distinct: ['user_id'],
+        });
+        await tx.notifications.deleteMany({ where: notificationWhere });
+        return { images: record.details.flatMap(({ images }) => images), recipients };
+      });
+      if (recipients.length) {
+        this.events.emit(
+          EventNames.WMS_NOTIFICATIONS_CHANGED,
+          recipients.map(({ user_id }) => user_id),
+        );
+      }
+      await removeVerificationImages(images);
+    } catch (error) {
+      if (isPrismaError(error, 'P2003')) {
+        throw new ConflictException('Biên bản đã thay đổi. Vui lòng tải lại.');
+      }
+      if (isPrismaError(error, 'P2025')) {
+        throw new NotFoundException('Không tìm thấy biên bản xác minh.');
+      }
+      throw error;
+    }
+  }
+
   async subjects(
     { type, search, page = 1, limit = 10 }: VerificationSubjectsQueryDto,
     user: VerificationUser,
@@ -844,7 +936,7 @@ export class WarehouseVerificationRecordsService {
       throw new NotFoundException('Không tìm thấy đối tượng xác minh.');
 
     const participantIds = dto.participant_user_ids ?? [];
-    return saveVerificationImages(files, user.id, async (images) => {
+    const record = await saveVerificationImages(files, user.id, async (images) => {
       let offset = 0;
       const details = defects.map(({ image_count, ...defect }) => {
         const end = offset + (image_count ?? 0);
@@ -861,13 +953,10 @@ export class WarehouseVerificationRecordsService {
           return await this.prisma.$transaction(async (tx) => {
             await validateParticipantIds(tx, participantIds);
             // Keep the sequence locked until the new record is committed.
-            const sequence = await tx.warehouseVerificationCodeSequence.update({
-              where: { id: bbxmSequenceId },
-              data: { last_number: { increment: 1n } },
-            });
+            const number = await nextVerificationNumber(tx);
             const record = await tx.warehouseVerificationRecords.create({
               data: {
-                record_code: `BBXM${String(sequence.last_number).padStart(4, '0')}`,
+                record_code: `BBXM${String(number).padStart(4, '0')}`,
                 location: dto.location,
                 warehouse_receipt_item_id: receiptId,
                 production_order_id: orderId,
@@ -900,6 +989,10 @@ export class WarehouseVerificationRecordsService {
         }
       }
     });
+    if (participantIds.length) {
+      this.events.emit(EventNames.WMS_NOTIFICATIONS_CHANGED, participantIds);
+    }
+    return record;
   }
 
   private assertSubjectAccess(

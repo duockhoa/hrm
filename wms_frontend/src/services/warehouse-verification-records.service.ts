@@ -127,6 +127,9 @@ const warehouseVerificationRecordsService = {
     return (await axiosClient.get<VerificationRecordDetail>(routes.detail(id)))
       .data;
   },
+  async deleteRecord(id: number) {
+    await axiosClient.delete(routes.detail(id));
+  },
   async update(
     id: number,
     payload: Pick<CreateVerificationRecord, "location" | "participant_user_ids">,

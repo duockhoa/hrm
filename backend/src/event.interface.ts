@@ -7,4 +7,5 @@ export enum EventNames {
   DEPARTMENT_DELETED = 'department.deleted',
   USER_SYNCED = 'user.synced',
   DEPARTMENT_SYNCED = 'department.synced',
+  WMS_NOTIFICATIONS_CHANGED = 'wms.notifications.changed',
 }

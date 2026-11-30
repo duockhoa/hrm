@@ -2,13 +2,14 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { test } from "node:test";
 import type { ManagerOptions, Socket, SocketOptions } from "socket.io-client";
-import { createWmsPresenceConnection } from "./wms-presence-connection";
+import { createWmsPresenceConnection, WMS_NOTIFICATIONS_CHANGED } from "./wms-presence-connection";
 
 function setup() {
   let token: string | null = "first-access-token";
   let listener = () => {};
   let connects = 0;
   let refreshes = 0;
+  let notificationRefreshes = 0;
   let socketOptions: Partial<ManagerOptions & SocketOptions> = {};
   const socket = new (class extends EventEmitter {
     connected = false;
@@ -52,6 +53,7 @@ function setup() {
       changeToken("renewed-access-token");
       return "renewed-access-token";
     },
+    refreshNotifications: () => { notificationRefreshes++; },
   });
   return {
     connection,
@@ -59,8 +61,20 @@ function setup() {
     changeToken,
     options: () => socketOptions,
     stats: () => ({ connects, refreshes }),
+    notificationRefreshes: () => notificationRefreshes,
   };
 }
+
+test("refreshes notifications after socket changes and reconnects", () => {
+  const state = setup();
+  state.socket.emit("wms-session:ready");
+  state.socket.emit(WMS_NOTIFICATIONS_CHANGED);
+  state.socket.emit("wms-session:ready");
+  assert.equal(state.notificationRefreshes(), 3);
+  state.connection.dispose();
+  state.socket.emit(WMS_NOTIFICATIONS_CHANGED);
+  assert.equal(state.notificationRefreshes(), 3);
+});
 
 test("sends a stable tab identity and the latest access token on each handshake", () => {
   const state = setup();

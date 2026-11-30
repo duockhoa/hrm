@@ -3,10 +3,12 @@
 import { BellIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useCallback, useEffect } from "react";
 import { toast } from "sonner";
 import useSWR from "swr";
 import useSWRInfinite from "swr/infinite";
 import axiosClient from "@/lib/axios-client";
+import { WMS_NOTIFICATIONS_CHANGED } from "@/features/connection-history/wms-presence-connection";
 import { Badge } from "../ui/badge";
 import {
   DropdownMenu,
@@ -43,7 +45,6 @@ export default function Notification({ userId }: { userId?: number }) {
     userId ? ["/notifications/unread-count", userId] as const : null,
     async ([url]) =>
       (await axiosClient.get<{ count: number }>(url, { params: { type } })).data,
-    { refreshInterval: 30_000 },
   );
   const { data, error, isLoading, isValidating, size, setSize, mutate } =
     useSWRInfinite<NotificationPage>(
@@ -55,6 +56,15 @@ export default function Notification({ userId }: { userId?: number }) {
         (await axiosClient.get<NotificationPage>(url, { params: { type, page } }))
           .data,
     );
+  const refresh = useCallback(() => {
+    if (!userId) return;
+    void Promise.allSettled([mutate(), refreshCount()]);
+  }, [userId, mutate, refreshCount]);
+  useEffect(() => {
+    window.addEventListener(WMS_NOTIFICATIONS_CHANGED, refresh);
+    return () => window.removeEventListener(WMS_NOTIFICATIONS_CHANGED, refresh);
+  }, [refresh]);
+
   const count = unread?.count ?? 0;
   const notifications = data?.flatMap((page) => page.data) ?? [];
   const hasMore = size < (data?.[0]?.meta.total_pages ?? 0);
@@ -66,17 +76,7 @@ export default function Notification({ userId }: { userId?: number }) {
       toast.error("Không thể đánh dấu thông báo đã đọc. Vui lòng thử lại.");
       return;
     }
-    void mutate(
-      (pages) =>
-        pages?.map((page) => ({
-          ...page,
-          data: page.data.map((row) =>
-            row.id === id ? { ...row, is_read: true } : row,
-          ),
-        })),
-      { revalidate: false },
-    );
-    void refreshCount();
+    refresh();
     router.push(href);
   }
 
@@ -84,10 +84,7 @@ export default function Notification({ userId }: { userId?: number }) {
     <div className="flex items-center gap-2">
       <DropdownMenu
         onOpenChange={(open) => {
-          if (open) {
-            void mutate();
-            void refreshCount();
-          }
+          if (open) refresh();
         }}
       >
         <DropdownMenuTrigger

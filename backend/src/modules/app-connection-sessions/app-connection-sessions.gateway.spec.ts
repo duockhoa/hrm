@@ -1,8 +1,10 @@
 import type { INestApplication } from '@nestjs/common';
+import { EventEmitter2, EventEmitterModule } from '@nestjs/event-emitter';
 import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
 import { randomUUID } from 'node:crypto';
 import { io, Socket } from 'socket.io-client';
+import { EventNames } from 'src/event.interface';
 import { PrismaService } from 'src/prisma.service';
 import { NetworkPoliciesService } from '../network-policies/network-policies.service';
 import { UsersService } from '../users/users.service';
@@ -61,6 +63,7 @@ describe.each([
   beforeAll(async () => {
     process.env.JWT_SECRET = 'ebr-presence-test';
     const module = await Test.createTestingModule({
+      imports: [EventEmitterModule.forRoot()],
       providers: [
         EbrConnectionSessionsGateway,
         WmsConnectionSessionsGateway,
@@ -128,6 +131,37 @@ describe.each([
       'client namespace disconnect',
     );
   });
+
+  if (applicationKey === 'wms') {
+    it('delivers notification changes to every tab of the authenticated recipient only', async () => {
+      const recipient = connect();
+      const secondTab = connect();
+      const otherUser = connect(
+        jwt.sign({ sub: 2, token_use: 'access' }, { expiresIn: 60 }),
+      );
+      otherUser.auth = { ...otherUser.auth, userId: 1 };
+      await Promise.all(
+        [recipient, secondTab, otherUser].map((socket) => {
+          const ready = event(socket, 'wms-session:ready');
+          socket.connect();
+          return ready;
+        }),
+      );
+      const events = app.get(EventEmitter2);
+      const otherEvents = jest.fn();
+      otherUser.on('wms-notifications:changed', otherEvents);
+      const received = [recipient, secondTab].map((socket) =>
+        event(socket, 'wms-notifications:changed'),
+      );
+      events.emit(EventNames.WMS_NOTIFICATIONS_CHANGED, []);
+      events.emit(EventNames.WMS_NOTIFICATIONS_CHANGED, [1]);
+      await Promise.all(received);
+      const checkpoint = event(otherUser, 'wms-notifications:changed');
+      events.emit(EventNames.WMS_NOTIFICATIONS_CHANGED, [2]);
+      await checkpoint;
+      expect(otherEvents).toHaveBeenCalledTimes(1);
+    });
+  }
 
   it.each([
     ['forged', () => 'invalid', 'AUTH_INVALID'],

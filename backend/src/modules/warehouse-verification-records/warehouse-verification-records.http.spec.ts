@@ -1,8 +1,10 @@
 import { ExecutionContext, INestApplication } from '@nestjs/common';
+import { EventEmitter2, EventEmitterModule } from '@nestjs/event-emitter';
 import { Test } from '@nestjs/testing';
 import { Prisma } from '@prisma/client';
 import sharp from 'sharp';
 import request from 'supertest';
+import { EventNames } from 'src/event.interface';
 import { jwtAuthGuard } from 'src/guards/jwt-auth.guard';
 import { NetworkPolicyGuard } from 'src/guards/network-policy.guard';
 import { PrismaService } from 'src/prisma.service';
@@ -39,10 +41,12 @@ const receipt = {
 describe('Warehouse verification records HTTP API', () => {
   const renderPdf = jest.fn();
   const sendEmail = jest.fn();
+  const emit = jest.fn();
   let app: INestApplication;
   const prisma = {
     notifications: {
       createMany: jest.fn(),
+      deleteMany: jest.fn(),
       findMany: jest.fn(),
       findFirst: jest.fn(),
       count: jest.fn(),
@@ -61,9 +65,11 @@ describe('Warehouse verification records HTTP API', () => {
       findMany: jest.fn(),
       count: jest.fn(),
     },
-    warehouseVerificationCodeSequence: { update: jest.fn() },
+    warehouseVerificationCodeSequence: { update: jest.fn(), createMany: jest.fn() },
+    $queryRaw: jest.fn(),
     warehouseVerificationRecords: {
       create: jest.fn(),
+      delete: jest.fn(),
       findUnique: jest.fn(),
       update: jest.fn(),
       updateMany: jest.fn(),
@@ -80,6 +86,7 @@ describe('Warehouse verification records HTTP API', () => {
       findUnique: jest.fn(),
       update: jest.fn(),
       delete: jest.fn(),
+      deleteMany: jest.fn(),
     },
     warehouseVerificationDetailImages: { deleteMany: jest.fn() },
     $transaction: (
@@ -90,8 +97,14 @@ describe('Warehouse verification records HTTP API', () => {
 
   beforeAll(async () => {
     const module = await Test.createTestingModule({
-      imports: [WarehouseVerificationRecordsModule, NotificationsModule],
+      imports: [
+        EventEmitterModule.forRoot(),
+        WarehouseVerificationRecordsModule,
+        NotificationsModule,
+      ],
     })
+      .overrideProvider(EventEmitter2)
+      .useValue({ emit, on: jest.fn(), removeAllListeners: jest.fn() })
       .overrideProvider(PrismaService)
       .useValue(prisma)
       .overrideProvider(ProductionOrderPdfRendererService)
@@ -490,6 +503,39 @@ describe('Warehouse verification records HTTP API', () => {
     expect(prisma.warehouseVerificationRecords.create).not.toHaveBeenCalled();
   });
 
+  it.each([
+    [0n, 'BBXM0001'],
+    [37n, 'BBXM0038'],
+  ])('recovers a missing BBXM counter seeded from %s', async (seed, record_code) => {
+    const sequence = prisma.warehouseVerificationCodeSequence;
+    sequence.update
+      .mockRejectedValueOnce(
+        new Prisma.PrismaClientKnownRequestError('No record for update', {
+          code: 'P2025',
+          clientVersion: 'test',
+        }),
+      )
+      .mockResolvedValueOnce({ last_number: seed + 1n });
+    prisma.$queryRaw.mockResolvedValue([{ last_number: seed }]);
+    prisma.warehouseVerificationRecords.create.mockResolvedValue({
+      id: 9,
+      record_code,
+    });
+
+    await request(app.getHttpServer())
+      .post(route)
+      .send({ ...payload, warehouse_receipt_item_id: receipt.id })
+      .expect(201, { id: 9, record_code });
+    expect(sequence.createMany).toHaveBeenCalledWith({
+      data: [{ id: 2, last_number: seed }],
+      skipDuplicates: true,
+    });
+    expect(sequence.update).toHaveBeenCalledTimes(2);
+    expect(prisma.warehouseVerificationRecords.create).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ record_code }) }),
+    );
+  });
+
   it('returns a conflict if the selected receipt was removed before save', async () => {
     prisma.warehouseVerificationRecords.create.mockRejectedValue(
       new Prisma.PrismaClientKnownRequestError('Foreign key constraint', {
@@ -675,11 +721,12 @@ describe('Warehouse verification records HTTP API', () => {
         action_url: '/verification-records/1',
       })),
     });
+    expect(emit).toHaveBeenCalledWith(EventNames.WMS_NOTIFICATIONS_CHANGED, [7, 10]);
   });
 
   it('lists and counts WMS notifications and marks only the owner’s notification read', async () => {
     const notifications = prisma.notifications;
-    const row = { id: 8, is_read: false, action_url: '/verification-records/9' };
+    const row = { id: 8, is_read: false, action_url: '/verification-records/9', type: notificationType };
     notifications.findMany.mockResolvedValue([row]);
     notifications.count.mockResolvedValue(1);
     notifications.findFirst.mockResolvedValueOnce(row).mockResolvedValueOnce(null);
@@ -705,6 +752,8 @@ describe('Warehouse verification records HTTP API', () => {
       expect.objectContaining({ where: { id: 99, user_id: 5 } }),
     );
     expect(notifications.update).toHaveBeenCalledTimes(1);
+    expect(emit).toHaveBeenCalledTimes(1);
+    expect(emit).toHaveBeenCalledWith(EventNames.WMS_NOTIFICATIONS_CHANGED, [5]);
   });
 
   it('only creates assignment notifications through the verification workflow', async () => {
@@ -803,6 +852,7 @@ describe('Warehouse verification records HTTP API', () => {
         }),
       ],
     });
+    expect(emit).toHaveBeenCalledWith(EventNames.WMS_NOTIFICATIONS_CHANGED, [22]);
   });
 
   it('rejects trying to remove a participant who already signed', async () => {
@@ -955,6 +1005,64 @@ describe('Warehouse verification records HTTP API', () => {
     expect(
       prisma.warehouseVerificationDetailImages.deleteMany,
     ).not.toHaveBeenCalled();
+  });
+
+  it('deletes an unsigned record with its details, evidence and notifications', async () => {
+    const buffer = await sharp({
+      create: { width: 16, height: 16, channels: 3, background: '#ed7400' },
+    }).png().toBuffer();
+    const images = await saveVerificationImages(
+      [{ buffer, mimetype: 'image/png', originalname: 'Anh.png' } as Express.Multer.File],
+      5,
+      async (saved) => saved,
+    );
+    const [{ storage_key }] = images;
+    try {
+      prisma.notifications.findMany.mockResolvedValue([{ user_id: 7 }]);
+      prisma.warehouseVerificationRecords.findUnique.mockResolvedValue({
+        participants: [],
+        details: [{ images }],
+      });
+      await request(app.getHttpServer()).delete(`${route}/9`).expect(204);
+      expect(prisma.warehouseVerificationDetailImages.deleteMany).toHaveBeenCalledWith({
+        where: { verificationDetail: { is: { verification_record_id: 9 } } },
+      });
+      expect(prisma.warehouseVerificationRecordDetails.deleteMany).toHaveBeenCalledWith({
+        where: { verification_record_id: 9 },
+      });
+      expect(prisma.warehouseVerificationRecords.delete).toHaveBeenCalledWith({
+        where: {
+          id: 9,
+          AND: [{ OR: [{ warehouseReceiptItem: { is: { entered_by_id: 5 } } }] }],
+        },
+      });
+      expect(prisma.notifications.deleteMany).toHaveBeenCalledWith({
+        where: { type: notificationType, action_url: '/verification-records/9' },
+      });
+      expect(emit).toHaveBeenCalledWith(EventNames.WMS_NOTIFICATIONS_CHANGED, [7]);
+      expect(await findVerificationImage(storage_key, false)).toBeNull();
+    } finally {
+      await removeVerificationImages(images);
+    }
+  });
+
+  it('does not delete an inaccessible or signed verification record', async () => {
+    prisma.warehouseVerificationRecords.findFirst
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ qa_approved_at: new Date() })
+      .mockResolvedValueOnce({ qa_approved_at: null });
+    prisma.warehouseVerificationRecords.findUnique.mockResolvedValue({
+      participants: [{ id: 1 }],
+      details: [],
+    });
+    const http = request(app.getHttpServer());
+    await http.delete(`${route}/9`).expect(404);
+    await http.delete(`${route}/9`).expect(409);
+    await http.delete(`${route}/9`).expect(409);
+    expect(prisma.warehouseVerificationRecordDetails.deleteMany).not.toHaveBeenCalled();
+    expect(prisma.warehouseVerificationRecords.delete).not.toHaveBeenCalled();
+    expect(prisma.notifications.deleteMany).not.toHaveBeenCalled();
+    expect(emit).not.toHaveBeenCalled();
   });
 
   it('creates multiple inline defects and assigns each uploaded image to the right row', async () => {

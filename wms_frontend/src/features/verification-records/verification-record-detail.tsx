@@ -11,6 +11,7 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import useSWR from "swr";
@@ -39,6 +40,7 @@ import VerificationDefectDialog, {
 } from "./verification-defect-dialog";
 import VerificationParticipantAvatar from "./verification-participant-avatar";
 import VerificationReceiptEmailButton from "./verification-receipt-email-button";
+import VerificationRecordDeleteDialog from "./verification-record-delete-dialog";
 import VerificationRecordEditDialog from "./verification-record-edit-dialog";
 import {
   formatVerificationDate,
@@ -123,6 +125,7 @@ function VerificationSignatureCard({
 }
 
 export default function VerificationRecordDetail({ id }: { id: number }) {
+  const router = useRouter();
   const {
     data: record,
     error,
@@ -293,6 +296,21 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
               <span className="hidden sm:inline">Thêm chi tiết lỗi</span>
             </Button>
           )}
+          {record &&
+            canEdit &&
+            !record.participants.some(({ approved_at }) => approved_at) && (
+              <VerificationRecordDeleteDialog
+                id={record.id}
+                recordCode={record.record_code}
+                onDeleted={() => {
+                  void mutate(undefined, { revalidate: false });
+                  void refreshItemCatalog(
+                    API_ROUTES.warehouseVerificationRecords.base,
+                  ).catch(() => {});
+                  router.replace("/verification-records", { scroll: false });
+                }}
+              />
+            )}
           <Button asChild variant="ghost" size="icon" className="size-9">
             <Link
               href="/verification-records"

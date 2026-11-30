@@ -1,5 +1,7 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Prisma } from '@prisma/client';
+import { EventNames } from 'src/event.interface';
 import { PrismaService } from 'src/prisma.service';
 import { CreateNotificationDto } from './dto/create-notification.dto';
 import { GetNotificationsDto } from './dto/get-notifications.dto';
@@ -9,7 +11,10 @@ export const WMS_VERIFICATION_PARTICIPANT_NOTIFICATION =
 
 @Injectable()
 export class NotificationsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly events: EventEmitter2,
+  ) {}
 
   async findAllForUser(userId: number, query: GetNotificationsDto) {
     const page = query.page ?? 1;
@@ -87,19 +92,24 @@ export class NotificationsService {
   }
 
   async markAsRead(id: number, userId: number) {
-    await this.findOneForUser(id, userId);
-
-    return this.prisma.notifications.update({
+    const notification = await this.findOneForUser(id, userId);
+    const saved = await this.prisma.notifications.update({
       where: { id },
       data: { is_read: true, read_at: new Date() },
     });
+    if (notification.type === WMS_VERIFICATION_PARTICIPANT_NOTIFICATION) {
+      this.events.emit(EventNames.WMS_NOTIFICATIONS_CHANGED, [userId]);
+    }
+    return saved;
   }
 
   async markAllAsRead(userId: number) {
-    return this.prisma.notifications.updateMany({
+    const result = await this.prisma.notifications.updateMany({
       where: { user_id: userId, is_read: false },
       data: { is_read: true, read_at: new Date() },
     });
+    if (result.count) this.events.emit(EventNames.WMS_NOTIFICATIONS_CHANGED, [userId]);
+    return result;
   }
 
   async unreadCount(userId: number, type?: string) {
@@ -111,8 +121,12 @@ export class NotificationsService {
   }
 
   async delete(id: number, userId: number) {
-    await this.findOneForUser(id, userId);
-    return this.prisma.notifications.delete({ where: { id } });
+    const notification = await this.findOneForUser(id, userId);
+    const deleted = await this.prisma.notifications.delete({ where: { id } });
+    if (notification.type === WMS_VERIFICATION_PARTICIPANT_NOTIFICATION) {
+      this.events.emit(EventNames.WMS_NOTIFICATIONS_CHANGED, [userId]);
+    }
+    return deleted;
   }
 
   private async ensureUserExists(userId: number) {

@@ -1,11 +1,14 @@
 import type { ManagerOptions, Socket, SocketOptions } from "socket.io-client";
 
+export const WMS_NOTIFICATIONS_CHANGED = "wms-notifications:changed";
+
 type Options = {
   clientSessionId: string;
   createSocket: (options: Partial<ManagerOptions & SocketOptions>) => Socket;
   getAccessToken: () => string | null;
   subscribeTokens: (listener: () => void) => () => void;
   refreshAccessToken: () => Promise<string>;
+  refreshNotifications: () => void;
 };
 
 export function createWmsPresenceConnection(options: Options) {
@@ -48,7 +51,9 @@ export function createWmsPresenceConnection(options: Options) {
   };
   socket.on("wms-session:ready", () => {
     refreshedSinceReady = false;
+    options.refreshNotifications();
   });
+  socket.on(WMS_NOTIFICATIONS_CHANGED, options.refreshNotifications);
   socket.on("auth:expired", () => {
     void renew();
   });
