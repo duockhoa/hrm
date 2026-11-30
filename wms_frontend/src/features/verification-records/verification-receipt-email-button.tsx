@@ -1,7 +1,7 @@
 "use client";
 
 import { Loader2, Mail } from "lucide-react";
-import { useRef, useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -20,11 +20,13 @@ import { verificationError } from "./verification-record-format";
 export default function VerificationReceiptEmailButton({
   id,
   recordCode,
+  approved,
   sent,
   onSent,
 }: {
   id: number;
   recordCode: string;
+  approved: boolean;
   sent: boolean;
   onSent: (sentAt: string) => void;
 }) {
@@ -32,16 +34,17 @@ export default function VerificationReceiptEmailButton({
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const submitting = useRef(false);
+  const approvalHintId = useId();
 
   function changeOpen(next: boolean) {
-    if (submitting.current) return;
+    if (!approved || submitting.current) return;
     setError("");
     setOpen(next);
   }
 
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (submitting.current) return;
+    if (!approved || submitting.current) return;
     submitting.current = true;
     setSending(true);
     setError("");
@@ -68,18 +71,23 @@ export default function VerificationReceiptEmailButton({
   }
 
   return (
-    <Dialog open={open} onOpenChange={changeOpen}>
+    <Dialog open={approved && open} onOpenChange={changeOpen}>
       <DialogTrigger asChild>
         <button
           type="button"
-          className="group inline-flex cursor-pointer flex-col items-center rounded-md p-0.5 md:p-1"
+          disabled={!approved}
+          aria-label="Gửi email"
+          aria-describedby={approved ? undefined : approvalHintId}
+          className="group inline-flex cursor-pointer flex-col items-center rounded-md p-0.5 disabled:cursor-not-allowed md:p-1"
         >
           <span
             className={cn(
               "flex size-9 items-center justify-center rounded-full text-white md:size-10",
-              sent
-                ? "bg-green-600 group-hover:bg-green-700"
-                : "bg-blue-500 group-hover:bg-blue-600",
+              !approved && "bg-gray-400",
+              approved &&
+                (sent
+                  ? "bg-green-600 group-hover:bg-green-700"
+                  : "bg-blue-500 group-hover:bg-blue-600"),
             )}
           >
             <Mail className="size-5" aria-hidden="true" />
@@ -92,6 +100,11 @@ export default function VerificationReceiptEmailButton({
           >
             Gửi email
           </span>
+          {!approved && (
+            <span id={approvalHintId} className="mt-1 text-xs text-gray-600">
+              Chờ ĐBCL ký
+            </span>
+          )}
         </button>
       </DialogTrigger>
       <DialogContent

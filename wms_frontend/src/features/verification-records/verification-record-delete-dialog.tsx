@@ -57,12 +57,12 @@ export default function VerificationRecordDeleteDialog({
         <Button
           type="button"
           variant="outline"
-          className="px-2 text-red-700 hover:bg-red-50 hover:text-red-800 sm:px-3"
+          size="icon"
+          className="text-red-700 hover:bg-red-50 hover:text-red-800"
           aria-label="Xóa biên bản"
           title="Xóa biên bản"
         >
           <Trash2 className="size-4" aria-hidden="true" />
-          <span className="hidden sm:inline">Xóa biên bản</span>
         </Button>
       </DialogTrigger>
       <DialogContent showCloseButton={!deleting}>

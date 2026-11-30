@@ -257,33 +257,47 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
         </div>
         <div className="flex shrink-0 items-center gap-1 sm:gap-2">
           {record && canEdit && (
-            <Dialog open={editing} onOpenChange={setEditing}>
-              <DialogTrigger asChild>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="px-2 sm:px-3"
-                  aria-label="Chỉnh sửa biên bản xác minh"
-                  title="Chỉnh sửa biên bản xác minh"
-                >
-                  <Pencil className="size-4" aria-hidden="true" />
-                  <span className="hidden sm:inline">Chỉnh sửa</span>
-                </Button>
-              </DialogTrigger>
-              {editing && (
-                <VerificationRecordEditDialog
-                  record={record}
-                  onClose={() => setEditing(false)}
-                  onSaved={(saved) => {
-                    setEditing(false);
-                    void mutate(saved, { revalidate: false });
+            <div className="flex items-center gap-1">
+              <Dialog open={editing} onOpenChange={setEditing}>
+                <DialogTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    aria-label="Chỉnh sửa biên bản xác minh"
+                    title="Chỉnh sửa biên bản xác minh"
+                  >
+                    <Pencil className="size-4" aria-hidden="true" />
+                  </Button>
+                </DialogTrigger>
+                {editing && (
+                  <VerificationRecordEditDialog
+                    record={record}
+                    onClose={() => setEditing(false)}
+                    onSaved={(saved) => {
+                      setEditing(false);
+                      void mutate(saved, { revalidate: false });
+                      void refreshItemCatalog(
+                        API_ROUTES.warehouseVerificationRecords.base,
+                      ).catch(() => {});
+                    }}
+                  />
+                )}
+              </Dialog>
+              {!record.participants.some(({ approved_at }) => approved_at) && (
+                <VerificationRecordDeleteDialog
+                  id={record.id}
+                  recordCode={record.record_code}
+                  onDeleted={() => {
+                    void mutate(undefined, { revalidate: false });
                     void refreshItemCatalog(
                       API_ROUTES.warehouseVerificationRecords.base,
                     ).catch(() => {});
+                    router.replace("/verification-records", { scroll: false });
                   }}
                 />
               )}
-            </Dialog>
+            </div>
           )}
           {canEdit && (
             <Button
@@ -296,21 +310,6 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
               <span className="hidden sm:inline">Thêm chi tiết lỗi</span>
             </Button>
           )}
-          {record &&
-            canEdit &&
-            !record.participants.some(({ approved_at }) => approved_at) && (
-              <VerificationRecordDeleteDialog
-                id={record.id}
-                recordCode={record.record_code}
-                onDeleted={() => {
-                  void mutate(undefined, { revalidate: false });
-                  void refreshItemCatalog(
-                    API_ROUTES.warehouseVerificationRecords.base,
-                  ).catch(() => {});
-                  router.replace("/verification-records", { scroll: false });
-                }}
-              />
-            )}
           <Button asChild variant="ghost" size="icon" className="size-9">
             <Link
               href="/verification-records"
@@ -378,6 +377,7 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
                   <VerificationReceiptEmailButton
                     id={id}
                     recordCode={record.record_code}
+                    approved={Boolean(record.qa_approved_at)}
                     sent={Boolean(record.email_sent_at)}
                     onSent={(email_sent_at) => {
                       void mutate(

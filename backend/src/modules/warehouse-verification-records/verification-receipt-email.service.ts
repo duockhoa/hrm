@@ -34,6 +34,9 @@ export class VerificationReceiptEmailService {
     this.pending.add(id);
     try {
       const record = await this.records.detailForReceiptPdf(id, user);
+      if (!record.qa_approved_at) {
+        throw new ConflictException('Chỉ gửi email sau khi ĐBCL đã ký biên bản.');
+      }
       const recipients = await this.emailSettings.resolveRecipients(
         EMAIL_TYPE_CODES.WAREHOUSE_VERIFICATION_RECORD,
         user.id,

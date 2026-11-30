@@ -175,6 +175,7 @@ describe('Warehouse verification records HTTP API', () => {
         location: 'Kho A',
         created_at: stamp,
         createdBy: { id: 5, name: 'Người lập' },
+        qa_approved_at: stamp,
         warehouseReceiptItem: {
           ...receipt,
           received_at: stamp,
@@ -269,11 +270,34 @@ describe('Warehouse verification records HTTP API', () => {
     },
   );
 
+  it('rejects email until QA has signed even when the participants have signed', async () => {
+    prisma.warehouseVerificationRecords.findFirst.mockResolvedValue({
+      warehouseReceiptItem: receipt,
+      participants: [{ approved_at: new Date() }],
+      qa_approved_at: null,
+    });
+    await request(app.getHttpServer())
+      .post(`${route}/9/email`)
+      .expect(409)
+      .expect(({ body }) => {
+        expect(body.message).toBe(
+          'Chỉ gửi email sau khi ĐBCL đã ký biên bản.',
+        );
+      });
+    expect(prisma.emailTypes.findUnique).not.toHaveBeenCalled();
+    expect(renderPdf).not.toHaveBeenCalled();
+    expect(sendEmail).not.toHaveBeenCalled();
+    expect(prisma.warehouseVerificationRecords.update).not.toHaveBeenCalled();
+  });
+
   it('rejects records that are invisible, linked to production, or lack a configured recipient', async () => {
     prisma.warehouseVerificationRecords.findFirst
       .mockResolvedValueOnce(null)
       .mockResolvedValueOnce({ warehouseReceiptItem: null })
-      .mockResolvedValueOnce({ warehouseReceiptItem: receipt });
+      .mockResolvedValueOnce({
+        warehouseReceiptItem: receipt,
+        qa_approved_at: new Date(),
+      });
     prisma.emailTypes.findUnique.mockResolvedValue({ userRecipients: [] });
     prisma.users.findUnique.mockResolvedValue({ email: null });
     await request(app.getHttpServer()).post(`${route}/9/email`).expect(404);
@@ -385,6 +409,7 @@ describe('Warehouse verification records HTTP API', () => {
         location: 'Kho A',
         created_at: stamp,
         createdBy: { id: 5, name: 'Người lập' },
+        qa_approved_at: stamp,
         warehouseReceiptItem: {
           ...receipt,
           received_at: stamp,
