@@ -179,6 +179,7 @@ export class VerificationReceiptPdfService {
           @page {
             size: A4 portrait;
             margin: 10mm 17mm 14mm;
+            @bottom-left { content: "GMP compliance"; font: 9pt serif; color: #666; }
             @bottom-right { content: counter(page) "/" counter(pages); font: 9pt serif; color: #666; }
           }
           * { box-sizing: border-box; }

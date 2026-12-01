@@ -107,18 +107,18 @@ export default function ItemsPage() {
               <Button
                 type="button"
                 variant="outline"
-                size="sm"
+                size="icon-sm"
                 className="ml-auto"
                 disabled={isSyncing}
                 aria-busy={isSyncing}
                 aria-label="SAP – Đồng bộ danh mục mặt hàng"
+                title="Đồng bộ danh mục mặt hàng từ SAP"
                 onClick={() => void syncItems()}
               >
                 <RefreshCw
                   aria-hidden="true"
                   className={isSyncing ? "size-4 animate-spin" : "size-4"}
                 />
-                SAP
               </Button>
             )}
             <ReceiptFilterButton

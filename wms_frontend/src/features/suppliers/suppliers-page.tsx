@@ -87,16 +87,17 @@ export default function SuppliersPage() {
             <Button
               type="button"
               variant="outline"
+              size="icon"
               disabled={isSyncing}
               aria-busy={isSyncing}
               aria-label="SAP – Đồng bộ danh sách nhà cung cấp"
+              title="Đồng bộ danh sách nhà cung cấp từ SAP"
               onClick={() => void syncSuppliers()}
             >
               <RefreshCw
                 aria-hidden="true"
                 className={isSyncing ? "size-4 animate-spin" : "size-4"}
               />
-              SAP
             </Button>
           )}
         </div>
