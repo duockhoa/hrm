@@ -13,7 +13,7 @@ import {
   Min,
 } from 'class-validator';
 import { trimQueryText } from 'src/common/dto/record-list-query.dto';
-import { MAX_RECEIPT_ATTACHMENT_FILES } from '../warehouse-receipt-items/receipt-attachment-files';
+import { MAX_VERIFICATION_IMAGES_PER_UPLOAD } from './verification-image-files';
 
 const quantityPattern = /^\d{1,9}(?:\.\d{1,3})?$/;
 const ratePattern = /^(?:100(?:\.0{1,13})?|\d{1,2}(?:\.\d{1,13})?)$/;
@@ -68,7 +68,7 @@ export class InlineVerificationDetailDto extends CreateVerificationDetailDto {
   @IsOptional()
   @IsInt()
   @Min(0)
-  @Max(MAX_RECEIPT_ATTACHMENT_FILES)
+  @Max(MAX_VERIFICATION_IMAGES_PER_UPLOAD)
   image_count?: number;
 }
 

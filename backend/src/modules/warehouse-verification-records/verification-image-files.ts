@@ -6,7 +6,19 @@ import {
   removeImageAndThumbnail,
   resolvePreferredImageFile,
 } from 'src/common/utils/image-thumbnail.util';
-import { validateReceiptAttachment } from '../warehouse-receipt-items/receipt-attachment-files';
+import {
+  receiptAttachmentUploadOptions,
+  validateReceiptAttachment,
+} from '../warehouse-receipt-items/receipt-attachment-files';
+
+export const MAX_VERIFICATION_IMAGES_PER_UPLOAD = 50;
+export const verificationImageUploadOptions = {
+  ...receiptAttachmentUploadOptions,
+  limits: {
+    ...receiptAttachmentUploadOptions.limits,
+    files: MAX_VERIFICATION_IMAGES_PER_UPLOAD,
+  },
+};
 
 const directory = resolve(
   process.cwd(),

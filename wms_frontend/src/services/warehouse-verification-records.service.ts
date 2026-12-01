@@ -4,6 +4,7 @@ import { API_ROUTES } from "@/lib/api-routes";
 import type { RecordListPage } from "@/hooks/use-infinite-record-list";
 
 const routes = API_ROUTES.warehouseVerificationRecords;
+export const MAX_VERIFICATION_IMAGES_PER_UPLOAD = 50;
 
 export type VerificationSubjectType = "receipt" | "production_order";
 

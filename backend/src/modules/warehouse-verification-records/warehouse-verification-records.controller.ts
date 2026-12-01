@@ -32,9 +32,9 @@ import { jwtAuthGuard } from 'src/guards/jwt-auth.guard';
 import { NetworkPolicyGuard } from 'src/guards/network-policy.guard';
 import { PrismaService } from 'src/prisma.service';
 import {
-  MAX_RECEIPT_ATTACHMENT_FILES,
-  receiptAttachmentUploadOptions,
-} from '../warehouse-receipt-items/receipt-attachment-files';
+  MAX_VERIFICATION_IMAGES_PER_UPLOAD,
+  verificationImageUploadOptions,
+} from './verification-image-files';
 import { VerificationReceiptPdfService } from './verification-receipt-pdf.service';
 import { VerificationReceiptEmailService } from './verification-receipt-email.service';
 import {
@@ -57,11 +57,11 @@ import {
 
 const VerificationImagesInterceptor = FilesInterceptor(
   'files',
-  MAX_RECEIPT_ATTACHMENT_FILES,
+  MAX_VERIFICATION_IMAGES_PER_UPLOAD,
   {
-    ...receiptAttachmentUploadOptions,
+    ...verificationImageUploadOptions,
     limits: {
-      ...receiptAttachmentUploadOptions.limits,
+      ...verificationImageUploadOptions.limits,
       fields: 7,
       fieldSize: 64000,
     },
@@ -70,11 +70,11 @@ const VerificationImagesInterceptor = FilesInterceptor(
 
 const VerificationCreateImagesInterceptor = FilesInterceptor(
   'files',
-  MAX_RECEIPT_ATTACHMENT_FILES,
+  MAX_VERIFICATION_IMAGES_PER_UPLOAD,
   {
-    ...receiptAttachmentUploadOptions,
+    ...verificationImageUploadOptions,
     limits: {
-      ...receiptAttachmentUploadOptions.limits,
+      ...verificationImageUploadOptions.limits,
       fields: 1,
       fieldSize: 256 * 1024,
     },

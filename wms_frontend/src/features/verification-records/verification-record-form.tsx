@@ -21,11 +21,11 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { MAX_RECEIPT_IMAGES_PER_UPLOAD } from "@/features/warehouse-receipt-items/receipt-attachments";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import type { RecordListPage } from "@/hooks/use-infinite-record-list";
 import { API_ROUTES } from "@/lib/api-routes";
 import service, {
+  MAX_VERIFICATION_IMAGES_PER_UPLOAD,
   type VerificationParticipant,
   type VerificationSubject,
 } from "@/services/warehouse-verification-records.service";
@@ -153,9 +153,9 @@ export default function VerificationRecordForm({
       (count, { files }) => count + files.length,
       0,
     );
-    if (imageCount > MAX_RECEIPT_IMAGES_PER_UPLOAD) {
+    if (imageCount > MAX_VERIFICATION_IMAGES_PER_UPLOAD) {
       setSaveError(
-        `Mỗi biên bản được lưu tối đa ${MAX_RECEIPT_IMAGES_PER_UPLOAD} ảnh minh chứng trong lần tạo.`,
+        `Mỗi biên bản được lưu tối đa ${MAX_VERIFICATION_IMAGES_PER_UPLOAD} ảnh minh chứng trong lần tạo.`,
       );
       return;
     }

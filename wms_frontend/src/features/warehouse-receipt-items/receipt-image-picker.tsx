@@ -89,7 +89,8 @@ export default function ReceiptImagePicker({
   disabled,
   onChange,
   onRemove,
-  validateImages = validateReceiptImages,
+  maxFiles = MAX_RECEIPT_IMAGES_PER_UPLOAD,
+  validationScope,
 }: {
   label: string;
   files: File[];
@@ -97,15 +98,16 @@ export default function ReceiptImagePicker({
   disabled: boolean;
   onChange: (files: File[]) => void;
   onRemove?: (id: number) => void;
-  validateImages?: (files: File[]) => string | null;
+  maxFiles?: number;
+  validationScope?: string;
 }) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
-  const full = files.length >= MAX_RECEIPT_IMAGES_PER_UPLOAD;
+  const full = files.length >= maxFiles;
   function addImages(selected: FileList | null) {
     if (!selected?.length) return;
     const next = [...files, ...Array.from(selected)];
-    const error = validateImages(next);
+    const error = validateReceiptImages(next, validationScope, maxFiles);
     if (error) {
       toast.error(error);
       return;

@@ -1194,6 +1194,69 @@ describe('Warehouse verification records HTTP API', () => {
     }
   });
 
+  it('accepts 50 evidence images when creating a record or adding a detail', async () => {
+    const image = await sharp({
+      create: { width: 12, height: 12, channels: 3, background: 'red' },
+    }).png().toBuffer();
+    const stored: { storage_key: string }[] = [];
+    prisma.warehouseVerificationRecords.create.mockImplementation(({ data }) => {
+      stored.push(...data.details.create[0].images.create);
+      return { id: 9 };
+    });
+    prisma.warehouseVerificationRecordDetails.create.mockImplementation(({ data }) => {
+      stored.push(...data.images.create);
+      return { id: 2 };
+    });
+    const http = request(app.getHttpServer());
+    const create = http.post(route).field('payload', JSON.stringify({
+      ...payload,
+      warehouse_receipt_item_id: receipt.id,
+      defects: [{ ...detailPayload, image_count: 50 }],
+    }));
+    for (let index = 0; index < 50; index++) {
+      create.attach('files', image, `create-${index}.png`);
+    }
+    try {
+      await create.expect(201, { id: 9 });
+      expect(stored).toHaveLength(50);
+      const addDetail = http.post(`${route}/9/details`).field(detailPayload);
+      for (let index = 0; index < 50; index++) {
+        addDetail.attach('files', image, `detail-${index}.png`);
+      }
+      await addDetail.expect(201, { id: 2 });
+      expect(stored).toHaveLength(100);
+    } finally {
+      await removeVerificationImages(stored);
+    }
+  });
+
+  it('rejects 51 evidence images in a single upload', async () => {
+    const http = request(app.getHttpServer());
+    const create = http.post(route).field('payload', JSON.stringify({
+      ...payload,
+      warehouse_receipt_item_id: receipt.id,
+      defects: [
+        { ...detailPayload, image_count: 50 },
+        { ...detailPayload, image_count: 1 },
+      ],
+    }));
+    const image = Buffer.from('image placeholder');
+    for (const makeUpload of [
+      () => create,
+      () => http.post(`${route}/9/details`).field(detailPayload),
+    ]) {
+      const upload = makeUpload();
+      for (let index = 0; index < 51; index++) {
+        upload.attach('files', image, `${index}.png`);
+      }
+      await upload.expect(400).expect(({ body }) => {
+        expect(body.message).toBe('Too many files');
+      });
+    }
+    expect(prisma.warehouseVerificationRecords.create).not.toHaveBeenCalled();
+    expect(prisma.warehouseVerificationRecordDetails.create).not.toHaveBeenCalled();
+  });
+
   it.each([
     { defect: { ...detailPayload, defect_rate: '101' } },
     { defects: [detailPayload, { ...detailPayload, created_by_id: 99 }] },

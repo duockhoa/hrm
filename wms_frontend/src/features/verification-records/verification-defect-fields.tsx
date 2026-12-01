@@ -4,9 +4,9 @@ import type { ComponentProps } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { validateReceiptImages } from "@/features/warehouse-receipt-items/receipt-attachments";
 import ReceiptImagePicker from "@/features/warehouse-receipt-items/receipt-image-picker";
 import {
+  MAX_VERIFICATION_IMAGES_PER_UPLOAD,
   type VerificationDefectInput,
   verificationDefectLabels,
 } from "@/services/warehouse-verification-records.service";
@@ -169,7 +169,8 @@ export default function VerificationDefectFields({
         disabled={disabled}
         onChange={onFilesChange}
         onRemove={onRemoveImage}
-        validateImages={(selected) => validateReceiptImages(selected, "")}
+        maxFiles={MAX_VERIFICATION_IMAGES_PER_UPLOAD}
+        validationScope=""
       />
     </fieldset>
   );

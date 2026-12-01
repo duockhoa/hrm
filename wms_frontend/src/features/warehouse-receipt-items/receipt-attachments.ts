@@ -53,9 +53,10 @@ export function createReceiptImagePreview(
 export function validateReceiptImages(
   files: File[],
   scope = "cho mỗi loại chứng từ",
+  maxFiles = MAX_RECEIPT_IMAGES_PER_UPLOAD,
 ) {
-  if (files.length > MAX_RECEIPT_IMAGES_PER_UPLOAD)
-    return `Chỉ được chọn tối đa ${MAX_RECEIPT_IMAGES_PER_UPLOAD} ảnh mới${scope ? ` ${scope}` : ""} trong một lần lưu.`;
+  if (files.length > maxFiles)
+    return `Chỉ được chọn tối đa ${maxFiles} ảnh mới${scope ? ` ${scope}` : ""} trong một lần lưu.`;
   for (const file of files) {
     if (!file.name || [...file.name].length > 255)
       return "Tên file ảnh phải có từ 1 đến 255 ký tự.";
