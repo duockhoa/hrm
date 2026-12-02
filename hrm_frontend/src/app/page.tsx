@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import type { LucideIcon } from "lucide-react";
 import {
   Building2,
+  CalendarClock,
   ClipboardCheck,
   Clock3,
   Wrench,
@@ -41,6 +42,7 @@ const ACCESS_CONTROLLED_APP_KEYS = new Set([
   "hrm",
   "wms",
   "scb",
+  "chamcong",
 ]);
 
 const APPS: AppLauncherItem[] = [
@@ -93,6 +95,14 @@ const APPS: AppLauncherItem[] = [
     icon: Package,
     tileClassName:
       "bg-[linear-gradient(180deg,#FF6B6B_0%,#E63946_50%,#D90429_100%)]",
+  },
+  {
+    key: "chamcong",
+    name: "CHẤM CÔNG",
+    link: process.env.NEXT_PUBLIC_APP_CHAMCONG_URL || "https://chamcong.dkpharma.io.vn/",
+    icon: CalendarClock,
+    tileClassName:
+      "bg-[linear-gradient(180deg,#2DD4BF_0%,#0D9488_58%,#0F766E_100%)]",
   },
 ];
 
