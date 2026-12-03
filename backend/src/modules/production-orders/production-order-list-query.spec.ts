@@ -150,6 +150,53 @@ describe('lot list query validation and search', () => {
     });
   });
 
+  it.each([true, false])(
+    'combines the new filters with creation date for finished=%s',
+    async (finished) => {
+      const query = await parse({
+        production_order_code: '  LSX_10%  ',
+        status_group: 'released',
+        from_date: '2026-10-01',
+        start_from_date: '2026-11-01',
+        start_to_date: '2026-11-30',
+        manufacture_to_date: '2026-12-03',
+      });
+      expect(productionOrderListWhere(finished, query)).toEqual({
+        item_code: finished ? { startsWith: 'TP' } : { not: { startsWith: 'TP' } },
+        AND: [
+          { status: { in: ['boposReleased', 'boppReleased', 'Released', 'R'] } },
+          { production_order_code: { contains: 'LSX\\_10\\%' } },
+          { creation_date: { gte: new Date('2026-10-01T00:00:00Z') } },
+          {
+            start_date: {
+              gte: new Date('2026-11-01T00:00:00Z'),
+              lt: new Date('2026-12-01T00:00:00Z'),
+            },
+          },
+          { date_manufacture: { not: '', lt: '2026-12-04' } },
+        ],
+      });
+    },
+  );
+
+  it.each([
+    { start_from_date: '2026-02-30' },
+    { manufacture_to_date: '2026-12-03T00:00:00Z' },
+    { status_group: 'unknown' },
+    { production_order_code: ['LSX1', 'LSX2'] },
+  ])('rejects invalid additional lot filters %j', async (query) => {
+    await expect(parse(query)).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it.each([
+    { start_from_date: '2026-12-04', start_to_date: '2026-12-03' },
+    { manufacture_from_date: '2026-12-04', manufacture_to_date: '2026-12-03' },
+  ])('rejects a reversed additional date range %j', (query) => {
+    expect(() => productionOrderListWhere(true, query)).toThrow(
+      BadRequestException,
+    );
+  });
+
   it('includes the entire last day and supports one-sided date ranges', () => {
     expect(
       productionOrderListWhere(true, {

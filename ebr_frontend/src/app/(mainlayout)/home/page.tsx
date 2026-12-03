@@ -7,6 +7,7 @@ import { ItemProductOrder } from "@/features/production-orders";
 import type { ProductionOrderListItem } from "@/features/production-orders/types";
 import { useInfiniteRecordList } from "@/hooks/use-infinite-record-list";
 import { API_ROUTES } from "@/lib/api-routes";
+import { productionLotFilters } from "@/lib/basic-list-filters";
 import { isCancelledProductionOrder } from "@/lib/production-order-status";
 import { getSearchScopePath } from "@/lib/search-utils";
 import useSearchStore from "@/store/search.store";
@@ -125,7 +126,11 @@ export default function HomePage() {
       ref={containerRef}
       className="flex h-full min-h-0 flex-col overflow-auto rounded-lg bg-white shadow-md"
     >
-      <HeaderListSemiFinishedLot filters={filters} onApply={setFilters} />
+      <HeaderListSemiFinishedLot
+        filters={filters}
+        filterGroups={productionLotFilters}
+        onApply={setFilters}
+      />
 
       <div className="flex min-h-0 flex-1 flex-col gap-2 p-2 pt-0">
         {isLoading ? (

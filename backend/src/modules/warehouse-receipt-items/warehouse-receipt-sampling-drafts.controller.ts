@@ -1,7 +1,10 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
+  HttpCode,
+  HttpStatus,
   Param,
   Post,
   ParseIntPipe,
@@ -51,6 +54,15 @@ export class WarehouseReceiptSamplingDraftsController {
   @Get('sampling-request-drafts/types')
   pendingTypes(@Request() req: { user: { id: number | string } }) {
     return this.service.pendingTypes(Number(req.user.id));
+  }
+
+  @Delete('sampling-request-drafts/:id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  remove(
+    @Param('id', ParseIntPipe) id: number,
+    @Request() req: { user: { id: number | string } },
+  ) {
+    return this.service.remove(id, Number(req.user.id));
   }
 
   @Post('warehouse-receipt-sampling-drafts/send')

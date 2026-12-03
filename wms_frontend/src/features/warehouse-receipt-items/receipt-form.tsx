@@ -555,7 +555,7 @@ export default function ReceiptForm({
                 className={`relative min-w-0 flex-1 ${index > 0 ? "-ml-1.5" : ""}`}
               >
                 <div
-                  className={`flex h-16 flex-col items-center justify-center gap-0.5 pl-4 pr-3 text-center transition-colors duration-200 sm:h-12 sm:flex-row sm:gap-1.5 ${current ? active : done ? completed : pending}`}
+                  className={`flex h-12 flex-col items-center justify-center gap-0.5 pl-4 pr-3 text-center transition-colors duration-200 sm:h-9 sm:flex-row sm:gap-1.5 ${current ? active : done ? completed : pending}`}
                   style={{
                     clipPath:
                       index === 0
@@ -574,11 +574,6 @@ export default function ReceiptForm({
                     )}
                   </span>
                   <span className="min-w-0">
-                    <span
-                      className={`block text-[8px] font-semibold uppercase tracking-wide sm:text-[9px] ${current ? "opacity-90" : "opacity-70"}`}
-                    >
-                      Bước {index + 1}
-                    </span>
                     <span
                       className={`block text-[10px] leading-3 sm:text-[11px] sm:leading-3.5 ${current ? "font-bold" : "font-medium"}`}
                     >

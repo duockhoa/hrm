@@ -17,6 +17,34 @@ const dates: FilterGroup = {
   type: "date",
 };
 export const lotFilters: FilterGroup[] = [code, name, lot, dates];
+export const productionLotFilters: FilterGroup[] = [
+  ...lotFilters,
+  {
+    label: "Mã lệnh sản xuất",
+    keys: ["production_order_code"],
+    type: "text",
+  },
+  {
+    label: "Trạng thái",
+    keys: ["status_group"],
+    type: "select",
+    options: [
+      ["planned", "Đã lên kế hoạch"],
+      ["released", "Đã phát hành"],
+      ["closed", "Đã đóng"],
+    ],
+  },
+  {
+    label: "Ngày bắt đầu",
+    keys: ["start_from_date", "start_to_date"],
+    type: "date",
+  },
+  {
+    label: "Ngày sản xuất",
+    keys: ["manufacture_from_date", "manufacture_to_date"],
+    type: "date",
+  },
+];
 export const catalogFilters: FilterGroup[] = [
   { ...code, placeholder: "Nhập mã hàng" },
   name,

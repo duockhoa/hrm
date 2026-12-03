@@ -14,6 +14,7 @@ describe('Receipt sampling draft endpoints', () => {
     findAll: jest.fn(),
     findByReceipt: jest.fn(),
     pendingTypes: jest.fn(),
+    remove: jest.fn(),
   };
   const sendService = { send: jest.fn() };
   const route = '/warehouse-receipt-items/2/sampling-request-draft';
@@ -61,6 +62,12 @@ describe('Receipt sampling draft endpoints', () => {
       .get('/sampling-request-drafts/types')
       .expect(200, ['NL', 'TP']);
     expect(service.pendingTypes).toHaveBeenCalledWith(5);
+  });
+  it('deletes by draft ID using only the authenticated creator', async () => {
+    await request(app.getHttpServer())
+      .delete('/sampling-request-drafts/7?userId=999')
+      .expect(204);
+    expect(service.remove).toHaveBeenCalledWith(7, 5);
   });
   it('sends using the authenticated sender and an idempotency key', async () => {
     sendService.send.mockResolvedValue({ status: 'success', sentCount: 2 });

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { AiOutlineRight } from "react-icons/ai";
 import {
   ListFilterButton,
+  type FilterGroup,
   type ListFilters,
 } from "@/components/list-filter-button";
 import { lotFilters } from "@/lib/basic-list-filters";
@@ -12,6 +13,7 @@ export default function HeaderListSemiFinishedLot({
   title = "Lô bán thành phẩm",
   href = "/home",
   filters,
+  filterGroups = lotFilters,
   onApply,
   onTitleClick,
   disabled = false,
@@ -19,6 +21,7 @@ export default function HeaderListSemiFinishedLot({
   title?: string;
   href?: string;
   filters: ListFilters;
+  filterGroups?: FilterGroup[];
   onApply: (filters: ListFilters) => void;
   onTitleClick?: () => void;
   disabled?: boolean;
@@ -27,7 +30,7 @@ export default function HeaderListSemiFinishedLot({
     <div className="sticky top-0 z-10 w-full bg-white p-2 pr-12">
       <div className="absolute right-2 top-2">
         <ListFilterButton
-          groups={lotFilters}
+          groups={filterGroups}
           filters={filters}
           onApply={onApply}
           disabled={disabled}

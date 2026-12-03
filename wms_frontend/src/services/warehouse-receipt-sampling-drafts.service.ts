@@ -39,6 +39,9 @@ export type ReceiptSamplingDraft = {
 };
 
 export const receiptSamplingDraftsService = {
+  async remove(id: number): Promise<void> {
+    await axiosClient.delete(`${COMBINED_SAMPLING_DRAFTS_URL}/${id}`);
+  },
   async pendingTypes(): Promise<SamplingRequestType[]> {
     const response = await axiosClient.get(
       `${COMBINED_SAMPLING_DRAFTS_URL}/types`,

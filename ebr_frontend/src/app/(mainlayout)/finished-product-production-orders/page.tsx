@@ -3,7 +3,7 @@ import {
   ListFilterButton,
   type ListFilters,
 } from "@/components/list-filter-button";
-import { lotFilters } from "@/lib/basic-list-filters";
+import { productionLotFilters } from "@/lib/basic-list-filters";
 import { useState as useFilterState } from "react";
 
 import { HeaderListFinishedProductLot } from "@/features/finished-product-production-orders";
@@ -141,7 +141,7 @@ export default function FinishedProductProductionOrdersPage() {
       <div className="sticky top-0 z-10 w-full pr-12 bg-white p-2">
         <div className="absolute right-2 top-2">
           <ListFilterButton
-            groups={lotFilters}
+            groups={productionLotFilters}
             filters={filters}
             onApply={setFilters}
             disabled={false}

@@ -1,6 +1,9 @@
 import { BadRequestException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { normalizeRecordSearch as normalizeLotSearch } from 'src/common/utils/record-list-query';
+import {
+  normalizeRecordSearch as normalizeLotSearch,
+  recordDateRange,
+} from 'src/common/utils/record-list-query';
 import { GetProductionOrderListDto } from './dto/get-production-order-list.dto';
 
 // Prisma contains uses SQL LIKE. Escape LIKE metacharacters so user input is literal.
@@ -9,21 +12,25 @@ export const escapeLotSearch = (value: string) =>
 
 export { normalizeLotSearch };
 
-const statusSearchLabels = [
-  {
+const productionStatuses = {
+  planned: {
     label: 'Đã lên kế hoạch',
     values: ['boposPlanned', 'boppPlanned', 'Planned', 'P'],
   },
-  {
+  released: {
     label: 'Đã phát hành',
     values: ['boposReleased', 'boppReleased', 'Released', 'R'],
   },
-  { label: 'Đã đóng', values: ['boposClosed', 'boppClosed', 'Closed', 'L'] },
-  {
+  closed: {
+    label: 'Đã đóng',
+    values: ['boposClosed', 'boppClosed', 'Closed', 'L'],
+  },
+  cancelled: {
     label: 'Đã huỷ',
     values: ['boposCancelled', 'boppCancelled', 'Cancelled', 'C'],
   },
-];
+};
+const statusSearchLabels = Object.values(productionStatuses);
 
 export function productionOrderListWhere(
   finished: boolean,
@@ -43,6 +50,16 @@ export function productionOrderListWhere(
     });
   if (options.item_code) and.push({ item_code: options.item_code });
   if (options.status) and.push({ status: options.status });
+  if (options.status_group)
+    and.push({
+      status: { in: productionStatuses[options.status_group].values },
+    });
+  if (options.production_order_code)
+    and.push({
+      production_order_code: {
+        contains: escapeLotSearch(options.production_order_code),
+      },
+    });
 
   const terms = [
     ...new Set(
@@ -79,39 +96,38 @@ export function productionOrderListWhere(
     and.push({ OR: or });
   }
 
-  if (
-    options.from_date &&
-    options.to_date &&
-    options.from_date > options.to_date
-  ) {
-    throw new BadRequestException('from_date must be on or before to_date');
-  }
-  if (options.from_date || options.to_date) {
-    const field = options.date_field ?? 'creation_date';
+  const dateRanges = [
+    [options.date_field ?? 'creation_date', options.from_date, options.to_date],
+    ['start_date', options.start_from_date, options.start_to_date],
+    [
+      'date_manufacture',
+      options.manufacture_from_date,
+      options.manufacture_to_date,
+    ],
+  ] as const;
+  for (const [field, from_date, to_date] of dateRanges) {
+    const range = recordDateRange({ from_date, to_date });
+    if (!range) continue;
+    const { lt, ...start } = range;
+    const lastSupportedDay = to_date === '9999-12-31';
     if (field === 'date_manufacture') {
-      // SAP manufacture dates are stored as ISO date strings (optionally with time).
-      const end = options.to_date
-        ? new Date(`${options.to_date}T00:00:00.000Z`)
-        : undefined;
-      end?.setUTCDate(end.getUTCDate() + 1);
+      // SAP stores manufacture dates as ISO strings, optionally with a time.
+      const end = lastSupportedDay
+        ? '9999-12-32'
+        : lt instanceof Date
+          ? lt.toISOString().slice(0, 10)
+          : undefined;
       and.push({
         date_manufacture: {
-          ...(options.from_date ? { gte: options.from_date } : {}),
-          ...(end ? { lt: end.toISOString().slice(0, 10) } : {}),
+          ...(from_date ? { gte: from_date } : { not: '' }),
+          ...(end ? { lt: end } : {}),
         },
       });
     } else {
-      const end = options.to_date
-        ? new Date(`${options.to_date}T00:00:00.000Z`)
-        : undefined;
-      end?.setUTCDate(end.getUTCDate() + 1);
       and.push({
-        [field]: {
-          ...(options.from_date
-            ? { gte: new Date(`${options.from_date}T00:00:00.000Z`) }
-            : {}),
-          ...(end ? { lt: end } : {}),
-        },
+        [field]: lastSupportedDay
+          ? { ...start, lte: new Date('9999-12-31T23:59:59.999Z') }
+          : range,
       });
     }
   }

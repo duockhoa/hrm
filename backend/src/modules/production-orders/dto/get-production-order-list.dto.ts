@@ -45,6 +45,16 @@ export class GetProductionOrderListDto {
   status?: string;
 
   @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(191)
+  production_order_code?: string;
+
+  @IsOptional()
+  @IsIn(['planned', 'released', 'closed'])
+  status_group?: 'planned' | 'released' | 'closed';
+
+  @IsOptional()
   @Matches(/^\d{4}-\d{2}-\d{2}$/)
   @IsDateString({ strict: true })
   from_date?: string;
@@ -57,6 +67,26 @@ export class GetProductionOrderListDto {
   @IsOptional()
   @IsIn(['creation_date', 'start_date', 'date_manufacture'])
   date_field?: 'creation_date' | 'start_date' | 'date_manufacture';
+
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @IsDateString({ strict: true })
+  start_from_date?: string;
+
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @IsDateString({ strict: true })
+  start_to_date?: string;
+
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @IsDateString({ strict: true })
+  manufacture_from_date?: string;
+
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @IsDateString({ strict: true })
+  manufacture_to_date?: string;
 
   @IsOptional()
   @Type(() => Number)

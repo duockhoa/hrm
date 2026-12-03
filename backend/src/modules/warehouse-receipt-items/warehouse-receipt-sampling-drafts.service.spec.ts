@@ -32,6 +32,7 @@ describe('WarehouseReceiptSamplingDraftsService', () => {
       findFirst: jest.fn(),
       create: jest.fn(),
       update: jest.fn(),
+      delete: jest.fn(),
       findMany: jest.fn(),
       count: jest.fn(),
     },
@@ -45,6 +46,44 @@ describe('WarehouseReceiptSamplingDraftsService', () => {
       (callback: (tx: typeof prisma) => unknown) => callback(prisma),
     );
     prisma.warehouseReceiptItems.findUnique.mockResolvedValue(receipt);
+  });
+
+  describe('removing a draft', () => {
+    const where = { id: 7, created_by_id: 5 };
+    const drafts = prisma.warehouseReceiptItemSamplingRequestDrafts;
+    const batches = prisma.warehouseReceiptSamplingSendBatches;
+
+    it.each([
+      ['NL', 'warehouse-receipt-sampling:5'],
+      ['TP', 'warehouse-receipt-sampling:5:TP'],
+    ])(
+      'deletes the owned %s draft when its send batch is inactive',
+      async (requestType, activeKey) => {
+        drafts.findUnique.mockResolvedValue({ request_type: requestType });
+        await service.remove(7, 5);
+        expect(drafts.findUnique).toHaveBeenCalledWith({
+          where,
+          select: { request_type: true },
+        });
+        expect(batches.findUnique).toHaveBeenCalledWith({
+          where: { active_key: activeKey },
+        });
+        expect(drafts.delete).toHaveBeenCalledWith({ where });
+      },
+    );
+
+    it('does not delete when the scoped owner lookup finds no draft', async () => {
+      drafts.findUnique.mockResolvedValue(null);
+      await expect(service.remove(7, 5)).rejects.toThrow(NotFoundException);
+      expect(drafts.delete).not.toHaveBeenCalled();
+    });
+
+    it('does not delete a draft while its send batch is active', async () => {
+      drafts.findUnique.mockResolvedValue({ request_type: 'TP' });
+      batches.findUnique.mockResolvedValue({ id: 'batch' });
+      await expect(service.remove(7, 5)).rejects.toThrow(ConflictException);
+      expect(drafts.delete).not.toHaveBeenCalled();
+    });
   });
 
   it('copies finished order data into a private draft with only a location supplied', async () => {

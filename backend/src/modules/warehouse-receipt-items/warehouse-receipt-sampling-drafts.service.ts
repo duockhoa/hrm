@@ -98,6 +98,39 @@ export class WarehouseReceiptSamplingDraftsService {
     });
   }
 
+  async remove(id: number, userId: number) {
+    this.requireUser(userId);
+    await this.prisma.$transaction(
+      async (tx) => {
+        const where = { id, created_by_id: userId };
+        // Serialize with the draft locks taken while preparing a send batch.
+        await tx.$queryRaw`SELECT id FROM warehouse_receipt_item_sampling_request_drafts WHERE id = ${id} AND created_by_id = ${userId} FOR UPDATE`;
+        const draft =
+          await tx.warehouseReceiptItemSamplingRequestDrafts.findUnique({
+            where,
+            select: { request_type: true },
+          });
+        if (!draft)
+          throw new NotFoundException('Không tìm thấy bản nháp PYCLM.');
+
+        const requestType = draft.request_type === 'TP' ? 'TP' : 'NL';
+        const activeSend =
+          await tx.warehouseReceiptSamplingSendBatches.findUnique({
+            where: {
+              active_key: receiptSamplingSendActiveKey(userId, requestType),
+            },
+          });
+        if (activeSend)
+          throw new ConflictException(
+            'Đang xử lý đợt gửi PYCLM. Vui lòng chờ hoàn tất trước khi xóa bản nháp.',
+          );
+
+        await tx.warehouseReceiptItemSamplingRequestDrafts.delete({ where });
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
+    );
+  }
+
   async save(
     receiptId: number,
     dto: SaveReceiptSamplingDraftDto,
