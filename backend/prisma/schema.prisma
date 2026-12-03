@@ -696,7 +696,7 @@ model WarehouseReceiptItems {
   sapConfirmation         WarehouseReceiptItemSapConfirmations?
   attachments             WarehouseReceiptItemAttachments[]
   samplingRequest         WarehouseReceiptItemSamplingRequests?
-  samplingRequestDraft    WarehouseReceiptItemSamplingRequestDrafts?
+  samplingRequestDrafts   WarehouseReceiptItemSamplingRequestDrafts[]
   id                      Int       @id @default(autoincrement())
   item_code               String    @db.VarChar(191)
   quantity                Decimal?  @map("document_quantity") @db.Decimal(12, 3)
@@ -763,7 +763,7 @@ model WarehouseReceiptItemSamplingRequests {
 
 model WarehouseReceiptItemSamplingRequestDrafts {
   id                        Int                   @id @default(autoincrement())
-  warehouse_receipt_item_id  Int?                  @unique(map: "receipt_sampling_request_drafts_receipt_key")
+  warehouse_receipt_item_id  Int?
   receipt                   WarehouseReceiptItems? @relation(fields: [warehouse_receipt_item_id], references: [id], onDelete: Cascade, map: "receipt_sampling_request_drafts_receipt_fkey")
   production_order_id       Int?                  @unique(map: "sampling_drafts_production_order_key")
   productionOrder           ProductionOrders?     @relation(fields: [production_order_id], references: [id], onDelete: Cascade, map: "sampling_drafts_production_order_fkey")
@@ -782,6 +782,7 @@ model WarehouseReceiptItemSamplingRequestDrafts {
   created_at                DateTime              @default(now()) @db.DateTime(3)
   updated_at                DateTime              @default(now()) @updatedAt @db.DateTime(3)
 
+  @@unique([warehouse_receipt_item_id, created_by_id], map: "receipt_sampling_drafts_receipt_creator_key")
   @@index([created_by_id, updated_at, id], map: "receipt_sampling_drafts_creator_updated_idx")
   @@map("warehouse_receipt_item_sampling_request_drafts")
 }

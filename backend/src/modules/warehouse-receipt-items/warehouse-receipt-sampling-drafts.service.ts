@@ -137,95 +137,76 @@ export class WarehouseReceiptSamplingDraftsService {
     userId: number,
   ) {
     this.requireUser(userId);
-    return this.prisma.$transaction(
-      async (tx) => {
-        await tx.$queryRaw`SELECT id FROM warehouse_receipt_item_sampling_request_drafts WHERE warehouse_receipt_item_id = ${receiptId} FOR UPDATE`;
-        const activeSend =
-          await tx.warehouseReceiptSamplingSendBatches.findUnique({
-            where: { active_key: receiptSamplingSendActiveKey(userId) },
-          });
-        if (activeSend)
-          throw new ConflictException(
-            'Đang xử lý đợt gửi PYCLM. Vui lòng chờ trước khi sửa bản nháp.',
-          );
-        const existingDraft =
-          await tx.warehouseReceiptItemSamplingRequestDrafts.findUnique({
-            where: { warehouse_receipt_item_id: receiptId },
-          });
-        if (existingDraft && existingDraft.created_by_id !== userId) {
-          throw new ForbiddenException(
-            'Bạn không thể sửa bản nháp của người dùng khác.',
-          );
-        }
-        const receipt = await tx.warehouseReceiptItems.findUnique({
-          where: { id: receiptId },
-          select: {
-            id: true,
-            item_code: true,
-            quantity: true,
-            unit: true,
-            lot_number: true,
-            expiry_date: true,
-            supplier_name: true,
-            item: { select: { item_name: true } },
-            supplier: { select: { card_name: true } },
-          },
-        });
-        if (!receipt)
-          throw new NotFoundException('Warehouse receipt item not found');
-
-        // Copy the receipt on the server so submitted item/lot data cannot be forged.
-        const data = {
-          item_code: receipt.item_code,
-          item_name: receipt.item?.item_name ?? null,
-          quantity: receipt.quantity,
-          unit: receipt.unit,
-          supplier_name: receipt.supplier?.card_name ?? receipt.supplier_name,
-          lot_number: receipt.lot_number,
-          expiry_date: receipt.expiry_date,
-          location: dto.location.trim(),
-        };
-        const where = {
-          warehouse_receipt_item_id: receiptId,
-          created_by_id: userId,
-        };
-        if (existingDraft)
-          return tx.warehouseReceiptItemSamplingRequestDrafts.update({
-            where,
-            data,
-          });
-        try {
-          return await tx.warehouseReceiptItemSamplingRequestDrafts.create({
-            data: {
-              warehouse_receipt_item_id: receiptId,
-              created_by_id: userId,
-              ...data,
-            },
-          });
-        } catch (error) {
-          if (
-            !(error instanceof Prisma.PrismaClientKnownRequestError) ||
-            error.code !== 'P2002'
-          )
-            throw error;
-          // Another user may create the unique receipt draft concurrently.
-          // Never update that user's row as an upsert's fallback would do.
-          const winner =
-            await tx.warehouseReceiptItemSamplingRequestDrafts.findUnique({
-              where: { warehouse_receipt_item_id: receiptId },
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await this.prisma.$transaction(
+          async (tx) => {
+            const receipt = await tx.warehouseReceiptItems.findUnique({
+              where: { id: receiptId },
+              select: {
+                item_code: true,
+                quantity: true,
+                unit: true,
+                lot_number: true,
+                expiry_date: true,
+                supplier_name: true,
+                item: { select: { item_name: true } },
+                supplier: { select: { card_name: true } },
+              },
             });
-          if (winner?.created_by_id !== userId)
-            throw new ForbiddenException(
-              'Bạn không thể sửa bản nháp của người dùng khác.',
-            );
-          return tx.warehouseReceiptItemSamplingRequestDrafts.update({
-            where,
-            data,
-          });
+            if (!receipt)
+              throw new NotFoundException('Warehouse receipt item not found');
+
+            const [draft] = await tx.$queryRaw<{ id: number }[]>`
+              SELECT id FROM warehouse_receipt_item_sampling_request_drafts
+              WHERE warehouse_receipt_item_id = ${receiptId} AND created_by_id = ${userId}
+              FOR UPDATE
+            `;
+            const activeSend =
+              await tx.warehouseReceiptSamplingSendBatches.findUnique({
+                where: { active_key: receiptSamplingSendActiveKey(userId) },
+              });
+            if (activeSend)
+              throw new ConflictException(
+                'Đang xử lý đợt gửi PYCLM. Vui lòng chờ trước khi sửa bản nháp.',
+              );
+
+            const data = {
+              item_code: receipt.item_code,
+              item_name: receipt.item?.item_name ?? null,
+              quantity: receipt.quantity,
+              unit: receipt.unit,
+              supplier_name: receipt.supplier?.card_name ?? receipt.supplier_name,
+              lot_number: receipt.lot_number,
+              expiry_date: receipt.expiry_date,
+              location: dto.location.trim(),
+            };
+            if (draft)
+              return tx.warehouseReceiptItemSamplingRequestDrafts.update({
+                where: { id: draft.id, created_by_id: userId },
+                data,
+              });
+            return tx.warehouseReceiptItemSamplingRequestDrafts.create({
+              data: {
+                warehouse_receipt_item_id: receiptId,
+                created_by_id: userId,
+                ...data,
+              },
+            });
+          },
+          { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
+        );
+      } catch (error) {
+        // Retry the transaction so a concurrent insert is locked and the send state is rechecked.
+        if (
+          attempt >= 2 ||
+          !(error instanceof Prisma.PrismaClientKnownRequestError) ||
+          (error.code !== 'P2002' && error.code !== 'P2034')
+        ) {
+          throw error;
         }
-      },
-      { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
-    );
+      }
+    }
   }
 
   private requireUser(userId: number) {

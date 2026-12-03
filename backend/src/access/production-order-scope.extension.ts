@@ -39,6 +39,15 @@ export function productionOrderModelWhere(
   model: string,
   ids: number[],
 ): QueryArgs | null {
+  if (model === 'WarehouseReceiptItemSamplingRequestDrafts') {
+    // Warehouse receipt drafts use their receipt's access scope.
+    return {
+      OR: [
+        { request_type: 'NL', production_order_id: null },
+        { production_order_id: { in: ids } },
+      ],
+    };
+  }
   if (
     model === 'WarehouseVerificationRecords' ||
     model === 'WarehouseVerificationRecordParticipants' ||

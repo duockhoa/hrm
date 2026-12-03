@@ -170,6 +170,26 @@ describe('production order visibility policy', () => {
     expect(result.include.warehouseReceiptItem).not.toHaveProperty('where');
   });
 
+  it('keeps receipt drafts visible without broadening access to production order drafts', () => {
+    const where = { created_by_id: 7 };
+    const result = scopeProductionOrderQuery(
+      'WarehouseReceiptItemSamplingRequestDrafts',
+      { where },
+      [9],
+    );
+    expect(result.where).toEqual({
+      ...where,
+      AND: [
+        {
+          OR: [
+            { request_type: 'NL', production_order_id: null },
+            { production_order_id: { in: [9] } },
+          ],
+        },
+      ],
+    });
+  });
+
   it('limits verification details through the parent production-order scope', () => {
     const parentScope = {
       OR: [{ production_order_id: null }, { production_order_id: { in: [9] } }],

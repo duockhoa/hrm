@@ -45,6 +45,7 @@ describe('WarehouseReceiptSamplingDraftsService', () => {
     prisma.$transaction.mockImplementation(
       (callback: (tx: typeof prisma) => unknown) => callback(prisma),
     );
+    prisma.$queryRaw.mockResolvedValue([]);
     prisma.warehouseReceiptItems.findUnique.mockResolvedValue(receipt);
   });
 
@@ -179,15 +180,13 @@ describe('WarehouseReceiptSamplingDraftsService', () => {
   });
 
   it('updates only a draft owned by the same user', async () => {
-    prisma.warehouseReceiptItemSamplingRequestDrafts.findUnique.mockResolvedValue(
-      { id: 7, created_by_id: 5 },
-    );
+    prisma.$queryRaw.mockResolvedValue([{ id: 7 }]);
     await service.save(2, { location: 'B' }, 5);
     expect(
       prisma.warehouseReceiptItemSamplingRequestDrafts.update,
     ).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { warehouse_receipt_item_id: 2, created_by_id: 5 },
+        where: { id: 7, created_by_id: 5 },
         data: expect.objectContaining({ location: 'B' }),
       }),
     );
@@ -196,60 +195,64 @@ describe('WarehouseReceiptSamplingDraftsService', () => {
     ).not.toHaveBeenCalled();
   });
 
-  it.each([6, null])(
-    'never overwrites another or unassigned creator %p',
-    async (owner) => {
-      prisma.warehouseReceiptItemSamplingRequestDrafts.findUnique.mockResolvedValue(
-        { id: 7, created_by_id: owner },
+  it('locks and creates separate drafts when two users save the same receipt', async () => {
+    const drafts = prisma.warehouseReceiptItemSamplingRequestDrafts;
+    await Promise.all([
+      service.save(2, { location: 'A' }, 5),
+      service.save(2, { location: 'B' }, 6),
+    ]);
+    for (const [userId, location] of [[5, 'A'], [6, 'B']] as const) {
+      expect(prisma.$queryRaw).toHaveBeenCalledWith(
+        expect.arrayContaining([expect.stringContaining('AND created_by_id =')]),
+        2,
+        userId,
       );
-      await expect(service.save(2, { location: 'B' }, 5)).rejects.toThrow(
-        ForbiddenException,
-      );
-      expect(
-        prisma.warehouseReceiptItemSamplingRequestDrafts.update,
-      ).not.toHaveBeenCalled();
-      expect(
-        prisma.warehouseReceiptItemSamplingRequestDrafts.create,
-      ).not.toHaveBeenCalled();
-    },
-  );
-
-  it('rejects a different user winning the concurrent unique-receipt insert', async () => {
-    prisma.warehouseReceiptItemSamplingRequestDrafts.findUnique
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce({ id: 7, created_by_id: 6 });
-    prisma.warehouseReceiptItemSamplingRequestDrafts.create.mockRejectedValue(
-      new Prisma.PrismaClientKnownRequestError('unique', {
-        code: 'P2002',
-        clientVersion: 'test',
-      }),
-    );
-    await expect(service.save(2, { location: 'B' }, 5)).rejects.toThrow(
-      ForbiddenException,
-    );
-    expect(
-      prisma.warehouseReceiptItemSamplingRequestDrafts.update,
-    ).not.toHaveBeenCalled();
+      expect(drafts.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          warehouse_receipt_item_id: 2,
+          created_by_id: userId,
+          location,
+        }),
+      });
+    }
+    expect(drafts.update).not.toHaveBeenCalled();
   });
 
-  it('can finish a concurrent insert from the same creator', async () => {
-    prisma.warehouseReceiptItemSamplingRequestDrafts.findUnique
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce({ id: 7, created_by_id: 5 });
-    prisma.warehouseReceiptItemSamplingRequestDrafts.create.mockRejectedValue(
+  it('retries and updates the draft after a concurrent insert by the same creator', async () => {
+    prisma.$queryRaw.mockResolvedValueOnce([]).mockResolvedValueOnce([{ id: 7 }]);
+    prisma.warehouseReceiptItemSamplingRequestDrafts.create.mockRejectedValueOnce(
       new Prisma.PrismaClientKnownRequestError('unique', {
         code: 'P2002',
         clientVersion: 'test',
       }),
     );
     await service.save(2, { location: 'B' }, 5);
+    expect(prisma.$transaction).toHaveBeenCalledTimes(2);
     expect(
       prisma.warehouseReceiptItemSamplingRequestDrafts.update,
     ).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { warehouse_receipt_item_id: 2, created_by_id: 5 },
+        where: { id: 7, created_by_id: 5 },
       }),
     );
+  });
+
+  it('rechecks the send state on retry before updating the concurrent draft', async () => {
+    prisma.$queryRaw.mockResolvedValueOnce([]).mockResolvedValueOnce([{ id: 7 }]);
+    prisma.warehouseReceiptSamplingSendBatches.findUnique
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ status: 'sending' });
+    const drafts = prisma.warehouseReceiptItemSamplingRequestDrafts;
+    drafts.create.mockRejectedValueOnce(
+      new Prisma.PrismaClientKnownRequestError('unique', {
+        code: 'P2002',
+        clientVersion: 'test',
+      }),
+    );
+    await expect(service.save(2, { location: 'B' }, 5)).rejects.toThrow(
+      ConflictException,
+    );
+    expect(drafts.update).not.toHaveBeenCalled();
   });
 
   it('blocks edits during this users active send', async () => {
