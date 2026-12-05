@@ -18,7 +18,7 @@ import {
   ValidationPipe,
 } from '@nestjs/common';
 import { FileFieldsInterceptor } from '@nestjs/platform-express';
-import { createReadStream } from 'fs';
+import { openUploadStream } from 'src/common/storage/upload-storage';
 import { Permissions } from 'src/decorators/permissions.decorator';
 import { jwtAuthGuard } from 'src/guards/jwt-auth.guard';
 import { PermissionsGuard } from 'src/guards/permissions.guard';
@@ -86,7 +86,7 @@ export class ProductionOrderDeviationsController {
       'Content-Type': imageFile.contentType,
     });
 
-    return new StreamableFile(createReadStream(imageFile.filePath));
+    return new StreamableFile(openUploadStream(imageFile));
   }
 
   @Get(':id')

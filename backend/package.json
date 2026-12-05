@@ -18,9 +18,11 @@
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
     "test:e2e": "jest --config ./test/jest-e2e.json",
     "thumbnails:generate": "ts-node src/scripts/generate-image-thumbnails.ts",
+    "uploads:migrate:r2": "node dist/scripts/migrate-uploads-to-r2.js",
     "oauth:client": "ts-node src/scripts/create-mcp-oauth-client.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1185.0",
     "@casl/ability": "^6.7.5",
     "@modelcontextprotocol/node": "2.1.1",
     "@modelcontextprotocol/server": "2.3.1",

@@ -1,12 +1,11 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, PayloadTooLargeException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { memoryStorage } from 'multer';
 import sharp from 'sharp';
 import {
-  createImageThumbnail,
-  removeImageAndThumbnail,
+  storeUploadedImage,
+  removeStoredImageAndThumbnail,
   resolvePreferredImageFile,
 } from 'src/common/utils/image-thumbnail.util';
 
@@ -71,10 +70,11 @@ export function resolveReceiptAttachmentPath(filePath: string) {
 
 export async function validateReceiptAttachment(file: Express.Multer.File) {
   const format = formats[file.mimetype as keyof typeof formats];
-  if (!format || !file.buffer?.length || file.buffer.length > MAX_FILE_SIZE) {
-    throw new BadRequestException(
-      `Invalid image or image exceeds ${MAX_FILE_SIZE_MB} MB`,
-    );
+  if (file.buffer?.length > MAX_FILE_SIZE) {
+    throw new PayloadTooLargeException(`Image exceeds ${MAX_FILE_SIZE_MB} MB`);
+  }
+  if (!format || !file.buffer?.length) {
+    throw new BadRequestException('Invalid image');
   }
   let detected: string | undefined;
   try {
@@ -95,13 +95,11 @@ export async function storeReceiptAttachment(file: Express.Multer.File) {
   const format = formats[file.mimetype as keyof typeof formats];
   const filePath = `${RECEIPT_ATTACHMENT_ROUTE}/${randomUUID()}${format.extension}`;
   const diskPath = resolveReceiptAttachmentPath(filePath)!;
-  await mkdir(RECEIPT_ATTACHMENT_DIR, { recursive: true });
   try {
-    await writeFile(diskPath, file.buffer, { flag: 'wx' });
-    await createImageThumbnail(diskPath);
+    await storeUploadedImage(diskPath, file.buffer, file.mimetype);
     return filePath;
   } catch (error) {
-    await removeImageAndThumbnail(diskPath);
+    await removeStoredImageAndThumbnail(diskPath);
     throw error;
   }
 }
@@ -110,7 +108,7 @@ export async function removeReceiptAttachments(filePaths: string[]) {
   await Promise.all(
     filePaths.map(async (filePath) => {
       const diskPath = resolveReceiptAttachmentPath(filePath);
-      if (diskPath) await removeImageAndThumbnail(diskPath);
+      if (diskPath) await removeStoredImageAndThumbnail(diskPath);
     }),
   );
 }

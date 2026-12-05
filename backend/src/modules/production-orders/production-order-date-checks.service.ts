@@ -297,9 +297,12 @@ export class ProductionOrderDateChecksService {
     }));
   }
 
-  async findById(checkId: number) {
+  async findById(
+    checkId: number,
+    client: Prisma.TransactionClient = this.prismaService,
+  ) {
     const dateCheck =
-      await this.prismaService.productionOrderDateChecks.findUnique({
+      await client.productionOrderDateChecks.findUnique({
         where: {
           id: checkId,
         },
@@ -456,6 +459,10 @@ export class ProductionOrderDateChecksService {
       await this.prismaService.productionOrderDateChecks.update({
         where: {
           id: checkId,
+          approval_status: existingDateCheck.approval_status,
+          ...(files.requestFilePath === undefined
+            ? {}
+            : { request_file_path: existingDateCheck.request_file_path }),
         },
         data,
         include: productionOrderDateCheckInclude,
@@ -527,20 +534,22 @@ export class ProductionOrderDateChecksService {
       throw new BadRequestException('images are required');
     }
 
-    const existingDateCheck = await this.findById(checkId);
-    this.ensurePending(existingDateCheck.approval_status);
-
     const userId = this.normalizeUserId(user);
 
-    await this.prismaService.productionOrderDateCheckImages.createMany({
-      data: imagePaths.map((imagePath) => ({
-        date_check_id: checkId,
-        image_path: imagePath,
-        created_by_id: userId,
-      })),
-    });
+    return this.prismaService.$transaction(async (client) => {
+      const existingDateCheck = await this.findById(checkId, client);
+      this.ensurePending(existingDateCheck.approval_status);
 
-    return this.findById(checkId);
+      await client.productionOrderDateCheckImages.createMany({
+        data: imagePaths.map((imagePath) => ({
+          date_check_id: checkId,
+          image_path: imagePath,
+          created_by_id: userId,
+        })),
+      });
+
+      return this.findById(checkId, client);
+    });
   }
 
   async deleteImage(imageId: number) {

@@ -3,7 +3,7 @@ import { randomUUID } from 'crypto';
 import { mkdirSync } from 'fs';
 import { basename, extname, join, resolve, sep } from 'path';
 import {
-  removeImageAndThumbnail,
+  removeStoredImageAndThumbnail,
   resolvePreferredImageFile,
   thumbnailDiskStorage,
 } from '../../common/utils/image-thumbnail.util';
@@ -168,7 +168,7 @@ export const resolveMaterialProcessSummaryImageFile = async (
 export const removeUploadedMaterialProcessSummaryImage = async (
   file?: Express.Multer.File,
 ) => {
-  if (file?.path) await removeImageAndThumbnail(file.path);
+  if (file?.path) await removeStoredImageAndThumbnail(file.path);
 };
 
 export const removeMaterialProcessSummaryImageByPath = async (
@@ -186,5 +186,5 @@ export const removeMaterialProcessSummaryImageByPath = async (
     PRODUCTION_ORDER_MATERIAL_PROCESS_SUMMARY_IMAGE_ROUTE.length + 1,
   );
   const filePath = getResolvedFilePath(filename);
-  if (filePath) await removeImageAndThumbnail(filePath);
+  if (filePath) await removeStoredImageAndThumbnail(filePath);
 };

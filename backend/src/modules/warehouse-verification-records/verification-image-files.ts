@@ -1,9 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import {
-  createImageThumbnail,
-  removeImageAndThumbnail,
+  storeUploadedImage,
+  removeStoredImageAndThumbnail,
   resolvePreferredImageFile,
 } from 'src/common/utils/image-thumbnail.util';
 import {
@@ -20,7 +19,7 @@ export const verificationImageUploadOptions = {
   },
 };
 
-const directory = resolve(
+export const VERIFICATION_IMAGE_DIR = resolve(
   process.cwd(),
   'uploads',
   'warehouse-verification-records',
@@ -39,7 +38,7 @@ export async function removeVerificationImages(
   await Promise.all(
     images.map(({ storage_key }) => {
       if (!imageKeyPattern.test(storage_key)) return;
-      return removeImageAndThumbnail(resolve(directory, storage_key));
+      return removeStoredImageAndThumbnail(resolve(VERIFICATION_IMAGE_DIR, storage_key));
     }),
   );
 }
@@ -62,11 +61,10 @@ export async function saveVerificationImages<T>(
     uploaded_by_id: userId,
   }));
   try {
-    if (images.length) await mkdir(directory, { recursive: true });
     for (const [index, image] of images.entries()) {
-      const path = resolve(directory, image.storage_key);
-      await writeFile(path, files[index].buffer, { flag: 'wx' });
-      await createImageThumbnail(path);
+      const path = resolve(VERIFICATION_IMAGE_DIR, image.storage_key);
+      const file = files[index];
+      await storeUploadedImage(path, file.buffer, file.mimetype);
     }
     return await save(images);
   } catch (error) {
@@ -80,7 +78,7 @@ export function findVerificationImage(storageKey: string, thumbnail: boolean) {
   const mimeType = Object.entries(extensions).find(([, extension]) =>
     storageKey.endsWith(`.${extension}`),
   )![0];
-  return resolvePreferredImageFile(resolve(directory, storageKey), mimeType, {
+  return resolvePreferredImageFile(resolve(VERIFICATION_IMAGE_DIR, storageKey), mimeType, {
     preferThumbnail: thumbnail,
   });
 }

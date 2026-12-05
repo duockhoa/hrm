@@ -3,7 +3,7 @@ import { randomUUID } from 'crypto';
 import { mkdirSync } from 'fs';
 import { basename, extname, join, resolve, sep } from 'path';
 import {
-  removeImageAndThumbnail,
+  removeStoredImageAndThumbnail,
   resolvePreferredImageFile,
   thumbnailDiskStorage,
 } from '../../common/utils/image-thumbnail.util';
@@ -157,7 +157,7 @@ export const removeStoredProductionOrderAttachmentFile = async (
     return;
   }
 
-  await removeImageAndThumbnail(resolvedFilePath);
+  await removeStoredImageAndThumbnail(resolvedFilePath);
 };
 
 export const removeUploadedProductionOrderAttachmentFiles = async (

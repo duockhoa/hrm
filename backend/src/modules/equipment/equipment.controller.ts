@@ -18,7 +18,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileFieldsInterceptor } from '@nestjs/platform-express';
-import { createReadStream } from 'fs';
+import { openUploadStream } from 'src/common/storage/upload-storage';
 import type { Response } from 'express';
 import { Permissions } from 'src/decorators/permissions.decorator';
 import { jwtAuthGuard } from 'src/guards/jwt-auth.guard';
@@ -106,7 +106,7 @@ export class EquipmentController {
       'Content-Type': imageFile.contentType,
     });
 
-    return new StreamableFile(createReadStream(imageFile.filePath));
+    return new StreamableFile(openUploadStream(imageFile));
   }
 
   @Get('monitoring-records/:recordId')

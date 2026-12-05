@@ -26,7 +26,7 @@ import {
   FileInterceptor,
 } from '@nestjs/platform-express';
 import { ApiBody, ApiConsumes } from '@nestjs/swagger';
-import { createReadStream } from 'fs';
+import { openUploadStream } from 'src/common/storage/upload-storage';
 import type { Response } from 'express';
 import { Permissions } from 'src/decorators/permissions.decorator';
 import { jwtAuthGuard } from 'src/guards/jwt-auth.guard';
@@ -255,6 +255,6 @@ export class ProductionOrderWeighingDetailImagesController {
       'Content-Length': String(image.size),
       'Cache-Control': 'private, no-store',
     });
-    return new StreamableFile(createReadStream(image.filePath));
+    return new StreamableFile(openUploadStream(image));
   }
 }

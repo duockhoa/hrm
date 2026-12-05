@@ -29,7 +29,7 @@ import {
   FileInterceptor,
   FileFieldsInterceptor,
 } from '@nestjs/platform-express';
-import { createReadStream } from 'fs';
+import { openUploadStream } from 'src/common/storage/upload-storage';
 import type { Request as ExpressRequest, Response } from 'express';
 import { LoginSapReceiptDto } from './dto/login-sap-receipt.dto';
 import {
@@ -170,12 +170,13 @@ import { PRODUCTION_ORDER_PERMISSIONS } from './production-orders.permissions';
 import { CreateProductionOrderAttachmentDto } from './dto/create-production-order-attachment.dto';
 import { UpdateProductionOrderAttachmentDto } from './dto/update-production-order-attachment.dto';
 import { ApproveProductionOrderAttachmentDto } from './dto/approve-production-order-attachment.dto';
+import { DateCheckUploadCleanupInterceptor } from './production-order-date-check-upload-cleanup.interceptor';
 import {
   getDateCheckImagePaths,
   getDateCheckRequestFilePath,
   MAX_DATE_CHECK_IMAGE_COUNT,
   productionOrderDateCheckUploadOptions,
-  removeUploadedDateCheckFiles,
+  publishDateCheckFiles,
 } from './production-order-date-check-upload.config';
 import {
   getSensoryCheckImagePaths,
@@ -1242,7 +1243,7 @@ export class ProductionOrdersController {
       'Content-Type': imageFile.contentType,
     });
 
-    return new StreamableFile(createReadStream(imageFile.filePath));
+    return new StreamableFile(openUploadStream(imageFile));
   }
 
   @Permissions(PRODUCTION_ORDER_PERMISSIONS.READ)
@@ -1742,7 +1743,9 @@ export class ProductionOrdersController {
       'Content-Type': imageFile.contentType,
     });
 
-    return new StreamableFile(createReadStream(imageFile.filePath));
+    return new StreamableFile(
+      openUploadStream(imageFile),
+    );
   }
 
   @Permissions(PRODUCTION_ORDER_PERMISSIONS.READ)
@@ -1767,7 +1770,7 @@ export class ProductionOrdersController {
       'Content-Type': file.contentType,
     });
 
-    return new StreamableFile(createReadStream(file.filePath));
+    return new StreamableFile(openUploadStream(file));
   }
 
   @Permissions(PRODUCTION_ORDER_DATE_CHECK_PERMISSIONS.READ)
@@ -1789,7 +1792,9 @@ export class ProductionOrdersController {
       'Content-Type': requestFile.contentType,
     });
 
-    return new StreamableFile(createReadStream(requestFile.filePath));
+    return new StreamableFile(
+      openUploadStream(requestFile),
+    );
   }
 
   @Permissions(PRODUCTION_ORDER_PERMISSIONS.READ)
@@ -1815,7 +1820,7 @@ export class ProductionOrdersController {
       'Content-Type': imageFile.contentType,
     });
 
-    return new StreamableFile(createReadStream(imageFile.filePath));
+    return new StreamableFile(openUploadStream(imageFile));
   }
 
   @Permissions(PRODUCTION_ORDER_PERMISSIONS.READ)
@@ -1841,7 +1846,7 @@ export class ProductionOrdersController {
       'Content-Type': imageFile.contentType,
     });
 
-    return new StreamableFile(createReadStream(imageFile.filePath));
+    return new StreamableFile(openUploadStream(imageFile));
   }
 
   @Permissions(PRODUCTION_ORDER_PERMISSIONS.READ)
@@ -1869,7 +1874,7 @@ export class ProductionOrdersController {
       'Content-Type': imageFile.contentType,
     });
 
-    return new StreamableFile(createReadStream(imageFile.filePath));
+    return new StreamableFile(openUploadStream(imageFile));
   }
 
   @Permissions(PRODUCTION_ORDER_PERMISSIONS.READ)
@@ -1895,7 +1900,7 @@ export class ProductionOrdersController {
       'Content-Type': imageFile.contentType,
     });
 
-    return new StreamableFile(createReadStream(imageFile.filePath));
+    return new StreamableFile(openUploadStream(imageFile));
   }
 
   @Permissions(PRODUCTION_ORDER_PERMISSIONS.READ)
@@ -1923,7 +1928,7 @@ export class ProductionOrdersController {
       'Content-Type': imageFile.contentType,
     });
 
-    return new StreamableFile(createReadStream(imageFile.filePath));
+    return new StreamableFile(openUploadStream(imageFile));
   }
 
   @Permissions(PRODUCTION_ORDER_PERMISSIONS.READ)
@@ -1951,7 +1956,7 @@ export class ProductionOrdersController {
       'Content-Type': imageFile.contentType,
     });
 
-    return new StreamableFile(createReadStream(imageFile.filePath));
+    return new StreamableFile(openUploadStream(imageFile));
   }
 
   @Permissions(PRODUCTION_ORDER_PERMISSIONS.STEAM_STERILIZATION_READ)
@@ -1977,7 +1982,7 @@ export class ProductionOrdersController {
       'Content-Type': imageFile.contentType,
     });
 
-    return new StreamableFile(createReadStream(imageFile.filePath));
+    return new StreamableFile(openUploadStream(imageFile));
   }
 
   @Permissions(PRODUCTION_ORDER_PERMISSIONS.READ)
@@ -2204,6 +2209,7 @@ export class ProductionOrdersController {
   @Permissions(PRODUCTION_ORDER_DATE_CHECK_PERMISSIONS.UPDATE)
   @Patch('date-checks/:checkId')
   @UseInterceptors(
+    new DateCheckUploadCleanupInterceptor(),
     FileFieldsInterceptor(
       dateCheckRequestFileUploadFields,
       productionOrderDateCheckUploadOptions,
@@ -2216,20 +2222,14 @@ export class ProductionOrdersController {
   ) {
     const uploadedRequestFile = uploadedFiles?.request_file?.[0];
 
-    try {
-      return await this.productionOrderDateChecksService.update(
-        checkId,
-        updateDto,
-        {
-          requestFilePath: getDateCheckRequestFilePath(uploadedRequestFile),
-        },
-      );
-    } catch (error) {
-      await removeUploadedDateCheckFiles(
-        getUploadedDateCheckFiles(uploadedFiles),
-      );
-      throw error;
-    }
+    await publishDateCheckFiles(getUploadedDateCheckFiles(uploadedFiles));
+    return await this.productionOrderDateChecksService.update(
+      checkId,
+      updateDto,
+      {
+        requestFilePath: getDateCheckRequestFilePath(uploadedRequestFile),
+      },
+    );
   }
 
   @Permissions(PRODUCTION_ORDER_DATE_CHECK_PERMISSIONS.UPDATE)
@@ -2255,6 +2255,7 @@ export class ProductionOrdersController {
   @Permissions(PRODUCTION_ORDER_DATE_CHECK_PERMISSIONS.UPDATE)
   @Post('date-checks/:checkId/images')
   @UseInterceptors(
+    new DateCheckUploadCleanupInterceptor(),
     FileFieldsInterceptor(
       dateCheckImageUploadFields,
       productionOrderDateCheckUploadOptions,
@@ -2268,22 +2269,17 @@ export class ProductionOrdersController {
     const uploadedImages = getUploadedDateCheckImages(uploadedFiles);
 
     if (uploadedImages.length > MAX_DATE_CHECK_IMAGE_COUNT) {
-      await removeUploadedDateCheckFiles(uploadedImages);
       throw new BadRequestException(
         `images cannot exceed ${MAX_DATE_CHECK_IMAGE_COUNT} files`,
       );
     }
 
-    try {
-      return await this.productionOrderDateChecksService.addImages(
-        checkId,
-        getDateCheckImagePaths(uploadedImages),
-        req.user,
-      );
-    } catch (error) {
-      await removeUploadedDateCheckFiles(uploadedImages);
-      throw error;
-    }
+    await publishDateCheckFiles(uploadedImages);
+    return await this.productionOrderDateChecksService.addImages(
+      checkId,
+      getDateCheckImagePaths(uploadedImages),
+      req.user,
+    );
   }
 
   @Permissions(PRODUCTION_ORDER_DATE_CHECK_PERMISSIONS.DELETE)
@@ -2540,7 +2536,7 @@ export class ProductionOrdersController {
       'Content-Type': productionGuide.mime_type,
     });
 
-    return new StreamableFile(createReadStream(file.filePath));
+    return new StreamableFile(openUploadStream(file));
   }
 
   @Permissions(PRODUCTION_ORDER_PERMISSIONS.UPLOAD_PRODUCTION_GUIDE)
@@ -3661,6 +3657,7 @@ export class ProductionOrdersController {
   @Permissions(PRODUCTION_ORDER_DATE_CHECK_PERMISSIONS.CREATE)
   @Post(':id/date-checks')
   @UseInterceptors(
+    new DateCheckUploadCleanupInterceptor(),
     FileFieldsInterceptor(
       dateCheckRequestFileUploadFields,
       productionOrderDateCheckUploadOptions,
@@ -3672,23 +3669,17 @@ export class ProductionOrdersController {
     @UploadedFiles() uploadedFiles: DateCheckUploadFields | undefined,
     @Request() req: any,
   ) {
-    try {
-      return await this.productionOrderDateChecksService.create(
-        id,
-        createDto,
-        req.user,
-        {
-          requestFilePath: getDateCheckRequestFilePath(
-            uploadedFiles?.request_file?.[0],
-          ),
-        },
-      );
-    } catch (error) {
-      await removeUploadedDateCheckFiles(
-        getUploadedDateCheckFiles(uploadedFiles),
-      );
-      throw error;
-    }
+    await publishDateCheckFiles(getUploadedDateCheckFiles(uploadedFiles));
+    return await this.productionOrderDateChecksService.create(
+      id,
+      createDto,
+      req.user,
+      {
+        requestFilePath: getDateCheckRequestFilePath(
+          uploadedFiles?.request_file?.[0],
+        ),
+      },
+    );
   }
 
   @Permissions(PRODUCTION_ORDER_PERMISSIONS.READ)

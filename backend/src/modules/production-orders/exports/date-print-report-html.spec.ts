@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { renderDatePrintHtml } from './date-print-report-html';
 import { ProductionOrderPdfRendererService } from './production-order-pdf-renderer.service';
 import { chromium } from 'playwright';
@@ -29,7 +30,7 @@ describe('date print PDF template', () => {
     expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
   }, 60000);
   it('embeds the illustration instead of loading an authenticated URL in Chromium', async () => {
-    const spy = jest.spyOn(imageFiles, 'resolveDatePrintTemplateImageFile').mockResolvedValue({ filePath: path.join(process.cwd(), 'templates/batch-report/logo.png'), contentType: 'image/png' });
+    const spy = jest.spyOn(imageFiles, 'resolveDatePrintTemplateImageFile').mockResolvedValue({ bytes: readFileSync(path.join(process.cwd(), 'templates/batch-report/logo.png')), contentType: 'image/png' });
     try {
       const html = await renderDatePrintHtml(order, { ...template, image_path: '/items/date-print-templates/images/example.png' });
       expect(html).toContain('<div class="illustration"><img src="data:image/png;base64,');

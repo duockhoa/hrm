@@ -50,7 +50,7 @@ export async function renderDatePrintHtml(
       throw new BadRequestException(
         'Không tìm thấy ảnh minh họa của biểu mẫu in date.',
       );
-    const image = await sharp(file.filePath)
+    const image = await sharp(file.bytes)
       .rotate()
       .resize({
         width: 1800,

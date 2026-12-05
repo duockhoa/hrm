@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -46,6 +47,8 @@ const datePrintTemplateInclude = {
 
 @Injectable()
 export class DatePrintTemplatesService {
+  private readonly logger = new Logger(DatePrintTemplatesService.name);
+
   constructor(private readonly prismaService: PrismaService) {}
 
   async findAll() {
@@ -148,13 +151,13 @@ export class DatePrintTemplatesService {
   async uploadImage(id: number, imagePath: string) {
     const template = await this.findById(id);
     const updatedTemplate = await this.prismaService.datePrintTemplates.update({
-      where: { id },
+      where: { id, image_path: template.image_path },
       data: { image_path: imagePath },
       include: datePrintTemplateInclude,
     });
 
     if (template.image_path && template.image_path !== imagePath) {
-      await removeDatePrintTemplateImageByPath(template.image_path);
+      await this.removeUnreferencedImage(template.image_path);
     }
 
     return updatedTemplate;
@@ -167,21 +170,37 @@ export class DatePrintTemplatesService {
     }
 
     const updatedTemplate = await this.prismaService.datePrintTemplates.update({
-      where: { id },
+      where: { id, image_path: template.image_path },
       data: { image_path: null },
       include: datePrintTemplateInclude,
     });
-    await removeDatePrintTemplateImageByPath(template.image_path);
+    await this.removeUnreferencedImage(template.image_path);
 
     return updatedTemplate;
   }
 
   async delete(id: number) {
     const template = await this.findById(id);
-    await this.prismaService.datePrintTemplates.delete({ where: { id } });
-    await removeDatePrintTemplateImageByPath(template.image_path);
+    await this.prismaService.datePrintTemplates.delete({
+      where: { id, image_path: template.image_path },
+    });
+    await this.removeUnreferencedImage(template.image_path);
 
     return template;
+  }
+
+  private async removeUnreferencedImage(imagePath: string | null) {
+    if (!imagePath) return;
+
+    try {
+      const reference = await this.prismaService.datePrintTemplates.findFirst({
+        where: { image_path: imagePath },
+        select: { id: true },
+      });
+      if (!reference) await removeDatePrintTemplateImageByPath(imagePath);
+    } catch (error) {
+      this.logger.error(`Could not clean up date print image ${imagePath}`, error);
+    }
   }
 
   private normalizeUpdateData(dto: UpdateDatePrintTemplateDto) {

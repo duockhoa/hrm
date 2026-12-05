@@ -1,9 +1,14 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, Logger } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { mkdirSync } from 'fs';
-import { stat, unlink } from 'fs/promises';
+import { readFile, stat, unlink } from 'fs/promises';
+import { tmpdir } from 'node:os';
+import { diskStorage } from 'multer';
+import { uploadStorage, usesR2UploadStorage } from '../../common/storage/upload-storage';
 import { basename, extname, join, resolve, sep } from 'path';
 import {
+  createImageThumbnail,
+  getImageThumbnailPath,
   removeImageAndThumbnail,
   resolvePreferredImageFile,
   thumbnailDiskStorage,
@@ -19,10 +24,13 @@ export const PRODUCTION_ORDER_DATE_CHECK_IMAGE_ROUTE =
 export const PRODUCTION_ORDER_DATE_CHECK_REQUEST_FILE_ROUTE =
   '/production-orders/date-checks/request-files';
 
+const DATE_CHECK_UPLOAD_PREFIX = 'production-order-date-checks';
+const logger = new Logger('ProductionOrderDateCheckStorage');
+
 const PRODUCTION_ORDER_DATE_CHECK_UPLOAD_DIR = join(
   process.cwd(),
   'uploads',
-  'production-order-date-checks',
+  DATE_CHECK_UPLOAD_PREFIX,
 );
 export const PRODUCTION_ORDER_DATE_CHECK_IMAGE_UPLOAD_DIR = join(
   PRODUCTION_ORDER_DATE_CHECK_UPLOAD_DIR,
@@ -155,21 +163,36 @@ const isAllowedRequestFile = (file: Express.Multer.File) =>
   REQUEST_FILE_EXTENSIONS_BY_MIME_TYPE.has(file.mimetype) ||
   REQUEST_FILE_MIME_TYPES_BY_EXTENSION.has(getRequestFileExtension(file));
 
+const localStorage = thumbnailDiskStorage(
+  {
+    destination: (_req, file, callback) => {
+      ensureProductionOrderDateCheckUploadDirs();
+      callback(null, getUploadDestination(file.fieldname));
+    },
+    filename: (_req, file, callback) => {
+      callback(null, getDateCheckUploadStoredFilename(file));
+    },
+  },
+  { shouldCreateThumbnail: (file) => file.fieldname !== 'request_file' },
+);
+
+const stagingStorage = diskStorage({
+  destination: tmpdir(),
+  filename: (_req, file, callback) => {
+    callback(null, getDateCheckUploadStoredFilename(file));
+  },
+});
+
+const getMulterStorage = () =>
+  usesR2UploadStorage() ? stagingStorage : localStorage;
+
 export const productionOrderDateCheckUploadOptions = {
-  storage: thumbnailDiskStorage(
-    {
-      destination: (_req, file, callback) => {
-        ensureProductionOrderDateCheckUploadDirs();
-        callback(null, getUploadDestination(file.fieldname));
-      },
-      filename: (_req, file, callback) => {
-        callback(null, getDateCheckUploadStoredFilename(file));
-      },
-    },
-    {
-      shouldCreateThumbnail: (file) => file.fieldname !== 'request_file',
-    },
-  ),
+  storage: {
+    _handleFile: (...args: Parameters<typeof localStorage._handleFile>) =>
+      getMulterStorage()._handleFile(...args),
+    _removeFile: (...args: Parameters<typeof localStorage._removeFile>) =>
+      getMulterStorage()._removeFile(...args),
+  },
   fileFilter: (_req, file, callback) => {
     if (file.fieldname === 'request_file') {
       if (!isAllowedRequestFile(file)) {
@@ -229,8 +252,7 @@ const getSafeFilename = (filename: string) => {
     normalizedFilename === '' ||
     normalizedFilename === '.' ||
     normalizedFilename === '..' ||
-    normalizedFilename.includes('/') ||
-    normalizedFilename.includes('\\') ||
+    /[/\\:\x00-\x1f]/.test(normalizedFilename) ||
     basename(normalizedFilename) !== normalizedFilename
   ) {
     return null;
@@ -247,7 +269,7 @@ const getStoredFilename = (
     return null;
   }
 
-  return getSafeFilename(basename(filePath));
+  return getSafeFilename(filePath.slice(route.length + 1));
 };
 
 const getResolvedFilePath = (filename: string, uploadDir: string) => {
@@ -310,106 +332,134 @@ export const getDateCheckRequestFileLookupPaths = (filename: string) => {
     : [];
 };
 
+const getImageKey = (filename: string) =>
+  `${DATE_CHECK_UPLOAD_PREFIX}/images/${filename}`;
+const getRequestFileKey = (filename: string) =>
+  `${DATE_CHECK_UPLOAD_PREFIX}/request-files/${filename}`;
+
+const getContentType = (filename: string, mimeTypes: Map<string, string>) =>
+  mimeTypes.get(extname(filename).toLowerCase()) ?? 'application/octet-stream';
+
+async function openCloudFile(key: string, contentType: string) {
+  const object = await uploadStorage.openR2(key);
+  return object && { ...object, contentType };
+}
+
 export const resolveDateCheckImageFile = async (
   filename: string,
   original = false,
 ) => {
-  const imageFile = await resolveStoredFile(
-    filename,
-    PRODUCTION_ORDER_DATE_CHECK_IMAGE_UPLOAD_DIR,
-    IMAGE_MIME_TYPES_BY_EXTENSION,
-  );
+  const safeFilename = getSafeFilename(filename);
+  if (!safeFilename) return null;
 
-  return imageFile
-    ? resolvePreferredImageFile(imageFile.filePath, imageFile.contentType, {
-        preferThumbnail: !original,
-      })
+  const filePath = getResolvedFilePath(safeFilename, PRODUCTION_ORDER_DATE_CHECK_IMAGE_UPLOAD_DIR);
+  return filePath
+    ? resolvePreferredImageFile(
+        filePath,
+        getContentType(safeFilename, IMAGE_MIME_TYPES_BY_EXTENSION),
+        { preferThumbnail: !original },
+      )
     : null;
 };
 
-export const resolveDateCheckRequestFile = (filename: string) =>
-  resolveStoredFile(
-    filename,
+export async function resolveDateCheckRequestFile(filename: string) {
+  const safeFilename = getSafeFilename(filename);
+  if (!safeFilename) return null;
+
+  if (usesR2UploadStorage()) {
+    const file = await openCloudFile(
+      getRequestFileKey(safeFilename),
+      getContentType(safeFilename, REQUEST_FILE_MIME_TYPES_BY_EXTENSION),
+    );
+    if (file) return file;
+  }
+
+  return resolveStoredFile(
+    safeFilename,
     PRODUCTION_ORDER_DATE_CHECK_REQUEST_FILE_UPLOAD_DIR,
     REQUEST_FILE_MIME_TYPES_BY_EXTENSION,
   );
+}
 
-export const removeUploadedDateCheckFile = async (
-  file?: Express.Multer.File,
-) => {
-  if (!file?.path) {
-    return;
-  }
+export async function publishDateCheckFiles(files: Express.Multer.File[]) {
+  if (!usesR2UploadStorage()) return;
 
-  if (file.destination === PRODUCTION_ORDER_DATE_CHECK_IMAGE_UPLOAD_DIR) {
+  for (const file of files) {
+    if (file.fieldname === 'request_file') {
+      await uploadStorage.write(
+        getRequestFileKey(file.filename),
+        await readFile(file.path),
+        getContentType(file.filename, REQUEST_FILE_MIME_TYPES_BY_EXTENSION),
+      );
+      await unlink(file.path);
+      continue;
+    }
+
+    const thumbnailPath = await createImageThumbnail(file.path).catch(() => {
+      throw new BadRequestException('Invalid or corrupt image');
+    });
+    const key = getImageKey(file.filename);
+    await uploadStorage.write(key, await readFile(file.path), file.mimetype);
+    await uploadStorage.write(
+      getImageThumbnailPath(key),
+      await readFile(thumbnailPath),
+      'image/webp',
+    );
     await removeImageAndThumbnail(file.path);
+  }
+}
+
+async function cleanupCloudKeys(keys: string[]) {
+  if (!usesR2UploadStorage()) return;
+
+  await Promise.all(keys.map(async (key) => {
+    try {
+      await uploadStorage.remove(key);
+    } catch (error) {
+      logger.error(`Could not clean up date check object ${key}`, error);
+    }
+  }));
+}
+
+export const removeUploadedDateCheckFile = async (file?: Express.Multer.File) => {
+  if (!file?.path) return;
+
+  if (file.fieldname === 'request_file') {
+    await unlink(file.path).catch(() => undefined);
+    await cleanupCloudKeys([getRequestFileKey(file.filename)]);
     return;
   }
 
-  await unlink(file.path).catch(() => undefined);
+  await removeImageAndThumbnail(file.path);
+  const key = getImageKey(file.filename);
+  await cleanupCloudKeys([key, getImageThumbnailPath(key)]);
 };
 
-export const removeUploadedDateCheckFiles = async (
-  files?: Express.Multer.File[],
-) => {
-  await Promise.all(
-    files?.map((file) => removeUploadedDateCheckFile(file)) ?? [],
-  );
+export const removeUploadedDateCheckFiles = async (files?: Express.Multer.File[]) => {
+  await Promise.all(files?.map(removeUploadedDateCheckFile) ?? []);
 };
 
-const removeStoredFile = async (
-  storedPath: string | null | undefined,
-  route: string,
-  uploadDir: string,
-) => {
-  const filename = getStoredFilename(storedPath, route);
+export async function removeStoredDateCheckRequestFile(requestFilePath?: string | null) {
+  const filename = getStoredFilename(requestFilePath, PRODUCTION_ORDER_DATE_CHECK_REQUEST_FILE_ROUTE);
+  if (!filename) return;
+  const filePath = getResolvedFilePath(filename, PRODUCTION_ORDER_DATE_CHECK_REQUEST_FILE_UPLOAD_DIR);
 
-  if (!filename) {
-    return;
-  }
+  if (filePath) await unlink(filePath).catch(() => undefined);
+  await cleanupCloudKeys([getRequestFileKey(filename)]);
+}
 
-  const filePath = getResolvedFilePath(filename, uploadDir);
+export async function removeStoredDateCheckImage(imagePath?: string | null) {
+  const filename = getStoredFilename(imagePath, PRODUCTION_ORDER_DATE_CHECK_IMAGE_ROUTE);
+  if (!filename) return;
+  const filePath = getResolvedFilePath(filename, PRODUCTION_ORDER_DATE_CHECK_IMAGE_UPLOAD_DIR);
 
-  if (!filePath) {
-    return;
-  }
-
-  await unlink(filePath).catch(() => undefined);
-};
-
-export const removeStoredDateCheckRequestFile = (
-  requestFilePath?: string | null,
-) =>
-  removeStoredFile(
-    requestFilePath,
-    PRODUCTION_ORDER_DATE_CHECK_REQUEST_FILE_ROUTE,
-    PRODUCTION_ORDER_DATE_CHECK_REQUEST_FILE_UPLOAD_DIR,
-  );
-
-const removeStoredDateCheckImageFile = async (imagePath?: string | null) => {
-  const filename = getStoredFilename(
-    imagePath,
-    PRODUCTION_ORDER_DATE_CHECK_IMAGE_ROUTE,
-  );
-  const filePath = filename
-    ? getResolvedFilePath(
-        filename,
-        PRODUCTION_ORDER_DATE_CHECK_IMAGE_UPLOAD_DIR,
-      )
-    : null;
-
-  if (filePath) {
-    await removeImageAndThumbnail(filePath);
-  }
-};
-
-export const removeStoredDateCheckImage = (imagePath?: string | null) =>
-  removeStoredDateCheckImageFile(imagePath);
+  if (filePath) await removeImageAndThumbnail(filePath);
+  const key = getImageKey(filename);
+  await cleanupCloudKeys([key, getImageThumbnailPath(key)]);
+}
 
 export const removeStoredDateCheckImages = async (
   imagePaths?: Array<string | null | undefined>,
 ) => {
-  await Promise.all(
-    imagePaths?.map((imagePath) => removeStoredDateCheckImage(imagePath)) ?? [],
-  );
+  await Promise.all(imagePaths?.map(removeStoredDateCheckImage) ?? []);
 };

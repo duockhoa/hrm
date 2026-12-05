@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import PizZip from 'pizzip';
 import path from 'node:path';
 import {
@@ -114,7 +115,7 @@ describe('date print Word export', () => {
     jest
       .mocked(resolveDatePrintTemplateImageFile)
       .mockResolvedValue({
-        filePath: path.join(process.cwd(), 'templates/batch-report/logo.png'),
+        bytes: readFileSync(path.join(process.cwd(), 'templates/batch-report/logo.png')),
         contentType: 'image/png',
       });
     const output = await exportDatePrint(order, {

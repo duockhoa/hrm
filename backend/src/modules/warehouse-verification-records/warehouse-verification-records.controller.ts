@@ -27,7 +27,7 @@ import {
 import { FilesInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiConsumes, ApiTags } from '@nestjs/swagger';
 import type { Request as ExpressRequest, Response } from 'express';
-import { createReadStream } from 'node:fs';
+import { openUploadStream } from 'src/common/storage/upload-storage';
 import { jwtAuthGuard } from 'src/guards/jwt-auth.guard';
 import { NetworkPolicyGuard } from 'src/guards/network-policy.guard';
 import { PrismaService } from 'src/prisma.service';
@@ -297,7 +297,7 @@ export class WarehouseVerificationRecordsController {
       'Cache-Control': 'private, no-store',
       'X-Content-Type-Options': 'nosniff',
     });
-    return new StreamableFile(createReadStream(file.filePath), {
+    return new StreamableFile(openUploadStream(file), {
       type: file.contentType,
       length: file.size,
     });

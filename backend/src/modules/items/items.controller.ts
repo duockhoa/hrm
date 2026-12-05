@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  Logger,
   Body,
   Controller,
   Delete,
@@ -18,7 +19,6 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { createReadStream } from 'fs';
 import type { Response } from 'express';
 import { Permissions } from 'src/decorators/permissions.decorator';
 import { jwtAuthGuard } from 'src/guards/jwt-auth.guard';
@@ -27,6 +27,7 @@ import { NetworkPolicyGuard } from 'src/guards/network-policy.guard';
 import {
   datePrintTemplateImageUploadOptions,
   getDatePrintTemplateImagePath,
+  publishDatePrintTemplateImage,
   removeUploadedDatePrintTemplateImage,
 } from './date-print-template-image-upload.config';
 import { DATE_PRINT_TEMPLATE_PERMISSIONS } from './date-print-templates.permissions';
@@ -169,10 +170,10 @@ export class ItemsController {
 
     response.set({
       'Cache-Control': 'private, max-age=300',
-      'Content-Length': imageFile.size,
+      'Content-Length': imageFile.bytes.length,
       'Content-Type': imageFile.contentType,
     });
-    return new StreamableFile(createReadStream(imageFile.filePath));
+    return new StreamableFile(imageFile.bytes);
   }
 
   @Get('date-print-templates/:templateId')
@@ -206,12 +207,15 @@ export class ItemsController {
     }
 
     try {
+      await publishDatePrintTemplateImage(image);
       return await this.datePrintTemplatesService.uploadImage(
         templateId,
         getDatePrintTemplateImagePath(image)!,
       );
     } catch (error) {
-      await removeUploadedDatePrintTemplateImage(image);
+      await removeUploadedDatePrintTemplateImage(image).catch((cleanupError) => {
+        Logger.error(cleanupError, ItemsController.name);
+      });
       throw error;
     }
   }

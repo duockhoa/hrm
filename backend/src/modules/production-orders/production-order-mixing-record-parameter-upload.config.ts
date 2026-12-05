@@ -3,7 +3,7 @@ import { randomUUID } from 'crypto';
 import { mkdirSync } from 'fs';
 import { basename, extname, join, resolve, sep } from 'path';
 import {
-  removeImageAndThumbnail,
+  removeStoredImageAndThumbnail,
   resolvePreferredImageFile,
   thumbnailDiskStorage,
 } from '../../common/utils/image-thumbnail.util';
@@ -132,7 +132,7 @@ export const resolveProductionOrderMixingRecordParameterImageFile = async (
 export const removeUploadedProductionOrderMixingRecordParameterImage = async (
   file?: Express.Multer.File,
 ) => {
-  if (file?.path) await removeImageAndThumbnail(file.path);
+  if (file?.path) await removeStoredImageAndThumbnail(file.path);
 };
 
 export const removeProductionOrderMixingRecordParameterImageByPath = async (
@@ -149,5 +149,5 @@ export const removeProductionOrderMixingRecordParameterImageByPath = async (
     PRODUCTION_ORDER_MIXING_RECORD_PARAMETER_IMAGE_ROUTE.length + 1,
   );
   const filePath = getResolvedFilePath(filename);
-  if (filePath) await removeImageAndThumbnail(filePath);
+  if (filePath) await removeStoredImageAndThumbnail(filePath);
 };

@@ -3,7 +3,8 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { ProductionOrderPdfRendererService } from '../production-orders/exports/production-order-pdf-renderer.service';
-import { findVerificationImage } from './verification-image-files';
+import { readUploadFile } from '../../common/storage/upload-storage';
+import { findVerificationImage, VERIFICATION_IMAGE_DIR } from './verification-image-files';
 import {
   formatReceiptDefectRate,
   receiptDefectLabels,
@@ -56,7 +57,7 @@ async function evidenceImage(storageKey: string) {
     (await findVerificationImage(storageKey, true));
   if (!file) return '';
   try {
-    const image = await sharp(file.filePath)
+    const image = await sharp(await readUploadFile(file, VERIFICATION_IMAGE_DIR))
       .rotate()
       .resize({
         width: 1400,

@@ -1,8 +1,8 @@
 import { BadRequestException } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { mkdirSync } from 'fs';
-import { stat, unlink } from 'fs/promises';
-import { diskStorage } from 'multer';
+import { removeUploadFile, resolveUploadFile } from '../../common/storage/upload-storage';
+import { uploadDiskStorage } from '../../common/utils/image-thumbnail.util';
 import { basename, extname, join, resolve, sep } from 'path';
 
 export const PRODUCTION_ORDER_PRODUCTION_GUIDE_ROUTE =
@@ -78,7 +78,7 @@ const getStoredFilename = (filePath?: string | null) => {
 };
 
 export const productionOrderProductionGuideUploadOptions = {
-  storage: diskStorage({
+  storage: uploadDiskStorage({
     destination: (_req, _file, callback) => {
       mkdirSync(PRODUCTION_ORDER_PRODUCTION_GUIDE_UPLOAD_DIR, {
         recursive: true,
@@ -133,23 +133,14 @@ export const resolveProductionGuideFile = async (filePath?: string | null) => {
     return null;
   }
 
-  const fileStat = await stat(resolvedFilePath).catch(() => null);
-
-  if (!fileStat?.isFile()) {
-    return null;
-  }
-
-  return {
-    filePath: resolvedFilePath,
-    size: fileStat.size,
-  };
+  return resolveUploadFile(resolvedFilePath);
 };
 
 export const removeUploadedProductionGuide = async (
   file?: Express.Multer.File,
 ) => {
   if (file?.path) {
-    await unlink(file.path).catch(() => undefined);
+    await removeUploadFile(file.path);
   }
 };
 
@@ -158,6 +149,6 @@ export const removeStoredProductionGuide = async (filePath?: string | null) => {
   const resolvedFilePath = filename ? getResolvedFilePath(filename) : null;
 
   if (resolvedFilePath) {
-    await unlink(resolvedFilePath).catch(() => undefined);
+    await removeUploadFile(resolvedFilePath);
   }
 };

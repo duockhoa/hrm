@@ -1,6 +1,6 @@
-import fs from 'node:fs/promises';
 import path from 'node:path';
 import sharp from 'sharp';
+import { readUploadFile, resolveUploadFile } from '../../../common/storage/upload-storage';
 
 export type ReportMetadata = {
   appInfo: string;
@@ -59,7 +59,7 @@ export function sectionPage(
   </main>`;
 }
 
-// Embed local uploads; the PDF browser deliberately cannot fetch authenticated URLs.
+// Embed stored uploads; the PDF browser deliberately cannot fetch authenticated URLs.
 export async function imageRow(
   label: string,
   storedPath?: string | null,
@@ -105,13 +105,10 @@ export async function reportImage(
   if (/\.(pdf|docx?|xlsx?|txt|csv)$/i.test(filename))
     return text(`Tệp đính kèm: ${filename}`);
   try {
-    const directory = await fs.realpath(
-      path.join(process.cwd(), 'uploads', routes[route]),
-    );
-    const file = await fs.realpath(path.join(directory, filename));
-    if (!file.startsWith(directory + path.sep))
-      return 'Đường dẫn tệp không hợp lệ';
-    const buffer = await sharp(file)
+    const directory = path.join(process.cwd(), 'uploads', routes[route]);
+    const file = await resolveUploadFile(path.join(directory, filename));
+    if (!file) throw new Error('Stored image not found');
+    const buffer = await sharp(await readUploadFile(file, directory))
       .rotate()
       .resize({
         width: 1400,

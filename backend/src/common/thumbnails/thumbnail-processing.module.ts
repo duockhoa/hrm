@@ -9,10 +9,11 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { APP_INTERCEPTOR } from '@nestjs/core';
-import { mergeMap } from 'rxjs';
+import { catchError, mergeMap } from 'rxjs';
 import { resolve } from 'path';
 import { ThumbnailQueue } from './thumbnail-queue';
 import {
+  cleanupPublishedUploads,
   ThumbnailUploadRequest,
   UPLOADED_THUMBNAIL_SOURCES,
 } from '../utils/image-thumbnail.util';
@@ -76,6 +77,10 @@ export class ThumbnailUploadInterceptor implements NestInterceptor {
     if (context.getType() !== 'http') return next.handle();
     const request = context.switchToHttp().getRequest<ThumbnailUploadRequest>();
     return next.handle().pipe(
+      catchError(async (error: unknown) => {
+        await cleanupPublishedUploads(request);
+        throw error;
+      }),
       mergeMap(async (response: unknown) => {
         const paths = request[UPLOADED_THUMBNAIL_SOURCES];
         if (paths?.length) await this.processing.enqueue(paths);

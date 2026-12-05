@@ -3,7 +3,7 @@ import { randomUUID } from 'crypto';
 import { mkdirSync } from 'fs';
 import { basename, extname, join, resolve, sep } from 'path';
 import {
-  removeImageAndThumbnail,
+  removeStoredImageAndThumbnail,
   resolvePreferredImageFile,
   thumbnailDiskStorage,
 } from '../../common/utils/image-thumbnail.util';
@@ -159,7 +159,7 @@ export const removeUploadedEquipmentMonitoringRecordImages = async (
   files?: Express.Multer.File[],
 ) => {
   await Promise.all(
-    files?.map((file) => removeImageAndThumbnail(file.path)) ?? [],
+    files?.map((file) => removeStoredImageAndThumbnail(file.path)) ?? [],
   );
 };
 
@@ -172,6 +172,6 @@ export const removeStoredEquipmentMonitoringRecordImage = async (
 
   const filePath = getResolvedFilePath(basename(imagePath));
   if (filePath) {
-    await removeImageAndThumbnail(filePath);
+    await removeStoredImageAndThumbnail(filePath);
   }
 };

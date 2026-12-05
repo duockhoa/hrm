@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { readFile, realpath } from 'fs/promises';
-import { join, resolve, sep } from 'path';
+import { readFile } from 'fs/promises';
+import { join } from 'path';
+import { readUploadFile } from '../../common/storage/upload-storage';
 import sharp from 'sharp';
 import { EMAIL_TYPE_CODES } from '../email-settings/constants/email-settings.constants';
 import { EmailSettingsService } from '../email-settings/email-settings.service';
@@ -95,14 +96,8 @@ export class ProductionOrderDeviationNotificationService {
         ? await resolveDeviationImageFile(filename, true)
         : null;
       if (!storedFile) throw new Error('Stored image not found');
-      const directory = await realpath(
-        resolve(PRODUCTION_ORDER_DEVIATION_UPLOAD_DIR),
-      );
-      const filePath = await realpath(storedFile.filePath);
-      if (!filePath.startsWith(`${directory}${sep}`))
-        throw new Error('Invalid image path');
-
-      const buffer = await sharp(filePath)
+      const source = await readUploadFile(storedFile, PRODUCTION_ORDER_DEVIATION_UPLOAD_DIR);
+      const buffer = await sharp(source)
         .rotate()
         .resize({
           width: 1200,

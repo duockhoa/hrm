@@ -126,7 +126,7 @@ export async function exportDatePrint(
       throw new BadRequestException(
         'Không tìm thấy ảnh minh họa của biểu mẫu in date.',
       );
-    const { data: image, info } = await sharp(file.filePath)
+    const { data: image, info } = await sharp(file.bytes)
       .rotate()
       .resize({
         width: 1800,

@@ -17,7 +17,7 @@ import {
 import { FilesInterceptor } from '@nestjs/platform-express';
 import { ApiBody, ApiConsumes, ApiQuery, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
-import { createReadStream } from 'node:fs';
+import { openUploadStream } from 'src/common/storage/upload-storage';
 import { jwtAuthGuard } from 'src/guards/jwt-auth.guard';
 import { WarehouseReceiptReadGuard } from 'src/access/warehouse-receipt-scope';
 import {
@@ -47,7 +47,7 @@ export class WarehouseReceiptAttachmentsController {
       'Content-Type': file.contentType,
       'X-Content-Type-Options': 'nosniff',
     });
-    return new StreamableFile(createReadStream(file.filePath));
+    return new StreamableFile(openUploadStream(file));
   }
 
   @Get(':id/attachments')

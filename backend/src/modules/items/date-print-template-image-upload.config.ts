@@ -1,10 +1,17 @@
 import { BadRequestException } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { mkdirSync } from 'fs';
+import { readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { diskStorage } from 'multer';
+import { readUploadFile, uploadStorage, usesR2UploadStorage } from '../../common/storage/upload-storage';
 import { basename, extname, join, resolve, sep } from 'path';
 import {
   removeImageAndThumbnail,
+  removeStoredImageAndThumbnail,
   resolvePreferredImageFile,
+  createImageThumbnail,
+  getImageThumbnailPath,
   thumbnailDiskStorage,
 } from '../../common/utils/image-thumbnail.util';
 
@@ -68,14 +75,29 @@ const getStoredFilename = (file: ImageUploadFileMetadata) => {
   return `${safeBaseName || 'image'}-${randomUUID()}${extension}`;
 };
 
+const localStorage = thumbnailDiskStorage({
+  destination: (_req, _file, callback) => {
+    mkdirSync(UPLOAD_DIR, { recursive: true });
+    callback(null, UPLOAD_DIR);
+  },
+  filename: (_req, file, callback) => callback(null, getStoredFilename(file)),
+});
+
+const stagingStorage = diskStorage({
+  destination: tmpdir(),
+  filename: (_req, file, callback) => callback(null, getStoredFilename(file)),
+});
+
+const getMulterStorage = () =>
+  usesR2UploadStorage() ? stagingStorage : localStorage;
+
 export const datePrintTemplateImageUploadOptions = {
-  storage: thumbnailDiskStorage({
-    destination: (_req, _file, callback) => {
-      mkdirSync(UPLOAD_DIR, { recursive: true });
-      callback(null, UPLOAD_DIR);
-    },
-    filename: (_req, file, callback) => callback(null, getStoredFilename(file)),
-  }),
+  storage: {
+    _handleFile: (...args: Parameters<typeof localStorage._handleFile>) =>
+      getMulterStorage()._handleFile(...args),
+    _removeFile: (...args: Parameters<typeof localStorage._removeFile>) =>
+      getMulterStorage()._removeFile(...args),
+  },
   fileFilter: (_req, file, callback) => {
     if (!IMAGE_EXTENSIONS_BY_MIME_TYPE.has(file.mimetype)) {
       callback(
@@ -100,8 +122,7 @@ const getResolvedFilePath = (filename: string) => {
     !safeFilename ||
     safeFilename === '.' ||
     safeFilename === '..' ||
-    safeFilename.includes('/') ||
-    safeFilename.includes('\\') ||
+    /[/\\:\x00-\x1f]/.test(safeFilename) ||
     basename(safeFilename) !== safeFilename
   ) {
     return null;
@@ -119,41 +140,61 @@ export const getDatePrintTemplateImageLookupPaths = (filename: string) => {
     : [];
 };
 
-export const resolveDatePrintTemplateImageFile = async (
+const imageKey = (filename: string) =>
+  `date-print-templates/images/${filename.trim()}`;
+
+export async function resolveDatePrintTemplateImageFile(
   filename: string,
   original = false,
-) => {
-  const filePath = getResolvedFilePath(filename);
-  if (!filePath) {
-    return null;
-  }
-
-  return resolvePreferredImageFile(
-    filePath,
-    IMAGE_MIME_TYPES_BY_EXTENSION.get(extname(filename).toLowerCase()) ??
+) {
+  const diskPath = getResolvedFilePath(filename);
+  if (!diskPath) return null;
+  const file = await resolvePreferredImageFile(
+    diskPath,
+    IMAGE_MIME_TYPES_BY_EXTENSION.get(extname(diskPath).toLowerCase()) ??
       'application/octet-stream',
     { preferThumbnail: !original },
   );
-};
+  return file && {
+    bytes: await readUploadFile(file, UPLOAD_DIR),
+    contentType: file.contentType,
+  };
+}
 
-export const removeUploadedDatePrintTemplateImage = async (
-  file?: Express.Multer.File,
-) => {
-  if (file?.path) {
+export async function publishDatePrintTemplateImage(file: Express.Multer.File) {
+  if (!usesR2UploadStorage()) return;
+
+  const key = imageKey(file.filename);
+  const thumbnailKey = getImageThumbnailPath(key);
+  try {
+    const thumbnailPath = await createImageThumbnail(file.path).catch(() => {
+      throw new BadRequestException('Invalid or corrupt image');
+    });
+    const [original, thumbnail] = await Promise.all([
+      readFile(file.path),
+      readFile(thumbnailPath),
+    ]);
+    await uploadStorage.write(key, original, file.mimetype);
+    await uploadStorage.write(thumbnailKey, thumbnail, 'image/webp');
+  } finally {
     await removeImageAndThumbnail(file.path);
   }
-};
+}
 
-export const removeDatePrintTemplateImageByPath = async (
-  imagePath?: string | null,
-) => {
-  if (!imagePath?.startsWith(`${DATE_PRINT_TEMPLATE_IMAGE_ROUTE}/`)) {
-    return;
+export async function removeUploadedDatePrintTemplateImage(
+  file: Express.Multer.File,
+) {
+  if (usesR2UploadStorage()) {
+    await removeDatePrintTemplateImageByPath(getDatePrintTemplateImagePath(file));
+  } else {
+    await removeImageAndThumbnail(file.path);
   }
+}
+
+export async function removeDatePrintTemplateImageByPath(imagePath?: string | null) {
+  if (!imagePath?.startsWith(`${DATE_PRINT_TEMPLATE_IMAGE_ROUTE}/`)) return;
 
   const filename = imagePath.slice(DATE_PRINT_TEMPLATE_IMAGE_ROUTE.length + 1);
-  const filePath = getResolvedFilePath(filename);
-  if (filePath) {
-    await removeImageAndThumbnail(filePath);
-  }
-};
+  const diskPath = getResolvedFilePath(filename);
+  if (diskPath) await removeStoredImageAndThumbnail(diskPath);
+}
