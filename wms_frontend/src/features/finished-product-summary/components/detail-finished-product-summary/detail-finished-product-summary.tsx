@@ -20,6 +20,12 @@ import useSWR, { mutate as mutateGlobal } from "swr";
 import SapProductionReceiptsButton from "./sap-production-receipts-button";
 import CreateSapProductionReceiptButton from "./create-sap-production-receipt-button";
 
+function refreshSummaryList() {
+  void refreshItemCatalog(
+    API_ROUTES.productionOrders.finishedProductSummaries,
+  ).catch(() => {});
+}
+
 type FinishedProductSummaryUser = {
   id?: number | string;
   username?: string | null;
@@ -242,9 +248,7 @@ export default function FinishedProductSummaryDetail({
         );
       await mutate(confirmed, { revalidate: false });
       toast.success("Đã xác nhận tổng kết thành phẩm.");
-      void refreshItemCatalog(
-        API_ROUTES.productionOrders.finishedProductSummaries,
-      ).catch(() => {});
+      refreshSummaryList();
     } catch {
       toast.error("Không thể xác nhận tổng kết thành phẩm. Vui lòng thử lại.");
     } finally {
@@ -375,8 +379,12 @@ export default function FinishedProductSummaryDetail({
                       : current,
                   { revalidate: false },
                 ).catch(() => {});
+                refreshSummaryList();
               }}
-              onConflict={() => void mutate().catch(() => {})}
+              onConflict={() => {
+                void mutate().catch(() => {});
+                refreshSummaryList();
+              }}
               orderLabel={[sapOrderLabel, productionOrder?.item?.item_name]
                 .filter(Boolean)
                 .join(" · ")}

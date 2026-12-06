@@ -85,6 +85,7 @@ type FinishedProductSummary = {
   created_at?: string | null;
   updated_at?: string | null;
   warehouse_confirmed_at?: string | null;
+  sap_production_receipt_number?: number | null;
   warehouseConfirmedBy?: FinishedProductSummaryUser | null;
   productionOrder?: FinishedProductSummaryOrder | null;
   production_order?: FinishedProductSummaryOrder | null;
@@ -143,7 +144,7 @@ const isPyclmSent = (pyclm: FinishedProductSummaryOrder["pyclm"]) => {
   return ["sent", "done", "completed"].includes(status ?? "");
 };
 
-const SUMMARY_COLUMN_COUNT = 13;
+const SUMMARY_COLUMN_COUNT = 14;
 
 function SummaryStatus({ done, label }: { done: boolean; label: string }) {
   return (
@@ -446,6 +447,9 @@ export default function FinishedProductSummariesPage() {
                 <TableHead className="border-r px-3 font-bold text-gray-900">
                   Gửi PYCLM
                 </TableHead>
+                <TableHead className="w-28 border-r px-3 font-bold text-gray-900">
+                  Nhập SAP
+                </TableHead>
                 <TableHead className="border-r px-3 font-bold text-gray-900">
                   NV Kho Xác Nhận
                 </TableHead>
@@ -472,6 +476,8 @@ export default function FinishedProductSummariesPage() {
                       const productionOrder = getProductionOrder(summary);
                       const createdBy = getCreatedBy(summary);
                       const sentPyclm = isPyclmSent(productionOrder?.pyclm);
+                      const enteredSap =
+                        summary.sap_production_receipt_number != null;
                       const rowId = String(summary.id);
                       const orderId = Number(
                         productionOrder?.id ?? summary.production_order_id,
@@ -560,6 +566,12 @@ export default function FinishedProductSummariesPage() {
                             <SummaryStatus
                               done={sentPyclm}
                               label={sentPyclm ? "Đã gửi" : "Chưa gửi"}
+                            />
+                          </TableCell>
+                          <TableCell className="border-r px-3">
+                            <SummaryStatus
+                              done={enteredSap}
+                              label={enteredSap ? "Đã nhập" : "Chưa nhập"}
                             />
                           </TableCell>
                           <TableCell className="border-r px-3">

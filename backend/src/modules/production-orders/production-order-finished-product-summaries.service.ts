@@ -75,6 +75,11 @@ const finishedProductSummaryInclude = {
 
 const finishedProductSummaryListInclude = {
   ...finishedProductSummaryInclude,
+  sapProductionReceiptRequests: {
+    where: { active_summary_id: { not: null } },
+    select: { sap_doc_num: true },
+    take: 1,
+  },
   productionOrder: {
     select: {
       id: true,
@@ -123,10 +128,13 @@ type FinishedProductSummaryListRow =
 const toFinishedProductSummaryListItem = (
   summary: FinishedProductSummaryListRow,
 ) => {
+  const { sapProductionReceiptRequests, ...summaryData } = summary;
   const { samplingRequests, ...productionOrder } = summary.productionOrder;
   const latestSamplingRequest = samplingRequests[0] ?? null;
   return {
-    ...summary,
+    ...summaryData,
+    sap_production_receipt_number:
+      sapProductionReceiptRequests?.[0]?.sap_doc_num ?? null,
     productionOrder: {
       ...productionOrder,
       pyclm: {
@@ -640,14 +648,7 @@ export class ProductionOrderFinishedProductSummariesService {
           where: {
             id: summaryId,
           },
-          include: {
-            ...finishedProductSummaryListInclude,
-            sapProductionReceiptRequests: {
-              where: { active_summary_id: summaryId },
-              select: { sap_doc_num: true },
-              take: 1,
-            },
-          },
+          include: finishedProductSummaryListInclude,
         },
       );
 
@@ -655,26 +656,7 @@ export class ProductionOrderFinishedProductSummariesService {
       throw new NotFoundException('Finished product summary not found');
     }
 
-    const { sapProductionReceiptRequests = [], ...summaryData } = summary;
-    const { samplingRequests, ...productionOrder } = summary.productionOrder;
-    const latestSamplingRequest = samplingRequests[0] ?? null;
-
-    return {
-      ...summaryData,
-      sap_production_receipt_number:
-        sapProductionReceiptRequests[0]?.sap_doc_num ?? null,
-      productionOrder: {
-        ...productionOrder,
-        pyclm: {
-          isSent: latestSamplingRequest?.status === 'sent',
-          status: latestSamplingRequest?.status ?? null,
-          googleDocUrl: latestSamplingRequest?.google_doc_url ?? null,
-          sentAt: latestSamplingRequest?.sent_at ?? null,
-          location: latestSamplingRequest?.location ?? null,
-          sender: latestSamplingRequest?.sender ?? null,
-        },
-      },
-    };
+    return toFinishedProductSummaryListItem(summary);
   }
 
   async findAllByProductionOrder(productionOrderId: number) {

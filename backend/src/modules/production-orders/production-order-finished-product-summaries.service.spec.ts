@@ -513,6 +513,7 @@ describe('ProductionOrderFinishedProductSummariesService', () => {
       {
         id: 2,
         production_order_id: 2032,
+        sapProductionReceiptRequests: [{ sap_doc_num: 1875 }],
         productionOrder: {
           id: 2032,
           samplingRequests: [
@@ -536,6 +537,7 @@ describe('ProductionOrderFinishedProductSummariesService', () => {
       {
         id: 2,
         production_order_id: 2032,
+        sap_production_receipt_number: 1875,
         productionOrder: {
           id: 2032,
           pyclm: {
@@ -653,8 +655,16 @@ describe('ProductionOrderFinishedProductSummariesService', () => {
   it('pages unfiltered rows in the database and counts the same scoped model', async () => {
     prismaService.productionOrderFinishedProductSummaries.findMany.mockResolvedValue(
       [
-        { id: 3, productionOrder: { samplingRequests: [] } },
-        { id: 2, productionOrder: { samplingRequests: [] } },
+        {
+          id: 3,
+          sapProductionReceiptRequests: [{ sap_doc_num: null }],
+          productionOrder: { samplingRequests: [] },
+        },
+        {
+          id: 2,
+          sapProductionReceiptRequests: [],
+          productionOrder: { samplingRequests: [] },
+        },
       ],
     );
     prismaService.productionOrderFinishedProductSummaries.count.mockResolvedValue(
@@ -663,6 +673,10 @@ describe('ProductionOrderFinishedProductSummariesService', () => {
     const result = await service.findPage({ page: 2, limit: 2 });
     expect(result).toMatchObject({ total: 5, page: 2, limit: 2 });
     expect(result.data.map((row) => row.id)).toEqual([3, 2]);
+    expect(result.data.map((row) => row.sap_production_receipt_number)).toEqual([
+      null,
+      null,
+    ]);
     expect(
       prismaService.productionOrderFinishedProductSummaries.findMany,
     ).toHaveBeenCalledWith(
@@ -670,6 +684,13 @@ describe('ProductionOrderFinishedProductSummariesService', () => {
         skip: 2,
         take: 2,
         orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+        include: expect.objectContaining({
+          sapProductionReceiptRequests: {
+            where: { active_summary_id: { not: null } },
+            select: { sap_doc_num: true },
+            take: 1,
+          },
+        }),
       }),
     );
     expect(
