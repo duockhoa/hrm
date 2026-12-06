@@ -1,5 +1,5 @@
 "use client";
-import { SearchIcon } from "lucide-react";
+import { SearchIcon, XIcon } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useSWRConfig } from "swr";
@@ -53,6 +53,8 @@ function SearchInput({ searchScopePath }: { searchScopePath: string }) {
   );
   const setSearch = useSearchStore((state) => state.setSearch);
   const [draft, setDraft] = useState(search);
+  const inputValue = isApiSearch ? draft : search;
+  const hasSearch = inputValue.length > 0;
 
   useEffect(() => {
     if (!isApiSearch || draft.trim() === search.trim()) return;
@@ -97,16 +99,27 @@ function SearchInput({ searchScopePath }: { searchScopePath: string }) {
         aria-label="Tìm kiếm"
         maxLength={isConnectionHistory ? 100 : isApiSearch ? 200 : undefined}
         className="rounded-full  md:w-40 w-0 focus:w-40  md:focus:w-100 focus:ring-0 focus-visible:ring-0 transition-all duration-300 ease-in-out pr-8"
-        value={isApiSearch ? draft : search}
+        value={inputValue}
         onChange={(e) => handleSearchChange(e.target.value)}
         ref={ref}
       />
       <button
-        type="submit"
-        aria-label="Tìm kiếm"
-        className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full text-gray-400 hover:text-gray-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
+        type={hasSearch ? "button" : "submit"}
+        aria-label={hasSearch ? "Xóa từ khóa tìm kiếm" : "Tìm kiếm"}
+        className="absolute right-1 top-1/2 flex size-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-gray-400 hover:text-gray-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
+        onClick={() => {
+          if (!hasSearch) return;
+
+          setDraft("");
+          setSearch(searchScopePath, "");
+          ref.current?.focus();
+        }}
       >
-        <SearchIcon className="size-5" />
+        {hasSearch ? (
+          <XIcon aria-hidden="true" size={16} />
+        ) : (
+          <SearchIcon aria-hidden="true" className="size-5" />
+        )}
       </button>
     </form>
   );

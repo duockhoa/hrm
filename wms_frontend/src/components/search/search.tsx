@@ -1,5 +1,5 @@
 "use client";
-import { SearchIcon } from "lucide-react";
+import { SearchIcon, XIcon } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useRef } from "react";
 import { Input } from "@/components/ui/input";
@@ -14,6 +14,7 @@ export default function Search() {
     (state) => state.searchByPath[searchScopePath] ?? "",
   );
   const setSearch = useSearchStore((state) => state.setSearch);
+  const hasSearch = search.length > 0;
 
   const handleSearchChange = (value: string) => {
     setSearch(searchScopePath, value);
@@ -29,12 +30,21 @@ export default function Search() {
         onChange={(e) => handleSearchChange(e.target.value)}
         ref={ref}
       />
-      <SearchIcon
-        className="text-gray-400 absolute right-2 top-1/2 transform -translate-y-1/2"
+      <button
+        type="button"
+        aria-label={hasSearch ? "Xóa từ khóa tìm kiếm" : "Tìm kiếm"}
+        className="absolute right-1.5 top-1/2 flex size-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-gray-400 hover:text-gray-600"
         onClick={() => {
+          if (hasSearch) handleSearchChange("");
           ref.current?.focus();
         }}
-      />
+      >
+        {hasSearch ? (
+          <XIcon aria-hidden="true" size={16} />
+        ) : (
+          <SearchIcon aria-hidden="true" />
+        )}
+      </button>
     </div>
   );
 }
