@@ -31,8 +31,6 @@ type FinishedProductSummaryUser = {
   username?: string | null;
   name?: string | null;
   email?: string | null;
-  department?: string | null;
-  position?: string | null;
 };
 
 type FinishedProductSummaryPyclm = {
@@ -71,7 +69,6 @@ type FinishedProductSummary = {
   total_quantity?: number | string | null;
   created_by_id?: number | string | null;
   created_at?: string | null;
-  updated_at?: string | null;
   warehouse_confirmed_at?: string | null;
   sap_production_receipt_number?: number | null;
   warehouseConfirmedBy?: FinishedProductSummaryUser | null;
@@ -517,20 +514,6 @@ export default function FinishedProductSummaryDetail({
           value={formatDateTime(pyclm?.sentAt)}
         />
         <FieldDisplay lable="Người nhập" value={userLabel} />
-        <FieldDisplay
-          lable="Bộ phận"
-          value={formatText(createdBy?.department)}
-        />
-        <FieldDisplay lable="Chức vụ" value={formatText(createdBy?.position)} />
-        <FieldDisplay lable="Email" value={formatText(createdBy?.email)} />
-        <FieldDisplay
-          lable="Ngày tạo"
-          value={formatDateTime(data.created_at)}
-        />
-        <FieldDisplay
-          lable="Ngày cập nhật"
-          value={formatDateTime(data.updated_at)}
-        />
       </div>
     </div>
   );
