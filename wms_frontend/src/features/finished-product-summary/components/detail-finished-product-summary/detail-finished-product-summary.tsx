@@ -48,6 +48,7 @@ type FinishedProductSummaryOrder = {
   id?: number | string | null;
   item_code?: string | null;
   production_order_code?: string | null;
+  status?: string | null;
   lot_no?: string | null;
   warehouse?: string | null;
   date_manufacture?: string | null;
@@ -125,6 +126,25 @@ const formatText = (value: string | number | null | undefined) => {
   }
 
   return String(value);
+};
+
+const productionOrderStatusLabels = new Map([
+  ["planned", "Đã lên kế hoạch"],
+  ["p", "Đã lên kế hoạch"],
+  ["released", "Đã phát hành"],
+  ["r", "Đã phát hành"],
+  ["closed", "Đã đóng"],
+  ["l", "Đã đóng"],
+  ["cancelled", "Đã hủy"],
+  ["c", "Đã hủy"],
+]);
+
+const formatProductionOrderStatus = (value: string | null | undefined) => {
+  const status = value?.trim();
+  if (!status) return "Chưa rõ";
+
+  const key = status.toLowerCase().replace(/^(bopos|bopp)/, "");
+  return productionOrderStatusLabels.get(key) ?? status;
 };
 
 const toNumber = (value: string | number | null | undefined) => {
@@ -420,6 +440,10 @@ export default function FinishedProductSummaryDetail({
           value={formatText(
             productionOrder?.production_order_code ?? data.production_order_id,
           )}
+        />
+        <FieldDisplay
+          lable="Trạng thái lệnh"
+          value={formatProductionOrderStatus(productionOrder?.status)}
         />
         <FieldDisplay
           lable="Mã sản phẩm"
