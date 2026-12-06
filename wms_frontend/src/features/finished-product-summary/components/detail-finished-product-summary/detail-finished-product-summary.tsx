@@ -1,7 +1,7 @@
 "use client";
 
 import OpenFormButton from "@/components/button-open-form/button-open-form";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Check, Loader2 } from "lucide-react";
 import { refreshItemCatalog } from "@/lib/item-catalog-refresh";
@@ -207,10 +207,15 @@ function FinishedProductSummaryDetailSkeleton() {
 export default function FinishedProductSummaryDetail({
   id,
   onClose,
+  onSapReceiptChange,
   showCloseButton = true,
 }: {
   id: string | number;
   onClose: () => void;
+  onSapReceiptChange: (
+    summaryId: string | number,
+    documentNumber: number | null,
+  ) => void;
   showCloseButton?: boolean;
 }) {
   const userId = useUserStore((state) => state.user?.id);
@@ -230,6 +235,11 @@ export default function FinishedProductSummaryDetail({
     API_ROUTES.productionOrders.finishedProductSummaryDetail(id),
     () => productionOrdersService.fetchFinishedProductSummaryById(id),
   );
+  const sapReceiptNumber = data?.sap_production_receipt_number;
+  useEffect(() => {
+    if (sapReceiptNumber !== undefined) onSapReceiptChange(id, sapReceiptNumber);
+  }, [id, onSapReceiptChange, sapReceiptNumber]);
+
   const canConfirmWarehouse = Boolean(
     !permissionsError &&
     permissions?.permissionKeys.includes(
@@ -284,7 +294,6 @@ export default function FinishedProductSummaryDetail({
   const showWarehouseAction =
     canConfirmWarehouse && !data.warehouse_confirmed_at;
   const showSapReceiptsAction = productionOrderId != null;
-  const sapReceiptNumber = data.sap_production_receipt_number;
   const showCreateSapReceipt =
     showSapReceiptsAction &&
     canConfirmWarehouse &&
@@ -372,6 +381,7 @@ export default function FinishedProductSummaryDetail({
               summaryId={id}
               userId={userId}
               onCreated={(documentNumber) => {
+                onSapReceiptChange(id, documentNumber);
                 void mutate(
                   (current) =>
                     current

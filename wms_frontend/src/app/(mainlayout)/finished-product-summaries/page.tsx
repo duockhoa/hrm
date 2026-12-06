@@ -34,7 +34,7 @@ import useSWR from "swr";
 import { SquareCheck, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useCallback, useMemo, useState } from "react";
 import { AiOutlineRight } from "react-icons/ai";
 import InfiniteRecordLoadStatus from "@/components/infinite-record-load-status/infinite-record-load-status";
 import { useInfiniteRecordList } from "@/hooks/use-infinite-record-list";
@@ -249,6 +249,19 @@ export default function FinishedProductSummariesPage() {
   >(null);
   const [selectedRows, setSelectedRows] = useState<Map<string, number> | null>(
     null,
+  );
+  const [detailSapReceipts, setDetailSapReceipts] = useState<
+    Partial<Record<string, number | null>>
+  >({});
+  const handleSapReceiptChange = useCallback(
+    (summaryId: string | number, documentNumber: number | null) => {
+      setDetailSapReceipts((current) =>
+        current[summaryId] === documentNumber
+          ? current
+          : { ...current, [summaryId]: documentNumber },
+      );
+    },
+    [],
   );
   const isSelecting = selectedRows !== null;
   const columnCount = SUMMARY_COLUMN_COUNT + Number(isSelecting);
@@ -476,9 +489,15 @@ export default function FinishedProductSummariesPage() {
                       const productionOrder = getProductionOrder(summary);
                       const createdBy = getCreatedBy(summary);
                       const sentPyclm = isPyclmSent(productionOrder?.pyclm);
-                      const enteredSap =
-                        summary.sap_production_receipt_number != null;
                       const rowId = String(summary.id);
+                      const listSapReceipt =
+                        summary.sap_production_receipt_number;
+                      const detailSapReceipt = detailSapReceipts[rowId];
+                      const enteredSap =
+                        detailSapReceipt != null || listSapReceipt != null;
+                      const hasSapStatus =
+                        detailSapReceipt !== undefined ||
+                        listSapReceipt !== undefined;
                       const orderId = Number(
                         productionOrder?.id ?? summary.production_order_id,
                       );
@@ -569,10 +588,16 @@ export default function FinishedProductSummariesPage() {
                             />
                           </TableCell>
                           <TableCell className="border-r px-3">
-                            <SummaryStatus
-                              done={enteredSap}
-                              label={enteredSap ? "Đã nhập" : "Chưa nhập"}
-                            />
+                            {hasSapStatus ? (
+                              <SummaryStatus
+                                done={enteredSap}
+                                label={enteredSap ? "Đã nhập" : "Chưa nhập"}
+                              />
+                            ) : (
+                              <span className="whitespace-nowrap text-gray-500">
+                                Chưa rõ
+                              </span>
+                            )}
                           </TableCell>
                           <TableCell className="border-r px-3">
                             {summary.warehouse_confirmed_at
@@ -650,6 +675,7 @@ export default function FinishedProductSummariesPage() {
         <FinishedProductSummaryDetail
           id={selectedSummaryId}
           onClose={() => setSelectedSummaryId(null)}
+          onSapReceiptChange={handleSapReceiptChange}
           showCloseButton={false}
         />
       </div>

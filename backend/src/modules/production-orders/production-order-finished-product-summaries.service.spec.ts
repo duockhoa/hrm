@@ -707,6 +707,7 @@ describe('ProductionOrderFinishedProductSummariesService', () => {
       production_order_id: 2000 + index,
       created_at: new Date('2026-11-15T01:00:00Z'),
       createdBy: { name: index % 2 ? 'Nguyễn Văn Bình' : 'Lê Minh' },
+      sapProductionReceiptRequests: index === 5 ? [{ sap_doc_num: 2230 }] : [],
       productionOrder: { item_code: 'TP001', samplingRequests: [] },
     }));
     prismaService.productionOrderFinishedProductSummaries.findMany.mockResolvedValue(
@@ -718,7 +719,9 @@ describe('ProductionOrderFinishedProductSummariesService', () => {
       limit: 2,
     });
     expect(result).toMatchObject({ total: 3, page: 2, limit: 2 });
-    expect(result.data.map((row) => row.id)).toEqual([1]);
+    expect(result.data).toMatchObject([
+      { id: 1, sap_production_receipt_number: 2230 },
+    ]);
     expect(
       prismaService.productionOrderFinishedProductSummaries.findMany,
     ).not.toHaveBeenCalledWith(
