@@ -82,13 +82,6 @@ describe('Weighing record HTTP routes', () => {
       'approveByQaStaff',
       3,
     ],
-    [
-      'patch',
-      '/weighing-records/3/ipc-staff-approval',
-      'update',
-      'approveByIpcStaff',
-      3,
-    ],
   ] as const)(
     '%s %s dispatches with permission %s',
     async (method, path, permission, action, id) => {
@@ -104,6 +97,27 @@ describe('Weighing record HTTP routes', () => {
       }
     },
   );
+
+  it('requires the dedicated weighing record IPC approval permission', async () => {
+    const path = '/production-orders/weighing-records/3/ipc-staff-approval';
+    await request(app.getHttpServer()).patch(path).expect(401);
+    await request(app.getHttpServer())
+      .patch(path)
+      .set('Authorization', 'test')
+      .set('x-test-permission', 'production-orders.update')
+      .expect(403);
+    expect(service.approveByIpcStaff).not.toHaveBeenCalled();
+
+    await request(app.getHttpServer())
+      .patch(path)
+      .set('Authorization', 'test')
+      .set('x-test-permission', 'weighing-records.approve-ipc')
+      .expect(200);
+    expect(service.approveByIpcStaff).toHaveBeenCalledWith(
+      3,
+      expect.objectContaining({ id: 7 }),
+    );
+  });
 
   it('rejects a non-numeric record id before calling the service', async () => {
     await request(app.getHttpServer())

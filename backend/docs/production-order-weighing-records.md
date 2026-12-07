@@ -48,7 +48,7 @@ Tất cả endpoint yêu cầu `Authorization: Bearer <accessToken>`. Quyền d�
 | PATCH | `/production-orders/weighing-records/:recordId` | `production-orders.update` |
 | DELETE | `/production-orders/weighing-records/:recordId` | `production-orders.delete` |
 | PATCH | `/production-orders/weighing-records/:recordId/qa-staff-approval` | `production-orders.update` |
-| PATCH | `/production-orders/weighing-records/:recordId/ipc-staff-approval` | `production-orders.update` |
+| PATCH | `/production-orders/weighing-records/:recordId/ipc-staff-approval` | `weighing-records.approve-ipc` |
 
 POST body:
 
@@ -73,7 +73,7 @@ Cho phép sửa `description`, `status`. Trạng thái được nhập: `draft`,
 
 Duyệt QA/IPC không cần body. Có thể ký duyệt trực tiếp ở mọi trạng thái, không cần hoàn tất phiếu trước. Mỗi chữ ký chỉ được ghi một lần; người duyệt và thời gian do server ghi. Phiếu vẫn cho phép thêm/sửa sau khi ĐBCL (QA) ký; chỉ khóa sửa/xóa khi IPC ký hoặc trạng thái là `approved`. Chữ ký QA được giữ nguyên khi chỉnh sửa. Khi đủ cả QA và IPC, trạng thái tự chuyển thành `approved`. API duyệt dùng quyền update giống phiếu pha chế hiện tại, chưa kiểm tra chức danh QA/IPC riêng.
 
-Cuối detail phiếu cân có hai cột phê duyệt **Nhân viên ĐBCL (QA)** và **Nhân viên IPC**, hiển thị dấu đã duyệt, tên và thời điểm ký. QA/IPC ký duyệt trực tiếp, không có bước **Hoàn tất phiếu** trước khi ký. Sau mỗi thao tác, cập nhật dữ liệu detail và danh sách; sau khi IPC ký, giao diện khóa thêm/sửa nguyên liệu theo quy tắc backend. Các thao tác dùng quyền `production-orders.update` hiện có.
+Cuối chi tiết phiếu cân có hai cột phê duyệt **Nhân viên ĐBCL (QA)** và **Nhân viên IPC**, hiển thị dấu đã duyệt, tên và thời điểm ký. ĐBCL ký bằng quyền `production-orders.update`. Để ký IPC, vai trò của người dùng cần được cấp quyền `weighing-records.approve-ipc` (Ký duyệt phiếu cân với vai trò IPC). Sau mỗi lần ký, giao diện cập nhật chi tiết và danh sách phiếu. Chữ ký IPC khóa thao tác thêm và sửa nguyên liệu.
 
 Danh sách trả về mảng theo ngày tạo và ID giảm dần. Các API khác trả về object phiếu với `createdBy`, `qaStaffApprovedBy`, `ipcStaffApprovedBy` (chỉ `id`, `username`, `name`).
 

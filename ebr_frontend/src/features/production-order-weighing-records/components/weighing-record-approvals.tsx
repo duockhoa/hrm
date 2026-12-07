@@ -4,8 +4,12 @@ import { useRef, useState } from "react";
 import { Check, Loader2 } from "lucide-react";
 import { isAxiosError } from "axios";
 import { toast } from "sonner";
+import useSWR from "swr";
 import { Button } from "@/components/ui/button";
+import { API_ROUTES } from "@/lib/api-routes";
 import service from "@/services/production-order-weighing-records.service";
+import userService from "@/services/user.service";
+import useUserStore from "@/store/user.store";
 import type {
   ProductionOrderWeighingRecord,
   WeighingRecordPerson,
@@ -26,6 +30,7 @@ function ApprovalColumn({
   busy,
   submitting,
   onApprove,
+  canApprove = true,
 }: {
   title: string;
   approvedAt: string | null;
@@ -33,8 +38,12 @@ function ApprovalColumn({
   busy: boolean;
   submitting: boolean;
   onApprove: () => void;
+  canApprove?: boolean;
 }) {
   const approved = Boolean(approvedAt);
+  const approvalLabel = approved
+    ? `${title} đã ký duyệt`
+    : `Ký duyệt với vai trò ${title}`;
   return (
     <div className="flex min-h-64 flex-col items-center px-6 py-5 text-center">
       <h3 className="font-bold">{title}</h3>
@@ -42,13 +51,13 @@ function ApprovalColumn({
         type="button"
         variant="ghost"
         className="mt-10 h-auto gap-2 px-3 py-2 font-serif font-normal text-black hover:bg-gray-100"
-        disabled={busy || approved}
+        disabled={busy || approved || !canApprove}
         aria-pressed={approved}
-        aria-label={
-          approved ? `${title} đã ký duyệt` : `Ký duyệt với vai trò ${title}`
-        }
+        aria-label={approvalLabel}
         title={
-          approved ? `${title} đã ký duyệt` : `Ký duyệt với vai trò ${title}`
+          !approved && !canApprove
+            ? "Cần quyền ký duyệt phiếu cân với vai trò IPC"
+            : approvalLabel
         }
         onClick={onApprove}
       >
@@ -89,11 +98,19 @@ export default function WeighingRecordApprovals({
   record: ProductionOrderWeighingRecord;
   onChanged: (updated: ProductionOrderWeighingRecord) => Promise<unknown>;
 }) {
+  const userId = useUserStore((state) => state.user?.id);
+  const { data: permissions, error: permissionsError } = useSWR(
+    userId ? [API_ROUTES.users.myPermissions, userId] : null,
+    () => userService.fetchMyPermissions(),
+  );
+  const canApproveIpc =
+    !permissionsError &&
+    (permissions?.permissionKeys.includes("weighing-records.approve-ipc") ?? false);
   const [action, setAction] = useState<Action | null>(null);
   const [error, setError] = useState("");
   const busyRef = useRef(false);
   const perform = async (next: Action) => {
-    if (busyRef.current) return;
+    if (busyRef.current || (next === "ipc" && !canApproveIpc)) return;
     if (
       next === "qa" ? record.qa_staff_approved_at : record.ipc_staff_approved_at
     )
@@ -151,6 +168,7 @@ export default function WeighingRecordApprovals({
           approvedBy={record.ipcStaffApprovedBy}
           busy={action !== null}
           submitting={action === "ipc"}
+          canApprove={canApproveIpc}
           onApprove={() => void perform("ipc")}
         />
       </div>

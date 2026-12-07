@@ -71,7 +71,7 @@ export class ProductionOrderWeighingRecordsController {
     return this.service.approveByQaStaff(id, req.user);
   }
 
-  @Permissions(PRODUCTION_ORDER_PERMISSIONS.UPDATE)
+  @Permissions(PRODUCTION_ORDER_PERMISSIONS.WEIGHING_RECORD_APPROVE_IPC)
   @Patch('weighing-records/:recordId/ipc-staff-approval')
   approveByIpcStaff(
     @Param('recordId', ParseIntPipe) id: number,

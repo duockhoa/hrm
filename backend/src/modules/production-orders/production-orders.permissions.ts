@@ -9,6 +9,7 @@ export const PRODUCTION_ORDER_PERMISSIONS = {
   DOCUMENT_CONTROL_UPDATE: 'production-orders.document-control.update',
   CREATE: 'production-orders.create',
   UPDATE: 'production-orders.update',
+  WEIGHING_RECORD_APPROVE_IPC: 'weighing-records.approve-ipc',
   FINISHED_PRODUCT_SUMMARY_WAREHOUSE_CONFIRM:
     'production-orders.finished-product-summaries.warehouse-confirm',
   DELETE: 'production-orders.delete',
