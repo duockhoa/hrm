@@ -70,17 +70,19 @@ export class ProductionOrderWeighingRecordDetailsController {
 
   @Post()
   @Permissions(PRODUCTION_ORDER_PERMISSIONS.CREATE)
-  @ApiConsumes('application/json', 'multipart/form-data')
+  @ApiConsumes('multipart/form-data')
   @ApiBody({
     schema: {
       type: 'object',
       required: ['net_weight'],
+      anyOf: [{ required: ['images'] }, { required: ['image'] }],
       properties: {
         net_weight: { oneOf: [{ type: 'string' }, { type: 'number' }] },
         note: { type: 'string', nullable: true },
         images: {
           type: 'array',
           items: { type: 'string', format: 'binary' },
+          minItems: 1,
           maxItems: 20,
         },
         image: {

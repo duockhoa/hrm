@@ -134,40 +134,44 @@ export class ProductionOrderWeighingRecordLinesService {
       !dto.lot_no.trim()
     )
       throw new BadRequestException('is_correct and lot_no are required');
-    return this.write(recordId, async (tx) => {
-      await this.line(tx, recordId, lineId);
-      // Lock the material row and reject a form opened for an older lot number.
-      const locked = await tx.productionOrderWeighingRecordLines.updateMany({
-        where: {
-          id: lineId,
-          production_order_weighing_record_id: recordId,
-          lot_no: dto.lot_no,
-        },
-        data: { updated_at: new Date() },
-      });
-      if (locked.count !== 1)
-        throw new ConflictException(
-          'Số lô đã thay đổi. Vui lòng tải lại và kiểm tra lại.',
-        );
-      const data = {
-        is_correct: dto.is_correct,
-        checked_by_id: userId,
-        checked_at: new Date(),
-      };
-      return tx.productionOrderWeighingRecordLineChecks.upsert({
-        where: { production_order_weighing_record_line_id: lineId },
-        create: {
-          ...data,
-          production_order_weighing_record_line_id: lineId,
-          ...(images.length ? { images: { create: images } } : {}),
-        },
-        update: {
-          ...data,
-          ...(images.length ? { images: { create: images } } : {}),
-        },
-        include: lotCheckInclude,
-      });
-    });
+    return this.write(
+      recordId,
+      async (tx) => {
+        await this.line(tx, recordId, lineId);
+        // Lock the material row and reject a form opened for an older lot number.
+        const locked = await tx.productionOrderWeighingRecordLines.updateMany({
+          where: {
+            id: lineId,
+            production_order_weighing_record_id: recordId,
+            lot_no: dto.lot_no,
+          },
+          data: { updated_at: new Date() },
+        });
+        if (locked.count !== 1)
+          throw new ConflictException(
+            'Số lô đã thay đổi. Vui lòng tải lại và kiểm tra lại.',
+          );
+        const data = {
+          is_correct: dto.is_correct,
+          checked_by_id: userId,
+          checked_at: new Date(),
+        };
+        return tx.productionOrderWeighingRecordLineChecks.upsert({
+          where: { production_order_weighing_record_line_id: lineId },
+          create: {
+            ...data,
+            production_order_weighing_record_line_id: lineId,
+            ...(images.length ? { images: { create: images } } : {}),
+          },
+          update: {
+            ...data,
+            ...(images.length ? { images: { create: images } } : {}),
+          },
+          include: lotCheckInclude,
+        });
+      },
+      { requiresQaApproval: true },
+    );
   }
 
   async importStage(
@@ -256,30 +260,34 @@ export class ProductionOrderWeighingRecordLinesService {
   }
 
   async deleteLotCheckImage(recordId: number, lineId: number, imageId: number) {
-    const { updated, path } = await this.write(recordId, async (tx) => {
-      await this.line(tx, recordId, lineId);
-      await tx.productionOrderWeighingRecordLines.update({
-        where: { id: lineId, production_order_weighing_record_id: recordId },
-        data: { updated_at: new Date() },
-      });
-      const image =
-        await tx.productionOrderWeighingRecordLineCheckImages.findFirst({
-          where: {
-            id: imageId,
-            lotCheck: { production_order_weighing_record_line_id: lineId },
-          },
+    const { updated, path } = await this.write(
+      recordId,
+      async (tx) => {
+        await this.line(tx, recordId, lineId);
+        await tx.productionOrderWeighingRecordLines.update({
+          where: { id: lineId, production_order_weighing_record_id: recordId },
+          data: { updated_at: new Date() },
         });
-      if (!image) throw new NotFoundException('Lot check image not found');
-      await tx.productionOrderWeighingRecordLineCheckImages.delete({
-        where: { id: imageId },
-      });
-      const updated =
-        await tx.productionOrderWeighingRecordLineChecks.findUniqueOrThrow({
-          where: { production_order_weighing_record_line_id: lineId },
-          include: lotCheckInclude,
+        const image =
+          await tx.productionOrderWeighingRecordLineCheckImages.findFirst({
+            where: {
+              id: imageId,
+              lotCheck: { production_order_weighing_record_line_id: lineId },
+            },
+          });
+        if (!image) throw new NotFoundException('Lot check image not found');
+        await tx.productionOrderWeighingRecordLineCheckImages.delete({
+          where: { id: imageId },
         });
-      return { updated, path: image.image_path };
-    });
+        const updated =
+          await tx.productionOrderWeighingRecordLineChecks.findUniqueOrThrow({
+            where: { production_order_weighing_record_line_id: lineId },
+            include: lotCheckInclude,
+          });
+        return { updated, path: image.image_path };
+      },
+      { requiresQaApproval: true },
+    );
     await this.removeLotCheckImages([path]);
     return updated;
   }
@@ -343,6 +351,7 @@ export class ProductionOrderWeighingRecordLinesService {
   private async write<T>(
     recordId: number,
     action: (tx: Prisma.TransactionClient) => Promise<T>,
+    { requiresQaApproval = false } = {},
   ): Promise<T> {
     try {
       return await this.prisma.$transaction(
@@ -356,6 +365,11 @@ export class ProductionOrderWeighingRecordLinesService {
           if (record.status === 'approved') {
             throw new ConflictException(
               'Approved weighing records cannot be edited',
+            );
+          }
+          if (requiresQaApproval && !record.qa_staff_approved_at) {
+            throw new ConflictException(
+              'Nhân viên ĐBCL cần ký duyệt trước khi kiểm tra số lô.',
             );
           }
           // Lock the parent before editing children. Approval writes use the same row,

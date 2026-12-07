@@ -51,12 +51,15 @@ export class ProductionOrderWeighingRecordDetailsService {
     user?: User,
     file?: Express.Multer.File | Express.Multer.File[],
   ) {
+    const userId = this.userId(user);
+    const data = this.data(dto, true);
     const files = file ? (Array.isArray(file) ? file : [file]) : [];
+    if (!files.length) {
+      throw new BadRequestException('Cần ít nhất 1 ảnh để lưu lần cân.');
+    }
     const paths = files.map((entry) =>
       getProductionOrderWeighingRecordDetailImagePath(entry)!,
     );
-    const userId = this.userId(user);
-    const data = this.data(dto, true);
     return this.write(recordId, lineId, (tx, line) =>
       tx.productionOrderWeighingRecordDetails.create({
         data: {
@@ -65,11 +68,7 @@ export class ProductionOrderWeighingRecordDetailsService {
           unit: line.unit,
           note: data.note,
           image_path: paths[0],
-          ...(paths.length
-            ? {
-                images: { create: paths.map((image_path) => ({ image_path })) },
-              }
-            : {}),
+          images: { create: paths.map((image_path) => ({ image_path })) },
           weighed_by_id: userId,
           weighed_at: new Date(),
         },

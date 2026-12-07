@@ -24,7 +24,7 @@ Các màn hình đang mở cùng phiếu tự tải lại thông tin phiếu, ng
 
 Bảng `production_order_weighing_record_detail_images` có `id`, `production_order_weighing_record_detail_id` (FK tới lần cân, xóa cascade), `image_path`, `created_at`. Một lần cân có nhiều ảnh; API trả mảng `images` theo ID tăng dần. Migration sao chép đường dẫn ảnh cũ sang bảng mới. Giữ `image_path` trên lần cân để tương thích; giá trị này trỏ tới ảnh đầu tiên.
 
-- POST tạo lần cân: multipart gồm `net_weight`, `note` tùy chọn và nhiều phần `images`. Tối đa 20 ảnh/request, mỗi ảnh tối đa 20 MB, định dạng JPG/PNG/WEBP/GIF. Lưu lần cân và các dòng ảnh trong cùng transaction; dọn tệp nếu request thất bại. Trường `image` cũ vẫn được hỗ trợ.
+- POST tạo lần cân: multipart gồm `net_weight`, `note` tùy chọn và ít nhất một tệp `images`. Tối đa 20 ảnh/request, mỗi ảnh tối đa 20 MB, định dạng JPG/PNG/WEBP/GIF. Lưu lần cân và các dòng ảnh trong cùng transaction; dọn tệp nếu request thất bại. Trường `image` cũ vẫn được hỗ trợ. Yêu cầu thiếu ảnh trả 400.
 - `POST /production-orders/weighing-records/:recordId/lines/:lineId/details/:detailId/images`: tải thêm nhiều ảnh, không thay thế ảnh hiện có; quyền `production-orders.update`.
 - `DELETE /production-orders/weighing-records/:recordId/lines/:lineId/details/:detailId/images/:imageId`: xóa riêng một ảnh thuộc lần cân; quyền `production-orders.update`.
 - Các endpoint `/image` cũ tiếp tục thay thế/xóa toàn bộ ảnh. Thao tác lần cân và ảnh yêu cầu ĐBCL (QA) đã ký, IPC chưa ký và phiếu chưa `approved`; truy cập ảnh kế thừa phạm vi lệnh sản xuất.
@@ -143,20 +143,11 @@ Base URL: `/production-orders/weighing-records/:recordId/lines/:lineId/details`.
 | DELETE | Base URL + `/:detailId/image` | `production-orders.update` |
 | GET | `/production-orders/weighing-record-details/images/:filename` | `production-orders.read` |
 
-Body tạo lần cân:
-
-```json
-{
-  "net_weight": "12.345678",
-  "note": "Cân lần thứ nhất"
-}
-```
-
-Chỉ `net_weight` bắt buộc, phải khác 0 và nằm trong Decimal(18,6); cho phép số âm ở cả POST và PATCH. Tổng khối lượng cộng cả các lần cân âm, giữ chính xác tối đa 6 chữ số thập phân. Lượng yêu cầu vẫn phải lớn hơn 0. Nên gửi chuỗi để giữ độ chính xác; response trả decimal dạng chuỗi. `unit` tự lấy từ dòng nguyên liệu cha, người cân từ tài khoản đăng nhập, thời điểm cân do server ghi. Không nhận các trường này hoặc `image_path` trong body. PATCH nhận ít nhất một trong hai trường `net_weight`, `note`; gửi `note: null` để xóa ghi chú. Khi sửa khối lượng, cập nhật lại người cân và thời điểm cân theo người thực hiện chỉnh sửa; sửa ghi chú giữ nguyên thông tin cân. Response có `weighedBy` với `id`, `username`, `name`.
+POST tạo lần cân nhận `multipart/form-data` với `net_weight`, ít nhất một ảnh (`images` hoặc `image`) và `note` tùy chọn. `net_weight` phải khác 0 và nằm trong Decimal(18,6). POST và PATCH đều cho phép số âm. Tổng khối lượng cộng cả các lần cân âm, giữ chính xác tối đa 6 chữ số thập phân. Lượng yêu cầu vẫn phải lớn hơn 0. Nên gửi chuỗi để giữ độ chính xác; response trả decimal dạng chuỗi. `unit` tự lấy từ dòng nguyên liệu cha, người cân từ tài khoản đăng nhập, thời điểm cân do server ghi. Không nhận các trường này hoặc `image_path` trong body. PATCH nhận ít nhất một trong hai trường `net_weight`, `note`; gửi `note: null` để xóa ghi chú. Khi sửa khối lượng, cập nhật lại người cân và thời điểm cân theo người thực hiện chỉnh sửa; sửa ghi chú giữ nguyên thông tin cân. Response có `weighedBy` với `id`, `username`, `name`.
 
 Upload dùng multipart/form-data, trường `image`; tối đa một ảnh trên mỗi lần cân, hỗ trợ JPG/PNG/WEBP/GIF tối đa 20 MB. Tải lại ảnh sẽ thay ảnh cũ, dọn ảnh cũ sau khi DB lưu thành công. Đọc ảnh bằng URL `image_path` với Bearer token; mặc định trả thumbnail, thêm `?original=true` để lấy ảnh gốc. Ảnh được kiểm tra quyền theo lần cân và lệnh sản xuất; chỉ biết tên file không đủ để truy cập. DELETE ảnh đặt `image_path` về null và dọn ảnh gốc/thumbnail; xóa từng lần cân cũng dọn ảnh của lần cân đó. Request upload lỗi sẽ dọn tệp đã nhận, kể cả lỗi ID trên URL.
 
-Form nhập lần cân có thêm ghi chú và nút Chụp ảnh/Chọn ảnh (không bắt buộc). POST tạo lần cân nhận cả JSON và multipart/form-data: `net_weight`, `note` tùy chọn, `image` tùy chọn. Khi có ảnh, form gửi toàn bộ trong một request; khối lượng, ghi chú và đường dẫn ảnh được tạo cùng transaction. Nếu tạo lỗi, tệp đã tải được dọn. Ghi chú và ảnh được lưu nhưng chưa hiển thị trong bảng nguyên liệu.
+Form nhập lần cân yêu cầu chụp hoặc chọn ít nhất một ảnh trước khi lưu. Khối lượng, ghi chú và ảnh được gửi trong cùng một request và lưu trong cùng transaction. Nếu tạo lỗi, tệp đã tải được dọn. Ghi chú và ảnh được lưu nhưng chưa hiển thị trong bảng nguyên liệu.
 
 Mọi request phải khớp chuỗi phiếu → dòng nguyên liệu → lần cân. Sai chuỗi hoặc ngoài phạm vi truy cập trả 404. Tạo/sửa/xóa lần cân và ảnh chỉ được phép sau khi ĐBCL (QA) ký, trước khi IPC ký và khi trạng thái chưa `approved`. Chưa có chữ ký QA trả 409 với thông báo cần ĐBCL ký trước khi nhập khối lượng. Dữ liệu phiếu và nguyên liệu vẫn thêm/sửa được sau chữ ký QA, chỉ khóa sau chữ ký IPC hoặc khi phiếu `approved`. Các thay đổi và kiểm tra khóa nằm trong cùng transaction, so khớp thời điểm ký QA và trạng thái IPC khi khóa phiếu cha để tránh ghi đồng thời với duyệt.
 
@@ -172,7 +163,7 @@ Yêu cầu đăng nhập, không yêu cầu permission riêng. Body:
 { "lot_no": "LOT001", "is_correct": true }
 ```
 
-`lot_no` phải khớp số lô hiện tại của dòng nguyên liệu; form cũ gửi số lô đã thay đổi trả 409. Server tự lấy `checked_by_id` từ tài khoản đăng nhập và ghi `checked_at`. Mỗi dòng có một kết quả hiện tại, kiểm tra lại cập nhật kết quả đó. API trả bản ghi kiểm tra; GET danh sách/chi tiết dòng trả thêm `lotCheck` (null nếu chưa kiểm tra). Kiểm tra được thực hiện ở mọi trạng thái phiếu. Khi thay đổi mã nguyên liệu hoặc số lô, kết quả cũ bị xóa trong cùng transaction.
+`lot_no` phải khớp số lô hiện tại của dòng nguyên liệu; form cũ gửi số lô đã thay đổi trả 409. Server tự lấy `checked_by_id` từ tài khoản đăng nhập và ghi `checked_at`. Mỗi dòng có một kết quả hiện tại, kiểm tra lại cập nhật kết quả đó. API trả bản ghi kiểm tra; GET danh sách/chi tiết dòng trả thêm `lotCheck` (null nếu chưa kiểm tra). Phiếu đang mở chỉ cho phép lưu kết quả kiểm tra số lô hoặc xóa ảnh kiểm tra sau khi Nhân viên ĐBCL ký duyệt và trước khi Nhân viên IPC ký duyệt. API trả 409 nếu phiếu không đáp ứng điều kiện. Khi thay đổi mã nguyên liệu hoặc số lô, kết quả cũ bị xóa trong cùng transaction.
 
 Giao diện bấm số lô để chọn Đúng/Sai; đúng hiển thị chữ xanh, sai hiển thị chữ đỏ, chưa kiểm tra giữ màu mặc định. Không hiển thị người kiểm tra trên giao diện.
 

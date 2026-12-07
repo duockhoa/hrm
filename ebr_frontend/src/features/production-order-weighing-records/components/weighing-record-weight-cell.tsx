@@ -23,6 +23,8 @@ import type {
 import { formatWeight, normalizeWeight, sumWeights } from "../weight-utils";
 import WeighingRecordDetailsDialog from "./weighing-record-details-dialog";
 
+const imageRequiredMessage = "Chụp hoặc chọn ít nhất 1 ảnh để lưu lần cân.";
+
 export function WeighingRecordWeightTotal({
   recordId,
   line,
@@ -125,6 +127,10 @@ export default function WeighingRecordWeightCell({
         "Nhập khối lượng khác 0 (có thể âm), tối đa 12 chữ số nguyên và 6 chữ số thập phân.",
       );
       inputRef.current?.focus();
+      return;
+    }
+    if (!images.length) {
+      setError(imageRequiredMessage);
       return;
     }
     busyRef.current = true;
@@ -264,7 +270,12 @@ export default function WeighingRecordWeightCell({
               />
             </div>
             <div className="space-y-2">
-              <p className="text-sm font-medium">Hình ảnh (tùy chọn)</p>
+              <p className="text-sm font-medium">Hình ảnh (bắt buộc)</p>
+              {!images.length && (
+                <p className="text-sm text-muted-foreground">
+                  {imageRequiredMessage}
+                </p>
+              )}
               <input
                 ref={cameraRef}
                 type="file"
@@ -343,7 +354,7 @@ export default function WeighingRecordWeightCell({
               </Button>
               <Button
                 type="submit"
-                disabled={isSaving || locked || !weight.trim()}
+                disabled={isSaving || locked || !weight.trim() || !images.length}
               >
                 {isSaving ? (
                   <Loader2 className="size-4 animate-spin" />

@@ -24,6 +24,13 @@ describe('ProductionOrderWeighingRecordLinesService', () => {
     qa_staff_approved_at: null,
     ipc_staff_approved_at: null,
   };
+  const qaApprovedAt = new Date('2026-10-25T00:00:00Z');
+  const approveQa = () => {
+    prisma.productionOrderWeighingRecords.findUnique.mockResolvedValue({
+      ...parent,
+      qa_staff_approved_at: qaApprovedAt,
+    });
+  };
   beforeEach(() => {
     prisma = {
       productionOrderWeighingRecords: {
@@ -182,6 +189,7 @@ describe('ProductionOrderWeighingRecordLinesService', () => {
   it.each([true, false])(
     'stores lot check %s with the authenticated user and server time',
     async (isCorrect) => {
+      approveQa();
       const result = await service.checkLot(
         3,
         7,
@@ -194,6 +202,14 @@ describe('ProductionOrderWeighingRecordLinesService', () => {
         checked_by_id: 9,
         checked_at: expect.any(Date),
       });
+      expect(prisma.productionOrderWeighingRecords.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            qa_staff_approved_at: qaApprovedAt,
+            ipc_staff_approved_at: null,
+          }),
+        }),
+      );
       expect(
         prisma.productionOrderWeighingRecordLineChecks.upsert,
       ).toHaveBeenCalledWith(
@@ -207,6 +223,21 @@ describe('ProductionOrderWeighingRecordLinesService', () => {
       );
     },
   );
+
+  it('requires QA approval before saving a lot check or deleting its images', async () => {
+    const message = 'Nhân viên ĐBCL cần ký duyệt trước khi kiểm tra số lô.';
+    await expect(
+      service.checkLot(3, 7, { lot_no: 'LOT', is_correct: true }, { id: 9 }),
+    ).rejects.toThrow(message);
+    await expect(service.deleteLotCheckImage(3, 7, 8)).rejects.toThrow(message);
+    expect(prisma.productionOrderWeighingRecords.update).not.toHaveBeenCalled();
+    expect(
+      prisma.productionOrderWeighingRecordLineChecks.upsert,
+    ).not.toHaveBeenCalled();
+    expect(
+      prisma.productionOrderWeighingRecordLineCheckImages.delete,
+    ).not.toHaveBeenCalled();
+  });
 
   it.each([null, new Date()])(
     'locks lot checks and image deletion after IPC approval (QA: %s)',
@@ -243,6 +274,7 @@ describe('ProductionOrderWeighingRecordLinesService', () => {
   it.each(['P2025', 'P2034'])(
     'rejects IPC signing concurrently with lot-check changes (%s)',
     async (code) => {
+      approveQa();
       prisma.productionOrderWeighingRecords.update.mockRejectedValue(
         new Prisma.PrismaClientKnownRequestError('Concurrent signature', {
           code,
@@ -265,6 +297,7 @@ describe('ProductionOrderWeighingRecordLinesService', () => {
   );
 
   it('rejects stale lot checks without saving a result', async () => {
+    approveQa();
     prisma.productionOrderWeighingRecordLines.updateMany.mockResolvedValue({
       count: 0,
     });
@@ -277,6 +310,7 @@ describe('ProductionOrderWeighingRecordLinesService', () => {
   });
 
   it('creates multiple image children atomically and appends images on rechecking', async () => {
+    approveQa();
     const files = [
       { filename: 'a.png' },
       { filename: 'b.png' },
@@ -336,6 +370,7 @@ describe('ProductionOrderWeighingRecordLinesService', () => {
   });
 
   it('rejects deletion of an image outside the requested material line', async () => {
+    approveQa();
     await expect(service.deleteLotCheckImage(3, 7, 8)).rejects.toBeInstanceOf(
       NotFoundException,
     );
@@ -353,6 +388,7 @@ describe('ProductionOrderWeighingRecordLinesService', () => {
   });
 
   it('deletes only the selected image and returns the remaining gallery', async () => {
+    approveQa();
     const remove = jest
       .spyOn(
         lotCheckUpload,
@@ -403,6 +439,7 @@ describe('ProductionOrderWeighingRecordLinesService', () => {
   });
 
   it('rejects a lot check for a line belonging to another record', async () => {
+    approveQa();
     await expect(
       service.checkLot(4, 7, { lot_no: 'LOT', is_correct: true }, { id: 9 }),
     ).rejects.toBeInstanceOf(NotFoundException);

@@ -136,25 +136,17 @@ const productionOrderWeighingRecordsService = {
     recordId: number,
     lineId: number,
     netWeight: string,
-    options?: { note?: string | null; images?: File[] },
+    options: { note?: string | null; images: File[] },
   ) {
     const url = `${API_ROUTES.productionOrders.weighingRecordDetail(recordId)}/lines/${lineId}/details`;
-    if (options?.images?.length) {
-      const form = new FormData();
-      form.append("net_weight", netWeight);
-      if (options.note) form.append("note", options.note);
-      for (const image of options.images) form.append("images", image);
-      const response =
-        await axiosClient.post<ProductionOrderWeighingRecordDetail>(url, form, {
-          headers: { "Content-Type": "multipart/form-data" },
-        });
-      return response.data;
-    }
+    const form = new FormData();
+    form.append("net_weight", netWeight);
+    if (options.note) form.append("note", options.note);
+    for (const image of options.images) form.append("images", image);
     const response =
-      await axiosClient.post<ProductionOrderWeighingRecordDetail>(
-        `${API_ROUTES.productionOrders.weighingRecordDetail(recordId)}/lines/${lineId}/details`,
-        { net_weight: netWeight, note: options?.note ?? null },
-      );
+      await axiosClient.post<ProductionOrderWeighingRecordDetail>(url, form, {
+        headers: { "Content-Type": "multipart/form-data" },
+      });
     return response.data;
   },
   async updateWeighingDetail(

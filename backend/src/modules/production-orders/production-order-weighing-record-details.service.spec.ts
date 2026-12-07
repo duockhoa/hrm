@@ -32,6 +32,7 @@ jest.mock('./production-order-weighing-record-detail-upload.config', () => ({
 describe('Weighing record details', () => {
   let service: ProductionOrderWeighingRecordDetailsService;
   let prisma: any;
+  const photo = { filename: 'weighing.png' } as Express.Multer.File;
   const record = {
     id: 3,
     status: 'draft',
@@ -98,7 +99,7 @@ describe('Weighing record details', () => {
       qa_staff_approved_at: null,
     });
     await expect(
-      service.create(3, 7, { net_weight: '1' }, { id: 4 }),
+      service.create(3, 7, { net_weight: '1' }, { id: 4 }, photo),
     ).rejects.toThrow(
       'Nhân viên ĐBCL cần ký duyệt trước khi nhập khối lượng cân.',
     );
@@ -109,7 +110,7 @@ describe('Weighing record details', () => {
   });
 
   it('allows weighing after QA approval while comparing its signature in the parent lock', async () => {
-    await service.create(3, 7, { net_weight: '-0.5' }, { id: 4 });
+    await service.create(3, 7, { net_weight: '-0.5' }, { id: 4 }, photo);
     expect(prisma.productionOrderWeighingRecords.update).toHaveBeenCalledWith(
       expect.objectContaining({
         where: {
@@ -133,7 +134,7 @@ describe('Weighing record details', () => {
       }),
     );
     await expect(
-      service.create(3, 7, { net_weight: '1' }, { id: 4 }),
+      service.create(3, 7, { net_weight: '1' }, { id: 4 }, photo),
     ).rejects.toBeInstanceOf(ConflictException);
     expect(
       prisma.productionOrderWeighingRecordDetails.create,
@@ -150,7 +151,7 @@ describe('Weighing record details', () => {
       ipc_staff_approved_at: new Date(),
     });
     await expect(
-      service.create(3, 7, { net_weight: '1' }, { id: 4 }),
+      service.create(3, 7, { net_weight: '1' }, { id: 4 }, photo),
     ).rejects.toThrow('IPC đã ký duyệt');
     expect(
       prisma.productionOrderWeighingRecordDetails.create,
@@ -163,6 +164,7 @@ describe('Weighing record details', () => {
       7,
       { net_weight: '999999999999.999999', note: ' ok ' },
       { id: '4' },
+      photo,
     );
     expect(result.net_weight.toString()).toBe('999999999999.999999');
     expect(result).toMatchObject({
@@ -180,6 +182,13 @@ describe('Weighing record details', () => {
     );
   });
 
+  it('rejects creating a weighing without an image', async () => {
+    await expect(
+      service.create(3, 7, { net_weight: '1' }, { id: 4 }),
+    ).rejects.toThrow('Cần ít nhất 1 ảnh để lưu lần cân.');
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
   it.each([
     0,
     '-0.000000',
@@ -194,7 +203,7 @@ describe('Weighing record details', () => {
     '',
   ])('rejects invalid weight %j', async (net_weight) => {
     await expect(
-      service.create(3, 7, { net_weight } as any, { id: 4 }),
+      service.create(3, 7, { net_weight } as any, { id: 4 }, photo),
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
@@ -202,7 +211,7 @@ describe('Weighing record details', () => {
   it.each(['-0.000001', '-12.345678', '-999999999999.999999', -1])(
     'accepts negative weight %s on create and update',
     async (net_weight) => {
-      const result = await service.create(3, 7, { net_weight }, { id: 4 });
+      const result = await service.create(3, 7, { net_weight }, { id: 4 }, photo);
       expect(result.net_weight.toString()).toBe(
         new Prisma.Decimal(net_weight).toString(),
       );
@@ -232,7 +241,13 @@ describe('Weighing record details', () => {
     { line_order: 1 },
   ])('rejects fields outside the agreed structure %j', async (extra) => {
     await expect(
-      service.create(3, 7, { net_weight: '1', ...extra } as any, { id: 4 }),
+      service.create(
+        3,
+        7,
+        { net_weight: '1', ...extra } as any,
+        { id: 4 },
+        photo,
+      ),
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
@@ -336,7 +351,7 @@ describe('Weighing record details', () => {
       });
       const file = { filename: 'new.png' } as Express.Multer.File;
       await expect(
-        service.create(3, 7, { net_weight: '1' }, { id: 4 }),
+        service.create(3, 7, { net_weight: '1' }, { id: 4 }, photo),
       ).rejects.toBeInstanceOf(ConflictException);
       await expect(
         service.update(3, 7, 9, { note: 'x' }, { id: 4 }),

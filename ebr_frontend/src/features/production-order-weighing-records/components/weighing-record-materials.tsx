@@ -66,7 +66,7 @@ export default function WeighingRecordMaterials({
   isImportOpen,
   onImportOpenChange,
   locked,
-  weighingLocked,
+  qaApproved,
   onChanged,
   isEditing = false,
 }: {
@@ -75,10 +75,11 @@ export default function WeighingRecordMaterials({
   isImportOpen: boolean;
   onImportOpenChange: (open: boolean) => void;
   locked: boolean;
-  weighingLocked: boolean;
+  qaApproved: boolean;
   onChanged: () => Promise<unknown>;
   isEditing?: boolean;
 }) {
+  const weighingLocked = locked || !qaApproved;
   const [selectedStage, setSelectedStage] = useState("");
   const [isManualOpen, setIsManualOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -159,6 +160,11 @@ export default function WeighingRecordMaterials({
         <h3 className="mb-2 text-base font-bold uppercase">
           Danh sách nguyên liệu
         </h3>
+        {!qaApproved && !locked && (
+          <p className="mb-2 font-sans text-sm text-slate-600 print:hidden">
+            Nhân viên ĐBCL cần ký duyệt trước khi kiểm tra số lô.
+          </p>
+        )}
         {isLoading ? (
           <p role="status" className="py-4 text-center">
             Đang tải nguyên liệu...
@@ -286,7 +292,7 @@ export default function WeighingRecordMaterials({
                     </td>
                     <td className="break-words border border-black px-1 py-1.5">
                       <WeighingRecordLotCheckButton
-                        locked={locked}
+                        locked={weighingLocked}
                         recordId={recordId}
                         line={line}
                         onSaved={async (lotCheck) => {
