@@ -54,11 +54,23 @@ describe('Semi-finished product summaries batch report', () => {
     expect(html).toContain('95,25 kg');
     expect(html).toContain('3,1 kg');
     expect(html).toContain('2,15 kg');
-    expect(html).toContain('5 tải');
+    expect(html).not.toContain('5 tải');
     expect(html).toContain('08:30');
     expect(html).toContain('13/09/2026');
     expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
     expect(html).not.toContain('<script>');
+  });
+
+  it('groups stages, orders newest rows first and merges the packed total', () => {
+    const html = buildSemiFinishedProductSummariesHtml([
+      { ...summary, stage: 'Ép vỉ' },
+      { ...summary, stage: 'Đóng nang', createdBy: { name: 'Ca cũ' } },
+      { ...summary, stage: 'Đóng nang', created_at: new Date('2026-09-14T01:30:00Z'), createdBy: { name: 'Ca mới' } },
+    ], metadata);
+
+    expect(html).toMatch(/rowspan="2"[^>]*>190,5 kg<\/td>/);
+    expect(html.indexOf('Ca mới')).toBeLessThan(html.indexOf('Ca cũ'));
+    expect(html.indexOf('Ca cũ')).toBeLessThan(html.indexOf('Ép vỉ'));
   });
 
   it('handles null quantities and formats missing fields with dash', () => {
@@ -96,7 +108,7 @@ describe('Semi-finished product summaries batch report', () => {
       { ...summary, createdBy: { username: 'operator' } },
     ]);
     expect(html).toContain('>operator</td>');
-    expect(html).toContain('Số tải / sọt lọ');
+    expect(html).toContain('Tổng SL');
   });
 });
 

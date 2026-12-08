@@ -52,10 +52,34 @@ export function buildSemiFinishedProductSummariesHtml(
       : formatted;
   };
 
-  const rows = summaries
-    .map(
+  const groups = new Map<string, SemiFinishedProductSummaryForReport[]>();
+  const sorted = [...summaries].sort(
+    (a, b) =>
+      (a.stage ?? '').localeCompare(b.stage ?? '', 'vi', { numeric: true }) ||
+      b.created_at.getTime() - a.created_at.getTime(),
+  );
+  for (const summary of sorted) {
+    const stage = summary.stage ?? '';
+    const group = groups.get(stage);
+    if (group) group.push(summary);
+    else groups.set(stage, [summary]);
+  }
+
+  let rowNumber = 0;
+  const rows = Array.from(groups.values(), (group) => {
+    const totals = new Map<string, number>();
+    for (const { packed_quantity, packed_unit } of group) {
+      if (packed_quantity == null) continue;
+      const unit = packed_unit || 'kg';
+      totals.set(unit, (totals.get(unit) ?? 0) + Math.round(Number(packed_quantity) * 1000));
+    }
+    const total = Array.from(totals, ([unit, quantity]) =>
+      formatQuantity(quantity / 1000, unit),
+    ).join(' / ');
+
+    return group.map(
       (summary, index) => `<tr>
-    <td style="text-align: center;">${index + 1}</td>
+    <td style="text-align: center;">${++rowNumber}</td>
     <td style="text-align: center;">${escapeHtml(
       new Intl.DateTimeFormat('vi-VN', {
         timeZone: 'Asia/Ho_Chi_Minh',
@@ -70,13 +94,13 @@ export function buildSemiFinishedProductSummariesHtml(
     <td>${escapeHtml(summary.stage || '—')}</td>
     <td style="text-align: right;">${formatQuantity(summary.input_quantity, summary.input_unit, 'kg')}</td>
     <td style="text-align: right;">${formatQuantity(summary.packed_quantity, summary.packed_unit, 'kg')}</td>
+    ${index === 0 ? `<td rowspan="${group.length}" style="text-align: right;">${total || '—'}</td>` : ''}
     <td style="text-align: right;">${formatQuantity(summary.leftover_quantity, summary.leftover_unit, 'kg')}</td>
     <td style="text-align: right;">${formatQuantity(summary.waste_quantity, summary.waste_unit, 'kg')}</td>
-    <td style="text-align: right;">${formatQuantity(summary.load_quantity, summary.load_unit, 'tải')}</td>
     <td>${escapeHtml(summary.createdBy?.name || summary.createdBy?.username || '—')}</td>
   </tr>`,
-    )
-    .join('');
+    ).join('');
+  }).join('');
 
   return `<main class="report-page page-break semi-finished-product-summary-page">
     <img class="watermark" src="${escapeHtml(metadata.watermarkDataUri)}" alt="Watermark" />
@@ -96,9 +120,9 @@ export function buildSemiFinishedProductSummariesHtml(
           <th style="width: 14%;">Giai đoạn</th>
           <th style="width: 11%;">Đầu vào</th>
           <th style="width: 11%;">Đã đóng</th>
+          <th style="width: 10%;">Tổng SL</th>
           <th style="width: 11%;">Còn lại</th>
           <th style="width: 11%;">Hao hụt</th>
-          <th style="width: 10%;">Số tải / sọt lọ</th>
           <th style="width: 12%;">Người nhập</th>
         </tr></thead>
         <tbody>${rows}</tbody>
