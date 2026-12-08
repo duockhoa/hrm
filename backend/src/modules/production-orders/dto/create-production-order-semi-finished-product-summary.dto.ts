@@ -10,4 +10,5 @@ export class CreateProductionOrderSemiFinishedProductSummaryDto {
   leftover_unit?: string | null;
   waste_quantity?: number | string | null;
   waste_unit?: string | null;
+  note?: string | null;
 }

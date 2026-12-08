@@ -160,6 +160,7 @@ export class ProductionOrderSemiFinishedProductSummariesService {
         'waste_quantity',
       ),
       waste_unit: this.normalizeCreateUnit(dto?.waste_unit, 'waste_unit'),
+      note: this.normalizeOptionalText(dto?.note, 'note'),
     };
   }
 
@@ -176,6 +177,10 @@ export class ProductionOrderSemiFinishedProductSummariesService {
         'stage',
         MAX_STAGE_LENGTH,
       );
+    }
+
+    if ('note' in updateDto) {
+      data.note = this.normalizeOptionalText(updateDto.note, 'note');
     }
 
     for (const field of QUANTITY_FIELDS) {
@@ -200,7 +205,7 @@ export class ProductionOrderSemiFinishedProductSummariesService {
   private normalizeOptionalText(
     value: unknown,
     fieldName: string,
-    maxLength: number,
+    maxLength?: number,
   ) {
     if (this.isEmptyValue(value)) {
       return null;
@@ -212,7 +217,7 @@ export class ProductionOrderSemiFinishedProductSummariesService {
 
     const text = value.trim();
 
-    if (text.length > maxLength) {
+    if (maxLength !== undefined && text.length > maxLength) {
       throw new BadRequestException(
         `${fieldName} must be at most ${maxLength} characters`,
       );

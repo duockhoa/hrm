@@ -282,20 +282,22 @@ export default function SemiFinishedProductSummaryDetail({
       />
 
       <Dialog modal={false} open={isEditing} onOpenChange={setIsEditing}>
-        <DialogContent className="md:max-w-[600px]">
+        <DialogContent className="max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)] overflow-hidden md:max-w-[600px]">
           <DialogHeader>
             <DialogTitle className="sr-only">
               Cập nhật tổng kết sản lượng bán thành phẩm
             </DialogTitle>
           </DialogHeader>
-          <FormProductionOrderTabletingSummary
-            productionOrderId={data.production_order_id ?? ""}
-            stage={data.stage ?? "Dập viên"}
-            {...formConfig}
-            data={data}
-            onClose={() => setIsEditing(false)}
-            onSaved={() => setIsEditing(false)}
-          />
+          <div className="min-h-0 overflow-y-auto pr-1">
+            <FormProductionOrderTabletingSummary
+              productionOrderId={data.production_order_id ?? ""}
+              stage={data.stage ?? "Dập viên"}
+              {...formConfig}
+              data={data}
+              onClose={() => setIsEditing(false)}
+              onSaved={() => setIsEditing(false)}
+            />
+          </div>
         </DialogContent>
       </Dialog>
 
@@ -375,6 +377,7 @@ export default function SemiFinishedProductSummaryDetail({
             )}
           />
         ) : null}
+        <FieldDisplay lable="Ghi chú" value={formatText(data.note)} />
         <FieldDisplay
           lable="Thời điểm tạo"
           value={formatDateTime(data.created_at)}

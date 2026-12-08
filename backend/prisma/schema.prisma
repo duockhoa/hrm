@@ -2366,6 +2366,7 @@ model ProductionOrderSemiFinishedProductSummaries {
   leftover_unit       String           @default("kg") @db.VarChar(20)
   waste_quantity      Decimal?         @db.Decimal(12, 3)
   waste_unit          String           @default("kg") @db.VarChar(20)
+  note                String?          @db.Text
   created_by_id       Int
   createdBy           Users            @relation("ProductionOrderSemiFinishedProductSummaryCreator", fields: [created_by_id], references: [id], map: "po_semi_finished_summary_user_fkey")
   created_at          DateTime         @default(now())

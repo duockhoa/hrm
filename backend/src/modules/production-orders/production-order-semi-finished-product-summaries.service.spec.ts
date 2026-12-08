@@ -33,6 +33,7 @@ describe('ProductionOrderSemiFinishedProductSummariesService', () => {
     leftover_unit: 'gói',
     waste_quantity: '2.5',
     waste_unit: 'g',
+    note: '  Kiểm tra lại số lọ.\nĐã đối chiếu.  ',
   };
 
   beforeEach(async () => {
@@ -115,6 +116,7 @@ describe('ProductionOrderSemiFinishedProductSummariesService', () => {
           leftover_unit: 'gói',
           waste_quantity: new Prisma.Decimal('2.5'),
           waste_unit: 'g',
+          note: 'Kiểm tra lại số lọ.\nĐã đối chiếu.',
           created_by_id: 7,
         },
       }),
@@ -151,6 +153,7 @@ describe('ProductionOrderSemiFinishedProductSummariesService', () => {
           packed_unit: 'kg',
           leftover_unit: 'kg',
           waste_unit: 'kg',
+          note: null,
         }),
       }),
     );
@@ -196,6 +199,24 @@ describe('ProductionOrderSemiFinishedProductSummariesService', () => {
         { id: 7 },
       ),
     ).rejects.toThrow('input_unit must be a string');
+  });
+
+  it.each([
+    { note: '  Đã đối chiếu.  ', expectedNote: 'Đã đối chiếu.' },
+    { note: '  ', expectedNote: null },
+    { note: null, expectedNote: null },
+  ])('updates a note to $expectedNote', async ({ note, expectedNote }) => {
+    prismaService.productionOrderSemiFinishedProductSummaries.findUnique.mockResolvedValue(
+      { id: 1 },
+    );
+
+    await service.update(1, { note });
+
+    expect(
+      prismaService.productionOrderSemiFinishedProductSummaries.update,
+    ).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 1 }, data: { note: expectedNote } }),
+    );
   });
 
   it('rejects clearing a unit on update', async () => {

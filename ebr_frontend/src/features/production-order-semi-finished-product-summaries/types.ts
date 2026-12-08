@@ -21,6 +21,7 @@ type ProductionOrderSemiFinishedProductSummary = {
   leftover_unit?: string | null;
   waste_quantity?: string | number | null;
   waste_unit?: string | null;
+  note?: string | null;
   created_by_id?: number | string | null;
   created_at?: string | null;
   updated_at?: string | null;
@@ -39,6 +40,7 @@ type SemiFinishedProductSummaryPayload = {
   leftover_unit?: string | null;
   waste_quantity?: string | number | null;
   waste_unit?: string | null;
+  note?: string | null;
 };
 
 export type {

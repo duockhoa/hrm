@@ -15,6 +15,7 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { API_ROUTES } from "@/lib/api-routes";
 import productionOrdersService from "@/services/product-orders.service";
 import type { ProductionOrderSemiFinishedProductSummary } from "../../types";
@@ -42,6 +43,7 @@ const formSchema = z.object({
   packed_quantity: optionalDecimal("Lượng đã đóng"),
   leftover_quantity: optionalDecimal("Lượng còn lại"),
   waste_quantity: optionalDecimal("Lượng hao hụt"),
+  note: z.string(),
 });
 
 type FormValues = z.infer<typeof formSchema>;
@@ -59,6 +61,7 @@ const emptyValues = (
   packed_quantity: toFormText(data?.packed_quantity),
   leftover_quantity: toFormText(data?.leftover_quantity),
   waste_quantity: toFormText(data?.waste_quantity),
+  note: toFormText(data?.note),
 });
 
 const getErrorMessage = (error: any, fallback: string) =>
@@ -140,6 +143,7 @@ export default function FormProductionOrderTabletingSummary({
         leftover_unit: leftoverQuantityUnit,
         waste_quantity: toNullable(values.waste_quantity),
         waste_unit: wasteQuantityUnit,
+        note: toNullable(values.note),
       };
 
       if (summaryId) {
@@ -170,7 +174,7 @@ export default function FormProductionOrderTabletingSummary({
   };
 
   const quantityFields: Array<{
-    quantity: keyof FormValues;
+    quantity: Exclude<keyof FormValues, "stage" | "note">;
     label: string;
     unit: string;
   }> = [
@@ -257,6 +261,20 @@ export default function FormProductionOrderTabletingSummary({
               />
             </div>
           ))}
+
+          <FormField
+            control={form.control}
+            name="note"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Ghi chú</FormLabel>
+                <FormControl>
+                  <Textarea disabled={form.formState.isSubmitting} {...field} />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
 
           <div className="flex justify-end gap-2">
             <Button
