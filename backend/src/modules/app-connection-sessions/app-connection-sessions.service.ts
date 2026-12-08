@@ -327,7 +327,13 @@ export class AppConnectionSessionsService {
             ip_address: true,
             user_agent: true,
             user: {
-              select: { id: true, username: true, name: true, email: true },
+              select: {
+                id: true,
+                username: true,
+                name: true,
+                email: true,
+                department: true,
+              },
             },
           },
         }),

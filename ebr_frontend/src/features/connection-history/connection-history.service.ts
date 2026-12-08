@@ -21,6 +21,7 @@ export type ConnectionSession = {
     username: string;
     name: string | null;
     email: string | null;
+    department: string | null;
   };
 };
 export type ConnectionHistoryResponse = {

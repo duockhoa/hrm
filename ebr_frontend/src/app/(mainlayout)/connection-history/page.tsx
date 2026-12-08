@@ -343,7 +343,8 @@ export default function ConnectionHistoryPage() {
                         {session.user.name || session.user.username}
                       </div>
                       <div className="mt-1 text-xs text-gray-500">
-                        #{session.id} · {session.user.username}
+                        {session.user.department?.trim() || "Chưa có bộ phận"} ·{" "}
+                        {session.user.username}
                       </div>
                     </TableCell>
                     <TableCell
