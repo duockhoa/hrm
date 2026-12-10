@@ -19,6 +19,8 @@ const WAREHOUSE_RECEIPT_ITEMS_HEADERS = [
   "Thời điểm gửi PYCLM",
   "Nhập SAP",
   "Người nhập SAP",
+  "Thời điểm gửi PYCLM gần nhất",
+  "Người gửi PYCLM",
 ];
 const WAREHOUSE_RECEIPT_COUNTING_METHOD_LABELS = new Map([
   ["count", "Đếm"],
@@ -94,6 +96,8 @@ function xuatKiemHangNhapKho() {
 
     json.data.forEach((receipt) => {
       const sap = receipt.sapConfirmation || {};
+      const sampling = receipt.samplingRequest;
+      const samplingSentAt = formatDateTime(sampling?.sent_at);
       const manufacturer = receipt.manufacturer;
       const manufacturerName =
         manufacturer?.manufacturer_name || receipt.manufacturer_name;
@@ -125,10 +129,12 @@ function xuatKiemHangNhapKho() {
         asText(manufacturerLabel),
         asText(receipt.supplier?.card_name || receipt.supplier_name),
         asText(receipt.note),
-        asText(receipt.enteredBy?.name || receipt.enteredBy?.username),
-        formatDateTime(receipt.samplingRequest?.sent_at),
+        asText(receipt.enteredBy?.name?.trim() || receipt.enteredBy?.username),
+        samplingSentAt,
         formatDateTime(sap.confirmed_at),
         asText(sap.confirmedBy?.name || sap.confirmedBy?.username),
+        samplingSentAt,
+        asText(sampling?.sender?.name?.trim() || sampling?.sender?.username),
       ]);
     });
     hasNextPage = json.pagination.has_next_page;
@@ -151,6 +157,7 @@ function xuatKiemHangNhapKho() {
     sheet.getRange(2, 1, dataRowCount, 6).setNumberFormat("@");
     sheet.getRange(2, 7, dataRowCount, 2).setNumberFormat("0.###");
     sheet.getRange(2, 17, dataRowCount, 2).setNumberFormat("@");
+    sheet.getRange(2, 20, dataRowCount, 2).setNumberFormat("@");
   }
   sheet.getRange(1, 1, output.length, columnCount).setValues(output);
   if (previousLastRow > output.length) {

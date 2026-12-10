@@ -111,7 +111,7 @@ GET /data-export/warehouse-receipt-items?updated_from=2026-11-01T00:00:00.000Z
 
 Dùng header `x-data-export-api-key`. Hỗ trợ `page` (mặc định 1), `limit` (mặc định 500, tối đa 10000), `updated_from` (ISO 8601). Bộ lọc `updated_from` lấy phiếu có thay đổi ở bản ghi nhập kho, gửi PYCLM hoặc xác nhận SAP. Response gồm `data` và `pagination` theo định dạng chung; sắp xếp `received_at`, `id` tăng dần. Mỗi lần nhập là một dòng, không gộp theo mã hàng/số lô. `quantity` và `actual_quantity` trả về kiểu số hoặc `null` khi chưa có dữ liệu.
 
-Thêm `apps-script/warehouse_receipt_items.gs` vào dự án Apps Script có `DATA_EXPORT_ENV`, cấu hình `spreadsheetId` trỏ tới file Google Sheets và chạy `xuatKiemHangNhapKho()`. Hàm tải đủ các trang rồi cập nhật tiêu đề và dữ liệu trong vùng A:S của tab **Kiểm hàng nhập kho**, tự thêm dòng hoặc cột khi cần.
+Thêm `apps-script/warehouse_receipt_items.gs` vào dự án Apps Script có `DATA_EXPORT_ENV`, cấu hình `spreadsheetId` trỏ tới file Google Sheets và chạy `xuatKiemHangNhapKho()`. Hàm tải đủ các trang rồi cập nhật tiêu đề và dữ liệu trong vùng A:U của tab **Kiểm hàng nhập kho**, tự thêm dòng hoặc cột khi cần.
 
 | Cột | Nội dung | Nguồn |
 | --- | --- | --- |
@@ -130,10 +130,12 @@ Thêm `apps-script/warehouse_receipt_items.gs` vào dự án Apps Script có `DA
 | M | Nhà sản xuất | `manufacturer.manufacturer_name` kèm `manufacturer.manufacturer_code` khi có liên kết, dự phòng `manufacturer_name` cũ |
 | N | Nhà cung cấp | `supplier.card_name`, dự phòng `supplier_name` cũ |
 | O | Ghi chú | `note` |
-| P | Người thực hiện | `enteredBy.name`, dự phòng `username` |
-| Q | Thời điểm gửi PYCLM | `samplingRequest.sent_at` |
+| P | Người thực hiện | Tài khoản tạo dòng kiểm hàng, lấy `enteredBy.name`, dự phòng `username` |
+| Q | Thời điểm gửi PYCLM | `samplingRequest.sent_at` của lần gửi thành công gần nhất |
 | R | Nhập SAP | `sapConfirmation.confirmed_at` (xác nhận trên WMS) |
 | S | Người nhập SAP | `sapConfirmation.confirmedBy.name`, dự phòng `username` |
+| T | Thời điểm gửi PYCLM gần nhất | Cùng giá trị với cột Q |
+| U | Người gửi PYCLM | `samplingRequest.sender.name` của lần gửi ở cột T, dự phòng `username` |
 
 Thông tin chưa có để trống. Lấy tên nhà sản xuất/nhà cung cấp hiện tại từ danh mục khi đã liên kết. Apps Script đồng bộ toàn bộ dữ liệu mỗi lần chạy; chưa thay đổi dữ liệu cũ nếu tải API thất bại.
 

@@ -74,7 +74,10 @@ describe('DataExportService', () => {
         manufacturer_code: 'NC.NĐ.0254',
       },
       enteredBy: { name: 'Người thực hiện', username: 'receiver' },
-      samplingRequest: { sent_at: new Date('2026-11-01T00:00:00Z') },
+      samplingRequest: {
+        sent_at: new Date('2026-11-01T00:00:00Z'),
+        sender: { name: 'Người gửi PYCLM', username: 'sender' },
+      },
       sapConfirmation: {
         confirmed_at: new Date('2026-11-02T00:00:00Z'),
         confirmedBy: { name: null, username: 'checker' },
@@ -140,7 +143,12 @@ describe('DataExportService', () => {
             select: { manufacturer_name: true, manufacturer_code: true },
           },
           enteredBy: { select: { name: true, username: true } },
-          samplingRequest: { select: { sent_at: true } },
+          samplingRequest: {
+            select: {
+              sent_at: true,
+              sender: { select: { name: true, username: true } },
+            },
+          },
           sapConfirmation: {
             select: {
               confirmed_at: true,

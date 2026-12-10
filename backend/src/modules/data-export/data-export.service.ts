@@ -1019,7 +1019,12 @@ export class DataExportService {
           },
           supplier: { select: { card_name: true } },
           enteredBy: { select: { name: true, username: true } },
-          samplingRequest: { select: { sent_at: true } },
+          samplingRequest: {
+            select: {
+              sent_at: true,
+              sender: { select: { name: true, username: true } },
+            },
+          },
           sapConfirmation: {
             select: {
               confirmed_at: true,
