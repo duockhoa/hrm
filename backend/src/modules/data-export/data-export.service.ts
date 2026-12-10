@@ -1001,17 +1001,24 @@ export class DataExportService {
           received_at: true,
           item_code: true,
           lot_number: true,
+          manufacturer_lot_number: true,
           expiry_date: true,
           quantity: true,
+          actual_quantity: true,
           unit: true,
+          counting_method: true,
+          sensory_passed: true,
           packaging_specification: true,
           manufacturer_name: true,
           supplier_name: true,
           note: true,
           updated_at: true,
           item: { select: { item_name: true } },
-          manufacturer: { select: { manufacturer_name: true } },
+          manufacturer: {
+            select: { manufacturer_name: true, manufacturer_code: true },
+          },
           supplier: { select: { card_name: true } },
+          enteredBy: { select: { name: true, username: true } },
           samplingRequest: { select: { sent_at: true } },
           sapConfirmation: {
             select: {
@@ -1030,6 +1037,10 @@ export class DataExportService {
       data: data.map((receipt) => ({
         ...receipt,
         quantity: receipt.quantity === null ? null : Number(receipt.quantity),
+        actual_quantity:
+          receipt.actual_quantity === null
+            ? null
+            : Number(receipt.actual_quantity),
       })),
       pagination: {
         page: query.page,

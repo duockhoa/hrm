@@ -1,4 +1,31 @@
 const WAREHOUSE_RECEIPT_ITEMS_SHEET_NAME = "Kiểm hàng nhập kho";
+const WAREHOUSE_RECEIPT_ITEMS_HEADERS = [
+  "Thời điểm",
+  "Mã hàng",
+  "Tên hàng",
+  "Số lô",
+  "Số lô nà sản xuất",
+  "Hạn dùng",
+  "Số lượng chứng từ",
+  "Số lượng thực tế",
+  "Đơn vị tính",
+  "Phương pháp kiểm điếm",
+  "Kết quả cảm quan",
+  "Quy cách",
+  "Nhà sản xuất",
+  "Nhà cung cấp",
+  "Ghi chú",
+  "Người thực hiện",
+  "Thời điểm gửi PYCLM",
+  "Nhập SAP",
+  "Người nhập SAP",
+];
+const WAREHOUSE_RECEIPT_COUNTING_METHOD_LABELS = new Map([
+  ["count", "Đếm"],
+  ["document", "Lấy theo chứng từ"],
+  ["weigh", "Cân"],
+  ["sample_count", "Đếm xác suất"],
+]);
 
 function xuatKiemHangNhapKho() {
   const sheet = SpreadsheetApp.openById(
@@ -9,7 +36,7 @@ function xuatKiemHangNhapKho() {
   }
 
   const pageSize = Math.min(DATA_EXPORT_ENV.pageSize, 10000);
-  const output = [];
+  const output = [WAREHOUSE_RECEIPT_ITEMS_HEADERS];
   let page = 1;
   let hasNextPage;
 
@@ -35,6 +62,8 @@ function xuatKiemHangNhapKho() {
     const text = String(value ?? "");
     return /^[=+\-@]/.test(text) ? "'" + text : text;
   };
+  const asLotNumber = (value) =>
+    value == null || value === "" ? "" : "'" + String(value);
 
   do {
     const url =
@@ -65,37 +94,68 @@ function xuatKiemHangNhapKho() {
 
     json.data.forEach((receipt) => {
       const sap = receipt.sapConfirmation || {};
+      const manufacturer = receipt.manufacturer;
+      const manufacturerName =
+        manufacturer?.manufacturer_name || receipt.manufacturer_name;
+      const manufacturerLabel =
+        manufacturerName && manufacturer?.manufacturer_code
+          ? `${manufacturerName} (${manufacturer.manufacturer_code})`
+          : manufacturerName;
+
       output.push([
-        formatDateTime(receipt.received_at), // A: Thời điểm nhập kho
-        asText(receipt.item_code), // B: Mã hàng
-        asText(receipt.item?.item_name), // C: Tên hàng
-        receipt.lot_number == null || receipt.lot_number === "" ? "" : "'" + String(receipt.lot_number), // D: Số lô, giữ số 0 đầu
-        formatDate(receipt.expiry_date), // E: Hạn dùng
-        asNumber(receipt.quantity), // F: Số lượng
-        asText(receipt.unit), // G: Đơn vị tính của lần nhập
-        asText(receipt.packaging_specification), // H: Quy cách
-        asText(receipt.manufacturer?.manufacturer_name || receipt.manufacturer_name), // I: Nhà sản xuất
-        asText(receipt.supplier?.card_name || receipt.supplier_name), // J: Nhà cung cấp
-        asText(receipt.note), // K: Ghi chú
-        formatDateTime(receipt.samplingRequest?.sent_at), // L: Thời điểm gửi PYCLM
-        formatDateTime(sap.confirmed_at), // M: Thời điểm xác nhận nhập SAP
-        asText(sap.confirmedBy?.name || sap.confirmedBy?.username), // N: Người xác nhận nhập SAP
+        formatDateTime(receipt.received_at),
+        asText(receipt.item_code),
+        asText(receipt.item?.item_name),
+        asLotNumber(receipt.lot_number),
+        asLotNumber(receipt.manufacturer_lot_number),
+        formatDate(receipt.expiry_date),
+        asNumber(receipt.quantity),
+        asNumber(receipt.actual_quantity),
+        asText(receipt.unit),
+        asText(
+          WAREHOUSE_RECEIPT_COUNTING_METHOD_LABELS.get(receipt.counting_method) ??
+            receipt.counting_method,
+        ),
+        receipt.sensory_passed === true
+          ? "Đạt"
+          : receipt.sensory_passed === false
+            ? "Không đạt"
+            : "",
+        asText(receipt.packaging_specification),
+        asText(manufacturerLabel),
+        asText(receipt.supplier?.card_name || receipt.supplier_name),
+        asText(receipt.note),
+        asText(receipt.enteredBy?.name || receipt.enteredBy?.username),
+        formatDateTime(receipt.samplingRequest?.sent_at),
+        formatDateTime(sap.confirmed_at),
+        asText(sap.confirmedBy?.name || sap.confirmedBy?.username),
       ]);
     });
     hasNextPage = json.pagination.has_next_page;
     page += 1;
   } while (hasNextPage);
 
-  // Chỉ thay dữ liệu khi đã tải thành công tất cả các trang; giữ tiêu đề dòng 1.
-  const requiredRows = output.length + 1;
-  if (requiredRows > sheet.getMaxRows()) {
-    sheet.insertRowsAfter(sheet.getMaxRows(), requiredRows - sheet.getMaxRows());
+  // Chỉ cập nhật tab sau khi đã tải thành công tất cả các trang.
+  const columnCount = WAREHOUSE_RECEIPT_ITEMS_HEADERS.length;
+  const maxColumns = sheet.getMaxColumns();
+  if (columnCount > maxColumns) {
+    sheet.insertColumnsAfter(maxColumns, columnCount - maxColumns);
   }
-  const oldRowCount = sheet.getLastRow() - 1;
-  if (oldRowCount > 0) sheet.getRange(2, 1, oldRowCount, 14).clearContent();
-  if (output.length > 0) {
-    sheet.getRange(2, 2, output.length, 3).setNumberFormat("@");
-    sheet.getRange(2, 1, output.length, 14).setValues(output);
-    sheet.getRange(2, 6, output.length, 1).setNumberFormat("0.###");
+  const maxRows = sheet.getMaxRows();
+  if (output.length > maxRows) {
+    sheet.insertRowsAfter(maxRows, output.length - maxRows);
+  }
+  const previousLastRow = sheet.getLastRow();
+  const dataRowCount = output.length - 1;
+  if (dataRowCount > 0) {
+    sheet.getRange(2, 1, dataRowCount, 6).setNumberFormat("@");
+    sheet.getRange(2, 7, dataRowCount, 2).setNumberFormat("0.###");
+    sheet.getRange(2, 17, dataRowCount, 2).setNumberFormat("@");
+  }
+  sheet.getRange(1, 1, output.length, columnCount).setValues(output);
+  if (previousLastRow > output.length) {
+    sheet
+      .getRange(output.length + 1, 1, previousLastRow - output.length, columnCount)
+      .clearContent();
   }
 }

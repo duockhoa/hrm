@@ -109,9 +109,9 @@ GET /data-export/warehouse-receipt-items?page=1&limit=10000
 GET /data-export/warehouse-receipt-items?updated_from=2026-11-01T00:00:00.000Z
 ```
 
-Dùng header `x-data-export-api-key`. Hỗ trợ `page` (mặc định 1), `limit` (mặc định 500, tối đa 10000), `updated_from` (ISO 8601). Bộ lọc `updated_from` lấy phiếu có thay đổi ở bản ghi nhập kho, gửi PYCLM hoặc xác nhận SAP. Response gồm `data` và `pagination` theo định dạng chung; sắp xếp `received_at`, `id` tăng dần. Mỗi lần nhập là một dòng, không gộp theo mã hàng/số lô. `quantity` là số hoặc `null` cho dữ liệu lịch sử chưa có số lượng.
+Dùng header `x-data-export-api-key`. Hỗ trợ `page` (mặc định 1), `limit` (mặc định 500, tối đa 10000), `updated_from` (ISO 8601). Bộ lọc `updated_from` lấy phiếu có thay đổi ở bản ghi nhập kho, gửi PYCLM hoặc xác nhận SAP. Response gồm `data` và `pagination` theo định dạng chung; sắp xếp `received_at`, `id` tăng dần. Mỗi lần nhập là một dòng, không gộp theo mã hàng/số lô. `quantity` và `actual_quantity` trả về kiểu số hoặc `null` khi chưa có dữ liệu.
 
-Thêm `apps-script/warehouse_receipt_items.gs` vào dự án Apps Script có `DATA_EXPORT_ENV`, cấu hình `spreadsheetId` trỏ tới file Google Sheets và chạy `xuatKiemHangNhapKho()`. Hàm tải đủ các trang rồi ghi tab **Kiểm hàng nhập kho**, giữ tiêu đề dòng 1, tự thêm dòng khi cần. Cột A:N theo thứ tự:
+Thêm `apps-script/warehouse_receipt_items.gs` vào dự án Apps Script có `DATA_EXPORT_ENV`, cấu hình `spreadsheetId` trỏ tới file Google Sheets và chạy `xuatKiemHangNhapKho()`. Hàm tải đủ các trang rồi cập nhật tiêu đề và dữ liệu trong vùng A:S của tab **Kiểm hàng nhập kho**, tự thêm dòng hoặc cột khi cần.
 
 | Cột | Nội dung | Nguồn |
 | --- | --- | --- |
@@ -119,16 +119,21 @@ Thêm `apps-script/warehouse_receipt_items.gs` vào dự án Apps Script có `DA
 | B | Mã hàng | `item_code`, giữ dạng text |
 | C | Tên hàng | `item.item_name` |
 | D | Số lô | `lot_number`, giữ số 0 đầu |
-| E | Hạn dùng | `expiry_date`, dd/MM/yyyy |
-| F | Số lượng | `quantity`, tối đa 3 chữ số thập phân |
-| G | Đơn vị tính | `unit` lưu riêng cho lần nhập |
-| H | Quy cách | `packaging_specification` |
-| I | Nhà sản xuất | `manufacturer.manufacturer_name`, dự phòng `manufacturer_name` cũ |
-| J | Nhà cung cấp | `supplier.card_name`, dự phòng `supplier_name` cũ |
-| K | Ghi chú | `note` |
-| L | Thời điểm gửi PYCLM | `samplingRequest.sent_at` |
-| M | Thời điểm nhập SAP | `sapConfirmation.confirmed_at` (xác nhận trên WMS) |
-| N | Người nhập SAP | `sapConfirmation.confirmedBy.name`, dự phòng `username` |
+| E | Số lô nà sản xuất | `manufacturer_lot_number`, giữ số 0 đầu |
+| F | Hạn dùng | `expiry_date`, dd/MM/yyyy |
+| G | Số lượng chứng từ | `quantity`, tối đa 3 chữ số thập phân |
+| H | Số lượng thực tế | `actual_quantity`, tối đa 3 chữ số thập phân |
+| I | Đơn vị tính | `unit` lưu riêng cho lần nhập |
+| J | Phương pháp kiểm điếm | Nhãn tiếng Việt của `counting_method` |
+| K | Kết quả cảm quan | `sensory_passed` hiển thị Đạt hoặc Không đạt |
+| L | Quy cách | `packaging_specification` |
+| M | Nhà sản xuất | `manufacturer.manufacturer_name` kèm `manufacturer.manufacturer_code` khi có liên kết, dự phòng `manufacturer_name` cũ |
+| N | Nhà cung cấp | `supplier.card_name`, dự phòng `supplier_name` cũ |
+| O | Ghi chú | `note` |
+| P | Người thực hiện | `enteredBy.name`, dự phòng `username` |
+| Q | Thời điểm gửi PYCLM | `samplingRequest.sent_at` |
+| R | Nhập SAP | `sapConfirmation.confirmed_at` (xác nhận trên WMS) |
+| S | Người nhập SAP | `sapConfirmation.confirmedBy.name`, dự phòng `username` |
 
 Thông tin chưa có để trống. Lấy tên nhà sản xuất/nhà cung cấp hiện tại từ danh mục khi đã liên kết. Apps Script đồng bộ toàn bộ dữ liệu mỗi lần chạy; chưa thay đổi dữ liệu cũ nếu tải API thất bại.
 

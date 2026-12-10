@@ -63,8 +63,17 @@ describe('DataExportService', () => {
     const receipt = {
       id: 1,
       quantity: new Prisma.Decimal('123.456'),
+      actual_quantity: new Prisma.Decimal('0'),
       lot_number: '00123',
+      manufacturer_lot_number: '00045',
+      counting_method: 'sample_count',
+      sensory_passed: false,
       item: { item_name: 'Nguyên liệu' },
+      manufacturer: {
+        manufacturer_name: 'Nhà sản xuất',
+        manufacturer_code: 'NC.NĐ.0254',
+      },
+      enteredBy: { name: 'Người thực hiện', username: 'receiver' },
       samplingRequest: { sent_at: new Date('2026-11-01T00:00:00Z') },
       sapConfirmation: {
         confirmed_at: new Date('2026-11-02T00:00:00Z'),
@@ -79,6 +88,11 @@ describe('DataExportService', () => {
           ...receipt,
           id: 2,
           quantity: null,
+          actual_quantity: null,
+          manufacturer_lot_number: null,
+          counting_method: null,
+          sensory_passed: null,
+          manufacturer: null,
           samplingRequest: null,
           sapConfirmation: null,
         },
@@ -90,11 +104,16 @@ describe('DataExportService', () => {
       limit: 2,
     });
     expect(result.data).toEqual([
-      { ...receipt, quantity: 123.456 },
+      { ...receipt, quantity: 123.456, actual_quantity: 0 },
       {
         ...receipt,
         id: 2,
         quantity: null,
+        actual_quantity: null,
+        manufacturer_lot_number: null,
+        counting_method: null,
+        sensory_passed: null,
+        manufacturer: null,
         samplingRequest: null,
         sapConfirmation: null,
       },
@@ -113,6 +132,14 @@ describe('DataExportService', () => {
         take: 2,
         orderBy: [{ received_at: 'asc' }, { id: 'asc' }],
         select: expect.objectContaining({
+          actual_quantity: true,
+          manufacturer_lot_number: true,
+          counting_method: true,
+          sensory_passed: true,
+          manufacturer: {
+            select: { manufacturer_name: true, manufacturer_code: true },
+          },
+          enteredBy: { select: { name: true, username: true } },
           samplingRequest: { select: { sent_at: true } },
           sapConfirmation: {
             select: {
