@@ -1022,6 +1022,7 @@ export class DataExportService {
           samplingRequest: {
             select: {
               sent_at: true,
+	      location: true,
               sender: { select: { name: true, username: true } },
             },
           },
