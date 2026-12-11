@@ -1,110 +1,25 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { LucideIcon } from "lucide-react";
-import {
-  Building2,
-  CalendarClock,
-  ClipboardCheck,
-  Clock3,
-  Wrench,
-  Package,
-  UserCog,
-} from "lucide-react";
 import useSWR from "swr";
 import HeaderApps from "@/components/applications/header-apps";
 import ItemApp from "@/components/applications/item-app";
 import { API_ROUTES } from "@/lib/api-routes";
-import { userService, usersService } from "@/services/index.service";
+import { applicationsService, userService } from "@/services/index.service";
+import {
+  getApplicationColorClass,
+  renderApplicationIcon,
+} from "@/lib/application-visuals";
+import type { ApplicationLauncherItem } from "@/types/application";
 import useUserStore from "@/store/user.store";
 import useMobile from "@/hooks/use-mobile";
-
-type AppLauncherItem = {
-  key: string;
-  name: string;
-  link: string;
-  icon: LucideIcon;
-  tileClassName: string;
-};
-
-type Application = {
-  key?: string | null;
-};
 
 type CurrentUser = {
   id?: number | string;
   name?: string | null;
 };
 
-const ACCESS_CONTROLLED_APP_KEYS = new Set([
-  "equipment",
-  "hsl",
-  "hrm",
-  "wms",
-  "scb",
-  "chamcong",
-]);
-
-const APPS: AppLauncherItem[] = [
-  {
-    key: "request",
-    name: "DK REQUEST",
-    link: process.env.NEXT_PUBLIC_APP_REQUEST_URL || "#",
-    icon: Clock3,
-    tileClassName:
-      "bg-[linear-gradient(180deg,#59BEFF_0%,#3096F4_58%,#2C72E7_100%)]",
-  },
-
-  {
-    key: "hsl",
-    name: "HSL ONLINE",
-    link: process.env.NEXT_PUBLIC_APP_EBR_URL || "",
-    icon: ClipboardCheck,
-    tileClassName:
-      "bg-[linear-gradient(180deg,#64D45F_0%,#42AF4F_56%,#2D8A3A_100%)]",
-  },
-  {
-    key: "wms",
-    name: "KHO DƯỢC KHOA",
-    link: process.env.NEXT_PUBLIC_APP_WMS_URL || "",
-    icon: Building2,
-    tileClassName:
-      "bg-[linear-gradient(180deg,#FFB11D_0%,#F08D00_55%,#D66A00_100%)]",
-  },
-  {
-    key: "hrm",
-    name: "DK HRM",
-    link: "/home",
-    icon: UserCog,
-    tileClassName:
-      "bg-[linear-gradient(180deg,#267BFF_0%,#1B59CC_60%,#1243A5_100%)]",
-  },
-  {
-    key: "equipment",
-    name: "QUẢN LÝ THIẾT BỊ",
-    link: process.env.NEXT_PUBLIC_APP_EQUIPMENT_URL || "#",
-    icon: Wrench,
-    tileClassName:
-      "bg-[linear-gradient(180deg,#8B7CFF_0%,#6657D8_58%,#4638A7_100%)]",
-  },
-
-  {
-    key: "scb",
-    name: "SCB",
-    link: process.env.NEXT_PUBLIC_APP_SCB_URL || "#", // Dùng biến môi trường
-    icon: Package,
-    tileClassName:
-      "bg-[linear-gradient(180deg,#FF6B6B_0%,#E63946_50%,#D90429_100%)]",
-  },
-  {
-    key: "chamcong",
-    name: "CHẤM CÔNG",
-    link: process.env.NEXT_PUBLIC_APP_CHAMCONG_URL || "https://chamcong.dkpharma.io.vn/",
-    icon: CalendarClock,
-    tileClassName:
-      "bg-[linear-gradient(180deg,#2DD4BF_0%,#0D9488_58%,#0F766E_100%)]",
-  },
-];
+const LAUNCHER_KEY = "/applications/launcher";
 
 const DATE_FORMATTER = new Intl.DateTimeFormat("vi-VN", {
   weekday: "long",
@@ -132,17 +47,15 @@ export default function Home() {
     API_ROUTES.users.me,
     userService.fetcherMe,
   );
-  const currentUserId = currentUser?.id ? Number(currentUser.id) : null;
-  const { data: userApplications = [] } = useSWR<Application[]>(
-    currentUserId
-      ? `${API_ROUTES.users.base}/${currentUserId}/applications`
-      : null,
-    () => usersService.fetcherUserApplications(Number(currentUserId)),
-  );
-  const allowedApplicationKeys = new Set(
-    userApplications
-      .map((application) => application.key?.trim().toLowerCase())
-      .filter(Boolean),
+  const {
+    data: apps = [],
+    error: appsError,
+    isLoading: isAppsLoading,
+    mutate: reloadApps,
+  } = useSWR<ApplicationLauncherItem[]>(
+    LAUNCHER_KEY,
+    applicationsService.fetcherApplicationLauncher,
+    { revalidateOnFocus: false },
   );
 
   useEffect(() => {
@@ -164,7 +77,7 @@ export default function Home() {
   }, []);
 
   const normalizedSearch = search.trim().toLowerCase();
-  const filteredApps = APPS.filter((app) =>
+  const filteredApps = apps.filter((app) =>
     app.name.toLowerCase().includes(normalizedSearch),
   );
 
@@ -202,29 +115,72 @@ export default function Home() {
               </p>
             </div>
 
-            <div className="mt-10 grid w-full max-w-4xl grid-cols-3 place-items-center gap-x-2 gap-y-8 sm:grid-cols-3 md:mt-12 md:grid-cols-5 md:gap-x-10">
-              {filteredApps.map((app) => {
-                const Icon = app.icon;
-                const hasAccess =
-                  !ACCESS_CONTROLLED_APP_KEYS.has(app.key) ||
-                  allowedApplicationKeys.has(app.key);
+            <div
+              aria-busy={isAppsLoading}
+              className="mt-10 grid w-full max-w-4xl grid-cols-3 place-items-center gap-x-2 gap-y-8 sm:grid-cols-3 md:mt-12 md:grid-cols-5 md:gap-x-10"
+            >
+              {isAppsLoading
+                ? Array.from({ length: 5 }, (_, index) => (
+                    <div
+                      key={index}
+                      aria-hidden="true"
+                      className="flex w-[132px] flex-col items-center gap-3 p-1"
+                    >
+                      <div className="h-20 w-20 animate-pulse rounded-[22px] bg-white/10 motion-reduce:animate-none" />
+                      <div className="h-4 w-20 animate-pulse rounded bg-white/10 motion-reduce:animate-none" />
+                    </div>
+                  ))
+                : filteredApps.map((app) => {
+                    const hasLink = Boolean(app.url);
+                    const disabled = !app.has_access || !hasLink;
 
-                return (
-                  <ItemApp
-                    key={app.key}
-                    link={app.link}
-                    name={app.name}
-                    tileClassName={app.tileClassName}
-                    disabled={!hasAccess}
-                    icon={
-                      <Icon className="size-10 text-white" strokeWidth={2.4} />
-                    }
-                  />
-                );
-              })}
+                    return (
+                      <ItemApp
+                        key={app.key}
+                        link={app.url ?? "#"}
+                        name={app.name}
+                        tileClassName={getApplicationColorClass(app.color)}
+                        disabled={disabled}
+                        disabledReason={
+                          app.has_access && !hasLink
+                            ? "Ứng dụng chưa được cấu hình đường dẫn"
+                            : undefined
+                        }
+                        icon={renderApplicationIcon(
+                          app.icon,
+                          "size-10 text-white",
+                        )}
+                      />
+                    );
+                  })}
             </div>
 
-            {filteredApps.length === 0 ? (
+            {isAppsLoading ? (
+              <p role="status" className="sr-only">
+                Đang tải danh sách ứng dụng...
+              </p>
+            ) : null}
+            {appsError ? (
+              <div
+                role="alert"
+                className="mt-10 flex flex-col items-center gap-3 rounded-2xl border border-red-300/30 bg-red-500/10 px-5 py-4 text-sm text-red-100 backdrop-blur-md sm:flex-row"
+              >
+                <span>Không thể tải danh sách ứng dụng.</span>
+                <button
+                  type="button"
+                  onClick={() => void reloadApps()}
+                  className="cursor-pointer rounded-full border border-white/30 px-4 py-1.5 font-medium text-white outline-none transition hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-sky-300 motion-reduce:transition-none"
+                >
+                  Thử lại
+                </button>
+              </div>
+            ) : null}
+            {!isAppsLoading && !appsError && apps.length === 0 ? (
+              <div className="mt-10 rounded-2xl border border-white/10 bg-white/5 px-5 py-4 text-sm text-white/75 backdrop-blur-md">
+                Chưa có ứng dụng nào được cấu hình.
+              </div>
+            ) : null}
+            {!isAppsLoading && !appsError && apps.length > 0 && filteredApps.length === 0 ? (
               <div className="mt-10 rounded-2xl border border-white/10 bg-white/5 px-5 py-4 text-sm text-white/75 backdrop-blur-md">
                 Không tìm thấy ứng dụng phù hợp với từ khóa &quot;{search}
                 &quot;.

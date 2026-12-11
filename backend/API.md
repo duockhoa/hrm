@@ -745,6 +745,33 @@ GET /applications?includeInactive=false
 
 Mặc định trả cả ứng dụng inactive. Dùng `includeInactive=false` để chỉ lấy ứng dụng đang active.
 
+### Lấy danh sách ứng dụng cho portal
+
+```http
+GET /applications/launcher
+```
+
+Chỉ cần đăng nhập, không cần permission `applications.*`. Trả về mọi ứng dụng đang active, sắp theo `default_order`, kèm cờ `has_access` cho user hiện tại:
+
+```json
+[
+  {
+    "id": 4,
+    "key": "hrm",
+    "name": "DK HRM",
+    "description": null,
+    "url": "/home",
+    "icon": "UserCog",
+    "color": "blue",
+    "requires_access": true,
+    "default_order": 40,
+    "has_access": true
+  }
+]
+```
+
+`has_access = true` khi `requires_access = false` hoặc user đã được gán ứng dụng trong `user_applications`. Frontend hiển thị ứng dụng `has_access = false` ở dạng bị khóa (màu xám).
+
 ### Lấy ứng dụng theo ID
 
 ```http
@@ -765,7 +792,11 @@ Body:
   "name": "HRM",
   "description": "Quan ly nhan su",
   "default_order": 1,
-  "is_active": true
+  "is_active": true,
+  "url": "/home",
+  "icon": "UserCog",
+  "color": "blue",
+  "requires_access": true
 }
 ```
 
@@ -776,6 +807,10 @@ Quy tắc:
 - `description` tùy chọn.
 - `default_order` mặc định `0`.
 - `is_active` mặc định `true`.
+- `url` tùy chọn, tối đa 500 ký tự. Chỉ nhận đường dẫn nội bộ (bắt đầu bằng một dấu `/`) hoặc `http(s)://`. Các dạng `javascript:`, `data:`, `//...` bị từ chối.
+- `icon` tùy chọn, chỉ nhận một trong các giá trị trong `applications.visuals.ts` (ví dụ `Clock3`, `Wrench`, `Users`, `LayoutGrid`).
+- `color` tùy chọn, chỉ nhận preset: `sky`, `green`, `orange`, `blue`, `purple`, `red`, `teal`, `pink`.
+- `requires_access` mặc định `true`. Nếu `false`, mọi user đã đăng nhập đều truy cập được ứng dụng.
 
 ### Cập nhật ứng dụng
 

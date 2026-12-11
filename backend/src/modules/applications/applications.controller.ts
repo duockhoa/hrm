@@ -9,6 +9,7 @@ import {
   Patch,
   Post,
   Query,
+  Request,
   UseGuards,
   UsePipes,
   ValidationPipe,
@@ -42,6 +43,11 @@ export class ApplicationsController {
     return this.applicationsService.findAll(includeInactive);
   }
 
+  /** Dành cho portal: mọi user đã đăng nhập đều gọi được, không cần quyền applications.*. */
+  @Get('launcher')
+  findLauncher(@Request() req: { user: { id: number } }) {
+    return this.applicationsService.findLauncher(Number(req.user.id));
+  }
   @Get(':id/users')
   @Permissions(APPLICATION_PERMISSIONS.READ)
   findUsers(@Param('id', ParseIntPipe) id: number) {

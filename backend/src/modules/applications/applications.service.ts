@@ -8,6 +8,11 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from 'src/prisma.service';
 import { CreateApplicationDto } from './dto/create-application.dto';
 import { UpdateApplicationDto } from './dto/update-application.dto';
+import {
+  APPLICATION_COLORS,
+  APPLICATION_ICONS,
+  APPLICATION_URL_PATTERN,
+} from './applications.visuals';
 
 @Injectable()
 export class ApplicationsService {
@@ -105,6 +110,72 @@ export class ApplicationsService {
     });
   }
 
+  /** Danh sách app đang hoạt động kèm cờ has_access cho user hiện tại. */
+  async findLauncher(userId: number) {
+    const [applications, granted] = await Promise.all([
+      this.findAll(false),
+      this.prismaService.userApplications.findMany({
+        where: { user_id: userId },
+        select: { application_id: true },
+      }),
+    ]);
+    const grantedIds = new Set(granted.map((item) => item.application_id));
+
+    return applications.map((application) => ({
+      id: application.id,
+      key: application.key,
+      name: application.name,
+      description: application.description,
+      url: application.url,
+      icon: application.icon,
+      color: application.color,
+      requires_access: application.requires_access,
+      default_order: application.default_order,
+      has_access:
+        !application.requires_access || grantedIds.has(application.id),
+    }));
+  }
+
+  private normalizeUrl(value: unknown) {
+    const url = this.normalizeOptionalString(value, 'url', 500);
+
+    if (url && !APPLICATION_URL_PATTERN.test(url)) {
+      throw new BadRequestException(
+        'url must be an internal path or an http(s) URL',
+      );
+    }
+
+    return url;
+  }
+
+  private normalizeEnum(
+    value: unknown,
+    fieldName: string,
+    allowed: readonly string[],
+  ) {
+    const normalizedValue = this.normalizeOptionalString(value, fieldName, 50);
+
+    if (normalizedValue && !allowed.includes(normalizedValue)) {
+      throw new BadRequestException(
+        `${fieldName} must be one of: ${allowed.join(', ')}`,
+      );
+    }
+
+    return normalizedValue;
+  }
+
+  private normalizeBoolean(value: unknown, fieldName: string) {
+    if (value === undefined) {
+      return undefined;
+    }
+
+    if (typeof value !== 'boolean') {
+      throw new BadRequestException(`${fieldName} must be a boolean`);
+    }
+
+    return value;
+  }
+
   private buildCreateData(
     dto: CreateApplicationDto,
   ): Prisma.ApplicationsUncheckedCreateInput {
@@ -112,6 +183,11 @@ export class ApplicationsService {
       key: this.normalizeRequiredString(dto.key, 'key', 100),
       name: this.normalizeRequiredString(dto.name, 'name', 255),
       description: this.normalizeOptionalString(dto.description, 'description'),
+      url: this.normalizeUrl(dto.url),
+      icon: this.normalizeEnum(dto.icon, 'icon', APPLICATION_ICONS),
+      color: this.normalizeEnum(dto.color, 'color', APPLICATION_COLORS),
+      requires_access:
+        this.normalizeBoolean(dto.requires_access, 'requires_access') ?? true,
       default_order: this.normalizeInteger(dto.default_order, 'default_order'),
       is_active: dto.is_active ?? true,
     };
@@ -140,6 +216,24 @@ export class ApplicationsService {
       );
     }
 
+    if (dto.url !== undefined) {
+      data.url = this.normalizeUrl(dto.url);
+    }
+
+    if (dto.icon !== undefined) {
+      data.icon = this.normalizeEnum(dto.icon, 'icon', APPLICATION_ICONS);
+    }
+
+    if (dto.color !== undefined) {
+      data.color = this.normalizeEnum(dto.color, 'color', APPLICATION_COLORS);
+    }
+
+    if (dto.requires_access !== undefined) {
+      data.requires_access = this.normalizeBoolean(
+        dto.requires_access,
+        'requires_access',
+      );
+    }
     if (dto.default_order !== undefined) {
       data.default_order = this.normalizeInteger(
         dto.default_order,

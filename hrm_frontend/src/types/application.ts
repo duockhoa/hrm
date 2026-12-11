@@ -3,6 +3,10 @@ export type Application = {
   key: string;
   name: string;
   description?: string | null;
+  url?: string | null;
+  icon?: string | null;
+  color?: string | null;
+  requires_access?: boolean;
   default_order: number;
   is_active: boolean;
   created_at?: string;
@@ -18,4 +22,17 @@ export type ApplicationUser = {
   department?: string | null;
   position?: string | null;
   status?: string;
+};
+
+export type ApplicationLauncherItem = {
+  id: number;
+  key: string;
+  name: string;
+  description?: string | null;
+  url?: string | null;
+  icon?: string | null;
+  color?: string | null;
+  requires_access: boolean;
+  default_order: number;
+  has_access: boolean;
 };

@@ -24,6 +24,7 @@ describe('ApplicationsService', () => {
     userApplications: {
       deleteMany: jest.Mock;
       createMany: jest.Mock;
+      findMany: jest.Mock;
     };
   };
 
@@ -43,6 +44,7 @@ describe('ApplicationsService', () => {
       userApplications: {
         deleteMany: jest.fn(),
         createMany: jest.fn(),
+        findMany: jest.fn(),
       },
     };
 
@@ -91,8 +93,104 @@ describe('ApplicationsService', () => {
         description: null,
         default_order: 1,
         is_active: true,
+        requires_access: true,
       },
     });
+  });
+
+  it('creates an application with launcher display fields', async () => {
+    prismaService.applications.findUnique.mockResolvedValue(null);
+    prismaService.applications.create.mockResolvedValue({ id: 2 });
+
+    await service.create({
+      key: 'crm',
+      name: 'CRM',
+      url: ' https://crm.example.com ',
+      icon: 'Users',
+      color: 'teal',
+      requires_access: false,
+    });
+
+    expect(prismaService.applications.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        url: 'https://crm.example.com',
+        icon: 'Users',
+        color: 'teal',
+        requires_access: false,
+      }),
+    });
+  });
+
+  it.each(['javascript:alert(1)', 'data:text/html,x', '//evil.com', 'ftp://x'])(
+    'rejects unsafe url %s',
+    async (url) => {
+      prismaService.applications.findUnique.mockResolvedValue(null);
+
+      await expect(
+        service.create({ key: 'crm', name: 'CRM', url }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(prismaService.applications.create).not.toHaveBeenCalled();
+    },
+  );
+
+  it('accepts internal path url', async () => {
+    prismaService.applications.findUnique.mockResolvedValue(null);
+    prismaService.applications.create.mockResolvedValue({ id: 3 });
+
+    await service.create({ key: 'hrm', name: 'HRM', url: '/home' });
+
+    expect(prismaService.applications.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ url: '/home' }),
+    });
+  });
+
+  it('rejects icon and color outside the preset lists', async () => {
+    prismaService.applications.findUnique.mockResolvedValue(null);
+
+    await expect(
+      service.create({ key: 'a', name: 'A', icon: 'NotAnIcon' }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      service.create({ key: 'a', name: 'A', color: '#ff0000' }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('builds launcher list with has_access per user', async () => {
+    const base = {
+      description: null,
+      url: '/x',
+      icon: null,
+      color: null,
+      default_order: 0,
+    };
+    prismaService.applications.findMany.mockResolvedValue([
+      { ...base, id: 1, key: 'open', name: 'Open', requires_access: false },
+      {
+        ...base,
+        id: 2,
+        key: 'granted',
+        name: 'Granted',
+        requires_access: true,
+      },
+      { ...base, id: 3, key: 'denied', name: 'Denied', requires_access: true },
+    ]);
+    prismaService.userApplications.findMany.mockResolvedValue([
+      { application_id: 2 },
+    ]);
+
+    const result = await service.findLauncher(7);
+
+    expect(prismaService.applications.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { is_active: true } }),
+    );
+    expect(prismaService.userApplications.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { user_id: 7 } }),
+    );
+    expect(result.map((item) => [item.key, item.has_access])).toEqual([
+      ['open', true],
+      ['granted', true],
+      ['denied', false],
+    ]);
   });
 
   it('throws ConflictException when key already exists', async () => {

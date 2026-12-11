@@ -5,6 +5,10 @@ type ApplicationPayload = {
   key: string;
   name: string;
   description?: string;
+  url?: string | null;
+  icon?: string | null;
+  color?: string | null;
+  requires_access?: boolean;
   default_order?: number;
   is_active?: boolean;
 };
@@ -13,6 +17,13 @@ const fetcherApplications = async (includeInactive = true) => {
   const response = await axiosClient.get(API_ROUTES.applications.base, {
     params: { includeInactive },
   });
+  return response.data;
+};
+
+const fetcherApplicationLauncher = async () => {
+  const response = await axiosClient.get(
+    `${API_ROUTES.applications.base}/launcher`,
+  );
   return response.data;
 };
 
@@ -66,6 +77,7 @@ const deleteApplication = async (applicationId: number) => {
 
 export default {
   fetcherApplications,
+  fetcherApplicationLauncher,
   fetcherApplicationById,
   fetcherApplicationUsers,
   syncApplicationUsers,

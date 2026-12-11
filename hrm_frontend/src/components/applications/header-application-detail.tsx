@@ -1,6 +1,10 @@
 "use client";
 
-import AddApplicationForm from "./form-add-application";
+import AddApplicationForm, {
+  type ApplicationFormData,
+  toApplicationFormData,
+  toApplicationPayload,
+} from "./form-add-application";
 import FormConfirm from "@/components/common/form-confirm";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -14,13 +18,6 @@ import { useState } from "react";
 import { AiOutlineRight } from "react-icons/ai";
 import { toast } from "sonner";
 import { mutate } from "swr";
-
-type ApplicationFormData = {
-  key: string;
-  name: string;
-  description: string;
-  default_order: string;
-};
 
 export default function ApplicationDetailHeader({
   application,
@@ -47,10 +44,7 @@ export default function ApplicationDetailHeader({
 
     try {
       await applicationsService.updateApplication(application.id, {
-        key: data.key.trim(),
-        name: data.name.trim(),
-        description: data.description.trim(),
-        default_order: defaultOrder,
+        ...toApplicationPayload(data),
       });
       await Promise.all([
         mutate(API_ROUTES.applications.base),
@@ -124,12 +118,7 @@ export default function ApplicationDetailHeader({
           {application && (
             <AddApplicationForm
               key={application.id}
-              initialData={{
-                key: application.key,
-                name: application.name,
-                description: application.description ?? "",
-                default_order: String(application.default_order),
-              }}
+              initialData={toApplicationFormData(application)}
               submitLabel="Cập nhật"
               onSubmit={handleUpdate}
               onClose={() => setIsEditOpen(false)}

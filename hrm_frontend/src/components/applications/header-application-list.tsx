@@ -1,6 +1,9 @@
 "use client";
 
-import AddApplicationForm from "./form-add-application";
+import AddApplicationForm, {
+  type ApplicationFormData,
+  toApplicationPayload,
+} from "./form-add-application";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -16,13 +19,6 @@ import { useState } from "react";
 import { AiOutlineRight } from "react-icons/ai";
 import { toast } from "sonner";
 import { mutate } from "swr";
-
-type ApplicationFormData = {
-  key: string;
-  name: string;
-  description: string;
-  default_order: string;
-};
 
 export default function ApplicationListHeader() {
   const [isAddOpen, setIsAddOpen] = useState(false);
@@ -40,10 +36,7 @@ export default function ApplicationListHeader() {
 
     try {
       await applicationsService.createApplication({
-        key: data.key.trim(),
-        name: data.name.trim(),
-        description: data.description.trim(),
-        default_order: defaultOrder,
+        ...toApplicationPayload(data),
         is_active: true,
       });
       await mutate(API_ROUTES.applications.base);

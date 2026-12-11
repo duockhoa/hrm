@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { Clock3 } from "lucide-react";
+import { Clock3, Lock } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 type ItemAppProps = {
@@ -12,7 +12,10 @@ type ItemAppProps = {
   className?: string;
   tileClassName?: string;
   disabled?: boolean;
+  disabledReason?: string;
 };
+
+const DEFAULT_DISABLED_REASON = "Bạn chưa được cấp quyền truy cập ứng dụng này";
 
 export default function ItemApp({
   link,
@@ -21,25 +24,42 @@ export default function ItemApp({
   className,
   tileClassName,
   disabled = false,
+  disabledReason = DEFAULT_DISABLED_REASON,
 }: ItemAppProps) {
   const content = (
     <>
       <div
         className={cn(
-          "flex h-20 w-20 items-center justify-center rounded-[22px] border border-white/10 shadow-[0_12px_24px_rgba(0,0,0,0.28)] transition duration-200",
+          "relative flex h-20 w-20 items-center justify-center rounded-[22px] border border-white/10 shadow-[0_12px_24px_rgba(0,0,0,0.28)]",
+          "transition duration-200 motion-reduce:transition-none",
           disabled
             ? "bg-gradient-to-b from-gray-500 to-gray-700 grayscale"
-            : "bg-[linear-gradient(180deg,#50B7FF_0%,#2F95F3_58%,#2E73ED_100%)] group-hover:-translate-y-1 group-hover:scale-[1.02] group-hover:shadow-[0_16px_28px_rgba(0,0,0,0.34)]",
+            : [
+                "bg-[linear-gradient(180deg,#50B7FF_0%,#2F95F3_58%,#2E73ED_100%)]",
+                "group-hover:-translate-y-1 group-hover:scale-[1.02] group-hover:shadow-[0_16px_28px_rgba(0,0,0,0.34)]",
+                "motion-reduce:group-hover:translate-y-0 motion-reduce:group-hover:scale-100",
+              ],
           !disabled && tileClassName,
         )}
       >
-        {icon ?? <Clock3 className="size-10 text-white" strokeWidth={2.4} />}
+        <span aria-hidden="true" className="contents">
+          {icon ?? <Clock3 className="size-10 text-white" strokeWidth={2.4} />}
+        </span>
+        {disabled ? (
+          // Không chỉ dựa vào màu xám: thêm biểu tượng khóa để nhận biết trạng thái.
+          <span
+            aria-hidden="true"
+            className="absolute -right-1.5 -top-1.5 flex size-6 items-center justify-center rounded-full border border-white/20 bg-slate-900 text-white/90 shadow"
+          >
+            <Lock className="size-3.5" strokeWidth={2.4} />
+          </span>
+        ) : null}
       </div>
 
       <span
         className={cn(
           "text-sm font-semibold leading-tight tracking-[0.01em] drop-shadow-[0_2px_8px_rgba(0,0,0,0.35)] md:text-[15px]",
-          disabled ? "text-gray-400" : "text-white",
+          disabled ? "text-gray-300" : "text-white",
         )}
       >
         {name}
@@ -48,17 +68,18 @@ export default function ItemApp({
   );
 
   const wrapperClassName = cn(
-    "group flex w-[132px] flex-col items-center gap-3 text-center",
-    disabled && "cursor-not-allowed opacity-70",
+    "group flex w-[132px] flex-col items-center gap-3 rounded-2xl p-1 text-center",
+    disabled && "cursor-not-allowed opacity-80",
     className,
   );
 
   if (disabled) {
     return (
       <div
-        aria-label={`${name} - Chưa được cấp quyền truy cập`}
+        role="group"
+        aria-label={`${name} - ${disabledReason}`}
         aria-disabled="true"
-        title="Bạn chưa được cấp quyền truy cập ứng dụng này"
+        title={disabledReason}
         className={wrapperClassName}
       >
         {content}
@@ -70,7 +91,10 @@ export default function ItemApp({
     <Link
       href={link}
       aria-label={name}
-      className={wrapperClassName}
+      className={cn(
+        wrapperClassName,
+        "outline-none focus-visible:ring-2 focus-visible:ring-sky-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#031125]",
+      )}
     >
       {content}
     </Link>
