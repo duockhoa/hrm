@@ -105,6 +105,77 @@ describe('SAP Service Layer pagination', () => {
     expect(get).toHaveBeenCalledTimes(1);
   });
 
+  it('lists open purchase receipt drafts across SAP pages without conflating duplicate document numbers', async () => {
+    process.env.SAP_SERVICE_LAYER_URL = 'https://sap.test/b1s/v2/';
+    get
+      .mockResolvedValueOnce({
+        data: {
+          value: [
+            {
+              DocEntry: 10385,
+              DocNum: 4781,
+              DocumentLines: [{ ItemCode: 'BB01147' }],
+            },
+          ],
+          '@odata.nextLink': 'Drafts?$skip=1',
+        },
+      })
+      .mockResolvedValueOnce({
+        data: { value: [{ DocEntry: 10386, DocNum: 4781, DocumentLines: [] }] },
+      });
+
+    await expect(
+      new SapB1ServiceLayerClient().getPurchaseGoodsReceiptDrafts(),
+    ).resolves.toMatchObject([
+      { docEntry: 10385, docNum: 4781, lineCount: 1 },
+      { docEntry: 10386, docNum: 4781, lineCount: 0 },
+    ]);
+    const query = new URL(
+      get.mock.calls[0][0],
+      process.env.SAP_SERVICE_LAYER_URL,
+    );
+    expect(query.pathname).toBe('/b1s/v2/Drafts');
+    expect(query.searchParams.get('$filter')).toBe(
+      "DocObjectCode eq 'oPurchaseDeliveryNotes' and DocumentStatus eq 'bost_Open' and AuthorizationStatus eq 'dasWithout'",
+    );
+    expect(query.searchParams.get('$orderby')).toBe('DocEntry asc');
+    expect(query.searchParams.get('$select')?.split(',')).toContain(
+      'DocumentLines',
+    );
+    expect(get.mock.calls[1][0]).toBe('https://sap.test/b1s/v2/Drafts?$skip=1');
+  });
+
+  it('loads a receipt draft by DocEntry and rejects other draft object types', async () => {
+    process.env.SAP_SERVICE_LAYER_URL = 'https://sap.test/b1s/v2/';
+    get
+      .mockResolvedValueOnce({
+        data: {
+          DocEntry: 4781,
+          DocNum: 2519,
+          DocObjectCode: 'oPurchaseDeliveryNotes',
+          DocumentStatus: 'bost_Close',
+          DocumentLines: [
+            { LineNum: 0, ItemCode: 'NL00464', Quantity: 3000, MeasureUnit: 'Gam' },
+          ],
+        },
+      })
+      .mockResolvedValueOnce({
+        data: { DocEntry: 4782, DocObjectCode: 'oPurchaseOrders' },
+      });
+
+    const client = new SapB1ServiceLayerClient();
+    await expect(client.getPurchaseGoodsReceiptDraft(4781)).resolves.toMatchObject(
+      {
+        docEntry: 4781,
+        docNum: 2519,
+        documentStatus: 'bost_Close',
+        lines: [{ lineNumber: 0, itemCode: 'NL00464', quantity: 3000, unit: 'Gam' }],
+      },
+    );
+    expect(get.mock.calls[0][0]).toBe('Drafts(4781)');
+    await expect(client.getPurchaseGoodsReceiptDraft(4782)).resolves.toBeNull();
+  });
+
   it('uses the personal session and sticky route without falling back after expiry', async () => {
     process.env.SAP_SERVICE_LAYER_URL = 'https://sap.test/b1s/v2/';
     get.mockRejectedValueOnce({

@@ -12,10 +12,18 @@ import { WarehouseReceiptSamplingSendService } from './warehouse-receipt-samplin
 import { EmailSettingsModule } from '../email-settings/email-settings.module';
 import { FeaturesModule } from '../features/features.module';
 import { FinishedProductSamplingDraftsController } from './finished-product-sampling-drafts.controller';
+import { SapB1ConnectorModule } from '../sap-b1-connector/sap-b1-connector.module';
+import { PurchaseGoodsReceiptsController } from './purchase-goods-receipts.controller';
 
 @Module({
-  imports: [EmailSettingsModule, FeaturesModule, AuditLogsModule],
+  imports: [
+    EmailSettingsModule,
+    FeaturesModule,
+    AuditLogsModule,
+    SapB1ConnectorModule,
+  ],
   controllers: [
+    PurchaseGoodsReceiptsController,
     WarehouseReceiptHistoryController,
     FinishedProductSamplingDraftsController,
     WarehouseReceiptSamplingDraftsController,

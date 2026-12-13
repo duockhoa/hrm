@@ -4,6 +4,12 @@ import * as https from 'https';
 import { SAP_BP_SELECT, SapBusinessPartner } from './sap-business-partner';
 import { SapItemSeries } from './sap-item-series';
 import {
+  SAP_PURCHASE_GOODS_RECEIPT_DRAFTS_QUERY,
+  SapPurchaseGoodsReceiptDraft,
+  toPurchaseGoodsReceiptDraftDetail,
+  toPurchaseGoodsReceiptDraftSummary,
+} from './sap-purchase-goods-receipt-draft';
+import {
   SAP_PRODUCTION_ORDER_BASE_TYPE,
   SAP_PRODUCTION_RECEIPT,
   SAP_PRODUCTION_RECEIPT_LINES,
@@ -91,6 +97,26 @@ export class SapB1ServiceLayerClient {
 
   async getProductionOrderById<T = any>(id: number | string): Promise<T> {
     return this.get<T>(`ProductionOrders(${id})`);
+  }
+
+  async getPurchaseGoodsReceiptDrafts() {
+    const drafts = await this.fetchAllPages<SapPurchaseGoodsReceiptDraft>(
+      SAP_PURCHASE_GOODS_RECEIPT_DRAFTS_QUERY,
+    );
+    return drafts.map(toPurchaseGoodsReceiptDraftSummary);
+  }
+
+  async getPurchaseGoodsReceiptDraft(docEntry: number) {
+    const draft = await this.get<SapPurchaseGoodsReceiptDraft>(
+      `Drafts(${docEntry})`,
+    );
+    if (
+      draft.DocEntry !== docEntry ||
+      draft.DocObjectCode !== 'oPurchaseDeliveryNotes'
+    ) {
+      return null;
+    }
+    return toPurchaseGoodsReceiptDraftDetail(draft);
   }
 
   async resolveProductionOrderEntry(
