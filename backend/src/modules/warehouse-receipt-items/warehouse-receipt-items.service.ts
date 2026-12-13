@@ -278,6 +278,54 @@ export class WarehouseReceiptItemsService {
     if (typeof data.manufacturer_code === 'string')
       await this.ensureManufacturerExists(data.manufacturer_code);
     try {
+      if (
+        data.actual_quantity !== undefined ||
+        data.unit !== undefined ||
+        data.item_code !== undefined
+      ) {
+        return await this.prisma.$transaction(
+          async (tx) => {
+            const [current] = await tx.$queryRaw<
+              Array<{ item_code: string; unit: string | null }>
+            >`
+            SELECT item_code, unit FROM warehouse_receipt_items WHERE id = ${id} FOR UPDATE
+          `;
+            if (!current)
+              throw new NotFoundException('Warehouse receipt item not found');
+            const { _sum } =
+              await tx.purchaseGoodsReceiptDraftAllocations.aggregate({
+                where: { receipt_id: id },
+                _sum: { quantity: true },
+              });
+            if (_sum.quantity?.gt(0)) {
+              if (
+                (data.item_code !== undefined &&
+                  data.item_code !== current.item_code) ||
+                (data.unit !== undefined && data.unit !== current.unit)
+              ) {
+                throw new ConflictException(
+                  'Không thể đổi mã hàng hoặc đơn vị tính khi lô đã được phân bổ cho phiếu nhập kho hàng mua.',
+                );
+              }
+              if (
+                data.actual_quantity === null ||
+                (data.actual_quantity instanceof Prisma.Decimal &&
+                  data.actual_quantity.lt(_sum.quantity))
+              ) {
+                throw new ConflictException(
+                  'Số lượng thực tế không thể thấp hơn số lượng đã phân bổ cho phiếu nhập kho hàng mua.',
+                );
+              }
+            }
+            return tx.warehouseReceiptItems.update({
+              where: { id },
+              data,
+              include: receiptInclude,
+            });
+          },
+          { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
+        );
+      }
       return await this.prisma.warehouseReceiptItems.update({
         where: { id },
         data,

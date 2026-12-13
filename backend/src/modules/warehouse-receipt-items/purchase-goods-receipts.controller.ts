@@ -1,64 +1,55 @@
 import {
-  BadGatewayException,
-  BadRequestException,
+  Body,
   Controller,
   Get,
-  NotFoundException,
   Param,
   ParseIntPipe,
+  Put,
+  Query,
   UseGuards,
+  ValidationPipe,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { isAxiosError } from 'axios';
 import { WAREHOUSE_RECEIPT_PERMISSIONS } from 'src/access/warehouse-receipt-scope';
 import { Permissions } from 'src/decorators/permissions.decorator';
 import { jwtAuthGuard } from 'src/guards/jwt-auth.guard';
 import { PermissionsGuard } from 'src/guards/permissions.guard';
-import { SapB1ServiceLayerClient } from '../sap-b1-connector/sap-b1-service-layer.client';
+import { RecordListQueryDto } from '../../common/dto/record-list-query.dto';
+import { SavePurchaseGoodsReceiptDraftSelectionDto } from './dto/save-purchase-goods-receipt-draft-selection.dto';
+import { PurchaseGoodsReceiptsService } from './purchase-goods-receipts.service';
+
+const validation = new ValidationPipe({ transform: true, whitelist: true });
 
 @ApiTags('purchase-goods-receipts')
 @UseGuards(jwtAuthGuard, PermissionsGuard)
 @Permissions(WAREHOUSE_RECEIPT_PERMISSIONS.READ_ALL)
 @Controller('purchase-goods-receipts/drafts')
 export class PurchaseGoodsReceiptsController {
-  constructor(private readonly sap: SapB1ServiceLayerClient) {}
+  constructor(private readonly service: PurchaseGoodsReceiptsService) {}
 
   @Get()
-  async list() {
-    try {
-      return await this.sap.getPurchaseGoodsReceiptDrafts();
-    } catch {
-      throw new BadGatewayException(
-        'Không thể tải danh sách phiếu nháp từ SAP.',
-      );
-    }
+  list() {
+    return this.service.list();
   }
 
   @Get(':docEntry')
-  async detail(@Param('docEntry', ParseIntPipe) docEntry: number) {
-    if (
-      !Number.isSafeInteger(docEntry) ||
-      docEntry <= 0 ||
-      docEntry > 2147483647
-    ) {
-      throw new BadRequestException('DocEntry không hợp lệ.');
-    }
+  detail(@Param('docEntry', ParseIntPipe) docEntry: number) {
+    return this.service.detail(docEntry);
+  }
 
-    try {
-      const draft = await this.sap.getPurchaseGoodsReceiptDraft(docEntry);
-      if (!draft)
-        throw new NotFoundException('Không tìm thấy phiếu nhập kho nháp.');
-      return draft;
-    } catch (error) {
-      if (
-        error instanceof NotFoundException ||
-        (isAxiosError(error) && error.response?.status === 404)
-      ) {
-        throw new NotFoundException('Không tìm thấy phiếu nhập kho nháp.');
-      }
-      throw new BadGatewayException(
-        'Không thể tải chi tiết phiếu nháp từ SAP.',
-      );
-    }
+  @Get(':docEntry/receipt-items')
+  listReceiptItems(
+    @Param('docEntry', ParseIntPipe) docEntry: number,
+    @Query(validation) query: RecordListQueryDto,
+  ) {
+    return this.service.listReceiptItems(docEntry, query);
+  }
+
+  @Put(':docEntry/receipt-selection')
+  saveReceiptItems(
+    @Param('docEntry', ParseIntPipe) docEntry: number,
+    @Body(validation) dto: SavePurchaseGoodsReceiptDraftSelectionDto,
+  ) {
+    return this.service.saveReceiptItems(docEntry, dto);
   }
 }

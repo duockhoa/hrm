@@ -14,6 +14,7 @@ import { FeaturesModule } from '../features/features.module';
 import { FinishedProductSamplingDraftsController } from './finished-product-sampling-drafts.controller';
 import { SapB1ConnectorModule } from '../sap-b1-connector/sap-b1-connector.module';
 import { PurchaseGoodsReceiptsController } from './purchase-goods-receipts.controller';
+import { PurchaseGoodsReceiptsService } from './purchase-goods-receipts.service';
 
 @Module({
   imports: [
@@ -31,6 +32,7 @@ import { PurchaseGoodsReceiptsController } from './purchase-goods-receipts.contr
     WarehouseReceiptItemsController,
   ],
   providers: [
+    PurchaseGoodsReceiptsService,
     WarehouseReceiptSamplingSendService,
     WarehouseReceiptSamplingDraftsService,
     WarehouseReceiptItemsService,

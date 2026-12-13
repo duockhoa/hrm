@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -22,6 +23,7 @@ describe('WarehouseReceiptItemsService', () => {
   const prisma = {
     $transaction: jest.fn(),
     $queryRaw: jest.fn(),
+    purchaseGoodsReceiptDraftAllocations: { aggregate: jest.fn() },
     warehouseReceiptItems: {
       findMany: jest.fn(),
       count: jest.fn(),
@@ -42,6 +44,19 @@ describe('WarehouseReceiptItemsService', () => {
   const service = new WarehouseReceiptItemsService(
     prisma as unknown as PrismaService,
   );
+
+  it('keeps inspected quantity at or above the amount allocated to purchase receipts', async () => {
+    prisma.warehouseReceiptItems.findUnique.mockResolvedValue({ id: 1 });
+    prisma.purchaseGoodsReceiptDraftAllocations.aggregate.mockResolvedValue({
+      _sum: { quantity: new Prisma.Decimal(80) },
+    });
+    await expect(
+      service.update(1, { actual_quantity: '79.999' }),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(prisma.warehouseReceiptItems.update).not.toHaveBeenCalled();
+    await service.update(1, { actual_quantity: '80' });
+    expect(prisma.warehouseReceiptItems.update).toHaveBeenCalledTimes(1);
+  });
 
   describe('SAP confirmation', () => {
     beforeEach(() => {
@@ -210,6 +225,9 @@ describe('WarehouseReceiptItemsService', () => {
       (callback: (tx: typeof prisma) => Promise<unknown>) => callback(prisma),
     );
     prisma.$queryRaw.mockResolvedValue([{ id: 1 }]);
+    prisma.purchaseGoodsReceiptDraftAllocations.aggregate.mockResolvedValue({
+      _sum: { quantity: null },
+    });
     prisma.items.findFirst.mockResolvedValue({
       item_code: 'NL001',
       unit: 'kg',

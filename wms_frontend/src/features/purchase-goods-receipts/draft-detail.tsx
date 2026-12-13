@@ -24,6 +24,7 @@ import { isAxiosError } from "axios";
 import type { ReactNode } from "react";
 import useSWR from "swr";
 import { DraftLoadError } from "./draft-presentation";
+import ReceiptSelectionDialog from "./receipt-selection-dialog";
 
 const lineColumns = [
   "STT",
@@ -66,6 +67,24 @@ export default function PurchaseGoodsReceiptDetail({
       listHref={purchaseGoodsReceiptsPath}
       listLabel="Phiếu nhập kho hàng mua nháp"
       title={draft ? `#${draft.docNum}` : `SAP #${docEntry}`}
+      actions={
+        canRead &&
+        !error &&
+        draft?.documentStatus === "bost_Open" && (
+          <ReceiptSelectionDialog
+            key={docEntry}
+            draft={draft}
+            cacheScope={access.cacheScope}
+            onSaved={(receiptSelection) => {
+              void mutate(
+                (current) => ({ ...(current ?? draft), receiptSelection }),
+                { revalidate: false },
+              );
+            }}
+            onConflict={() => void mutate().catch(() => {})}
+          />
+        )
+      }
     >
       {access.loading || isLoading ? (
         <DraftDetailSkeleton />
@@ -167,12 +186,10 @@ function DraftItemsTable({
 }
 
 function DraftContent({ draft }: { draft: PurchaseGoodsReceiptDraftDetail }) {
+  const rows = getDisplayRows(draft);
   return (
     <div className="space-y-4">
-      <section
-        className={infoSectionClassName}
-        aria-label="Thông tin phiếu"
-      >
+      <section className={infoSectionClassName} aria-label="Thông tin phiếu">
         <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-2 text-sm">
           <Field label="Mã nhà cung cấp" value={draft.supplierCode} />
           <Field label="Tên nhà cung cấp" value={draft.supplierName} />
@@ -198,50 +215,58 @@ function DraftContent({ draft }: { draft: PurchaseGoodsReceiptDraftDetail }) {
         </dl>
       </section>
 
-      <DraftItemsTable count={draft.lines.length}>
-        {draft.lines.map((line) => {
-          const batchNumbers = line.batches
-            .map((batch) => batch.number)
-            .filter(Boolean)
-            .join(", ");
-          const expiryDates = line.batches
-            .map((batch) => formatExpiryDate(batch.expiryDate))
-            .filter(Boolean)
-            .join(", ");
-          const batchNotes = line.batches
-            .map((batch) => batch.note)
-            .filter(Boolean)
-            .join(" · ");
-          return (
-            <TableRow key={line.lineNumber}>
-              <TableCell>{line.lineNumber + 1}</TableCell>
-              <TableCell className="font-medium">
-                {line.itemCode || "—"}
-              </TableCell>
-              <TableCell className="min-w-48 whitespace-normal">
-                {line.description || "—"}
-              </TableCell>
-              <TableCell className="text-right tabular-nums">
-                {formatReceiptQuantity(line.quantity) || "—"}
-              </TableCell>
-              <TableCell>{line.unit || "—"}</TableCell>
-              <TableCell>{line.warehouse || "—"}</TableCell>
-              <TableCell>{line.lotNumber || batchNumbers || "—"}</TableCell>
-              <TableCell>
-                {formatExpiryDate(line.expiryDate) || expiryDates || "—"}
-              </TableCell>
-              <TableCell className="max-w-64 whitespace-normal">
-                {batchNotes || "—"}
-              </TableCell>
-              <TableCell className="max-w-64 whitespace-normal">
-                {line.note || "—"}
-              </TableCell>
-              <TableCell>{line.lotNote || "—"}</TableCell>
-              <TableCell>{line.productionDateNote || "—"}</TableCell>
-            </TableRow>
-          );
-        })}
-        {draft.lines.length === 0 && (
+      <DraftItemsTable count={rows.length}>
+        {rows.map(
+          ({ key, line, allocatedQuantity, showLineQuantity }, index) => {
+            const batchNumbers = line.batches
+              .map((batch) => batch.number)
+              .filter(Boolean)
+              .join(", ");
+            const expiryDates = line.batches
+              .map((batch) => formatExpiryDate(batch.expiryDate))
+              .filter(Boolean)
+              .join(", ");
+            const batchNotes = line.batches
+              .map((batch) => batch.note)
+              .filter(Boolean)
+              .join(" · ");
+            return (
+              <TableRow key={key}>
+                <TableCell>{index + 1}</TableCell>
+                <TableCell className="font-medium">
+                  {line.itemCode || "—"}
+                </TableCell>
+                <TableCell className="min-w-48 whitespace-normal">
+                  {line.description || "—"}
+                </TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {showLineQuantity &&
+                    (formatReceiptQuantity(line.quantity) || "—")}
+                  {allocatedQuantity != null && (
+                    <div className="text-xs text-muted-foreground">
+                      Phân bổ: {formatReceiptQuantity(allocatedQuantity)}
+                    </div>
+                  )}
+                </TableCell>
+                <TableCell>{line.unit || "—"}</TableCell>
+                <TableCell>{line.warehouse || "—"}</TableCell>
+                <TableCell>{line.lotNumber || batchNumbers || "—"}</TableCell>
+                <TableCell>
+                  {formatExpiryDate(line.expiryDate) || expiryDates || "—"}
+                </TableCell>
+                <TableCell className="max-w-64 whitespace-normal">
+                  {batchNotes || "—"}
+                </TableCell>
+                <TableCell className="max-w-64 whitespace-normal">
+                  {line.note || "—"}
+                </TableCell>
+                <TableCell>{line.lotNote || "—"}</TableCell>
+                <TableCell>{line.productionDateNote || "—"}</TableCell>
+              </TableRow>
+            );
+          },
+        )}
+        {rows.length === 0 && (
           <TableRow>
             <TableCell
               colSpan={lineColumns.length}
@@ -254,6 +279,38 @@ function DraftContent({ draft }: { draft: PurchaseGoodsReceiptDraftDetail }) {
       </DraftItemsTable>
     </div>
   );
+}
+
+function getDisplayRows(draft: PurchaseGoodsReceiptDraftDetail) {
+  return draft.lines.flatMap((line) => {
+    const selected = (draft.receiptSelection?.items ?? []).filter(
+      (receipt) => receipt.lineNumber === line.lineNumber,
+    );
+    if (!selected.length)
+      return [
+        {
+          key: String(line.lineNumber),
+          line,
+          allocatedQuantity: null,
+          showLineQuantity: true,
+        },
+      ];
+    return selected.map((receipt, index) => ({
+      key: `${line.lineNumber}:${receipt.receiptId}`,
+      allocatedQuantity: receipt.allocatedQuantity,
+      showLineQuantity: index === 0,
+      line: {
+        ...line,
+        description: receipt.description || line.description,
+        lotNumber: receipt.lotNumber || line.lotNumber,
+        expiryDate: receipt.expiryDate || line.expiryDate,
+        note: receipt.note || line.note,
+        lotNote: receipt.manufacturerLot
+          ? `Lô NSX: ${receipt.manufacturerLot}`
+          : line.lotNote,
+      },
+    }));
+  });
 }
 
 function Field({

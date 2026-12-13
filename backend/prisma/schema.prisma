@@ -692,6 +692,7 @@ model WarehouseStocktakes {
 }
 
 model WarehouseReceiptItems {
+  purchaseReceiptAllocations PurchaseGoodsReceiptDraftAllocations[]
   verificationRecords     WarehouseVerificationRecords[]
   sapConfirmation         WarehouseReceiptItemSapConfirmations?
   attachments             WarehouseReceiptItemAttachments[]
@@ -729,6 +730,29 @@ model WarehouseReceiptItems {
   @@index([lot_number])
   @@index([expiry_date])
   @@map("warehouse_receipt_items")
+}
+
+model PurchaseGoodsReceiptDraftSelections {
+  doc_entry  Int      @id
+  revision   Int
+  items      Json
+  updated_at DateTime @updatedAt @db.DateTime(3)
+  allocations PurchaseGoodsReceiptDraftAllocations[]
+
+  @@map("purchase_goods_receipt_draft_selections")
+}
+
+model PurchaseGoodsReceiptDraftAllocations {
+  doc_entry    Int
+  receipt_id   Int
+  line_number  Int
+  quantity     Decimal @db.Decimal(12, 3)
+  selection    PurchaseGoodsReceiptDraftSelections @relation(fields: [doc_entry], references: [doc_entry], onDelete: Cascade, map: "purchase_receipt_allocation_draft_fkey")
+  receipt      WarehouseReceiptItems @relation(fields: [receipt_id], references: [id], onDelete: Restrict, map: "purchase_receipt_allocation_item_fkey")
+
+  @@id([doc_entry, receipt_id])
+  @@index([receipt_id], map: "purchase_receipt_allocation_item_idx")
+  @@map("purchase_goods_receipt_draft_allocations")
 }
 
 model WarehouseReceiptItemSapConfirmations {
