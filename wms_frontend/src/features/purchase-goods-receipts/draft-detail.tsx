@@ -28,7 +28,6 @@ import { DraftLoadError } from "./draft-presentation";
 const lineColumns = [
   "STT",
   "Mã hàng hóa",
-  "Mã ĐK",
   "Mô tả hàng hóa",
   "Số lượng",
   "ĐVT",
@@ -39,8 +38,9 @@ const lineColumns = [
   "Ghi chú 1",
   "Ghi chú số lô",
   "Ghi chú ngày sản xuất",
-  "Tổng giá trị xuất",
 ];
+const infoSectionClassName =
+  "grid gap-4 border-b border-gray-200 pb-4 @2xl:grid-cols-2";
 
 export default function PurchaseGoodsReceiptDetail({
   docEntry,
@@ -95,8 +95,8 @@ function DraftDetailSkeleton() {
       <p role="status" className="sr-only">
         Đang tải chi tiết phiếu nháp…
       </p>
-      <div className="space-y-5" aria-hidden="true">
-        <div className="grid gap-5 rounded-md border bg-slate-50 p-4 @2xl:grid-cols-2">
+      <div className="space-y-4" aria-hidden="true">
+        <div className={infoSectionClassName}>
           {[5, 4].map((fieldCount, column) => (
             <div
               key={column}
@@ -107,7 +107,7 @@ function DraftDetailSkeleton() {
               ))}
             </div>
           ))}
-          <div className="grid grid-cols-[8rem_minmax(0,1fr)] gap-x-4 gap-y-2 border-t pt-3 @2xl:col-span-2">
+          <div className="grid grid-cols-[8rem_minmax(0,1fr)] gap-x-4 gap-y-2 border-t border-gray-200 pt-3 @2xl:col-span-2">
             <Skeleton className="h-5 w-20" />
             <Skeleton className="h-5 w-3/4" />
             <Skeleton className="h-5 w-full" />
@@ -138,13 +138,10 @@ function DraftItemsTable({
   children: ReactNode;
 }) {
   return (
-    <section
-      className="overflow-hidden rounded-md border"
-      aria-labelledby="items-title"
-    >
+    <section aria-labelledby="items-title">
       <h2
         id="items-title"
-        className="border-b px-3 py-2.5 text-sm font-semibold"
+        className="border-b border-gray-200 pb-2 text-sm font-semibold"
       >
         Hàng hóa
         {count !== undefined && (
@@ -154,7 +151,7 @@ function DraftItemsTable({
         )}
       </h2>
       <Table aria-labelledby="items-title">
-        <TableHeader className="bg-slate-100">
+        <TableHeader>
           <TableRow>
             {lineColumns.map((label) => (
               <TableHead key={label} scope="col">
@@ -171,9 +168,9 @@ function DraftItemsTable({
 
 function DraftContent({ draft }: { draft: PurchaseGoodsReceiptDraftDetail }) {
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <section
-        className="grid gap-5 rounded-md border bg-slate-50 p-4 @2xl:grid-cols-2"
+        className={infoSectionClassName}
         aria-label="Thông tin phiếu"
       >
         <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-2 text-sm">
@@ -195,7 +192,7 @@ function DraftContent({ draft }: { draft: PurchaseGoodsReceiptDraftDetail }) {
             value={formatExpiryDate(draft.documentDate)}
           />
         </dl>
-        <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-2 border-t pt-3 text-sm @2xl:col-span-2 [&>dd]:whitespace-pre-wrap">
+        <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-2 border-t border-gray-200 pt-3 text-sm @2xl:col-span-2 [&>dd]:whitespace-pre-wrap">
           <Field label="Ghi chú" value={draft.note} />
           <Field label="Diễn giải bút toán" value={draft.journalMemo} />
         </dl>
@@ -221,7 +218,6 @@ function DraftContent({ draft }: { draft: PurchaseGoodsReceiptDraftDetail }) {
               <TableCell className="font-medium">
                 {line.itemCode || "—"}
               </TableCell>
-              <TableCell>{line.registrationCode || "—"}</TableCell>
               <TableCell className="min-w-48 whitespace-normal">
                 {line.description || "—"}
               </TableCell>
@@ -242,9 +238,6 @@ function DraftContent({ draft }: { draft: PurchaseGoodsReceiptDraftDetail }) {
               </TableCell>
               <TableCell>{line.lotNote || "—"}</TableCell>
               <TableCell>{line.productionDateNote || "—"}</TableCell>
-              <TableCell className="text-right tabular-nums">
-                {formatReceiptQuantity(line.issueValue) || "—"}
-              </TableCell>
             </TableRow>
           );
         })}
