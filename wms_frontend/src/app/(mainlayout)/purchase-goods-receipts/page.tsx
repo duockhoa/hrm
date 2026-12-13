@@ -1,1 +1,3 @@
-export { default } from "@/features/purchase-goods-receipts/draft-list";
+export default function PurchaseGoodsReceiptsPage() {
+  return null;
+}

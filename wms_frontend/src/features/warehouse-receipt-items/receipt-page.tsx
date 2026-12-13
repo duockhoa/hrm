@@ -5,9 +5,7 @@ import { useSkeletonRowCount } from "@/hooks/use-skeleton-row-count";
 import { useWarehouseReceiptAccess } from "@/hooks/use-warehouse-receipt-access";
 
 import { Fragment, useMemo, useState } from "react";
-import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { AiOutlineRight } from "react-icons/ai";
 import { Plus, SquareCheck, X } from "lucide-react";
 import useSWR from "swr";
 import InfiniteRecordLoadStatus from "@/components/infinite-record-load-status/infinite-record-load-status";
@@ -19,14 +17,18 @@ import {
   TableBody,
   TableCell,
   TableHead,
-  TableHeader,
   TableRow,
 } from "@/components/ui/table";
 import {
-  ResizableHandle,
-  ResizablePanel,
-  ResizablePanelGroup,
-} from "@/components/ui/resizable";
+  WarehouseListColumns,
+  WarehouseListHeader,
+  WarehouseListTable,
+  WarehouseListTitle,
+} from "@/components/warehouse-list/warehouse-list";
+import {
+  WarehouseDetailPanel,
+  WarehouseListDetailLayout,
+} from "@/components/warehouse-list/warehouse-list-detail";
 import {
   Dialog,
   DialogContent,
@@ -217,75 +219,72 @@ export default function ReceiptPage({
 
   const listPanel = (
     <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-lg bg-white shadow-md">
-      <div className="sticky top-0 z-20 w-full bg-white p-2">
-        <div className="flex w-full flex-wrap items-center justify-between gap-2 border-b border-gray-200 pb-2">
-          {isSelecting ? (
-            <>
-              <div className="flex items-center gap-2">
-                <Button
-                  size="icon-sm"
-                  variant="ghost"
-                  aria-label="Thoát chế độ chọn nhiều"
-                  onClick={() => setSelection(null)}
-                >
-                  <X className="size-4" />
-                </Button>
-                <span role="status" className="text-sm">
-                  Đã chọn {selectedRows.size} dòng
-                </span>
-              </div>
-              <div className="ml-auto flex flex-wrap justify-end gap-2">
-                <BatchSamplingDraftButton
-                  ids={Array.from(selectedRows)}
-                  requestType="NL"
-                  onSaved={() => setSelection(null)}
-                />
-                <BatchReceiptImagesButton
-                  ids={selectedRows}
-                  cacheScope={access.cacheScope}
-                  onUploaded={() => void mutate().catch(() => {})}
-                  onFinish={() => setSelection(null)}
-                />
-              </div>
-            </>
-          ) : (
-            <>
-              <div className="flex items-center gap-2">
-                <AiOutlineRight />
-                <Link href="/home">Kiểm hàng nhập kho</Link>
-              </div>
-              <div className="flex items-center gap-2">
-                <Button
-                  size="sm"
-                  disabled={showSkeleton || !canRead}
-                  onClick={() => setCreating(true)}
-                >
-                  <Plus className="size-4" /> Thêm
-                </Button>
-                <Button
-                  size="icon-sm"
-                  variant="ghost"
-                  aria-label="Chọn nhiều dòng"
-                  title="Chọn nhiều dòng"
-                  disabled={showSkeleton || data.length === 0}
-                  onClick={startSelection}
-                >
-                  <SquareCheck className="size-5" />
-                </Button>
-                <ReceiptFilterButton
-                  filters={filters}
-                  disabled={!canRead}
-                  onApply={(next) => {
-                    setFilters(next);
-                    setSelection(null);
-                    closeDetail();
-                  }}
-                />
-              </div>
-            </>
-          )}
-        </div>
-      </div>
+      <WarehouseListHeader>
+        {isSelecting ? (
+          <>
+            <div className="flex items-center gap-2">
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label="Thoát chế độ chọn nhiều"
+                onClick={() => setSelection(null)}
+              >
+                <X className="size-4" />
+              </Button>
+              <span role="status" className="text-sm">
+                Đã chọn {selectedRows.size} dòng
+              </span>
+            </div>
+            <div className="ml-auto flex flex-wrap justify-end gap-2">
+              <BatchSamplingDraftButton
+                ids={Array.from(selectedRows)}
+                requestType="NL"
+                onSaved={() => setSelection(null)}
+              />
+              <BatchReceiptImagesButton
+                ids={selectedRows}
+                cacheScope={access.cacheScope}
+                onUploaded={() => void mutate().catch(() => {})}
+                onFinish={() => setSelection(null)}
+              />
+            </div>
+          </>
+        ) : (
+          <>
+            <WarehouseListTitle href="/home">
+              Kiểm hàng nhập kho
+            </WarehouseListTitle>
+            <div className="flex items-center gap-2">
+              <Button
+                size="sm"
+                disabled={showSkeleton || !canRead}
+                onClick={() => setCreating(true)}
+              >
+                <Plus className="size-4" /> Thêm
+              </Button>
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label="Chọn nhiều dòng"
+                title="Chọn nhiều dòng"
+                disabled={showSkeleton || data.length === 0}
+                onClick={startSelection}
+              >
+                <SquareCheck className="size-5" />
+              </Button>
+              <ReceiptFilterButton
+                filters={filters}
+                disabled={!canRead}
+                onApply={(next) => {
+                  setFilters(next);
+                  setSelection(null);
+                  closeDetail();
+                }}
+              />
+            </div>
+          </>
+        )}
+      </WarehouseListHeader>
       <div
         ref={containerRef}
         className="min-h-0 flex-1 overflow-x-auto overflow-y-auto"
@@ -298,27 +297,20 @@ export default function ReceiptPage({
             {receiptError(error, "Không thể tải danh sách hàng nhập kho.")}
           </div>
         ) : (
-          <table
+          <WarehouseListTable
             aria-busy={showSkeleton}
-            className="w-full min-w-[1750px] caption-bottom border-t text-[13px]"
+            className="min-w-[1750px]"
           >
-            <TableHeader className="sticky top-0 z-10 bg-white">
-              <TableRow className="hover:bg-transparent">
-                {isSelecting && (
-                  <TableHead className="w-10 border-r px-2">
+            <WarehouseListColumns
+              columns={columns}
+              leadingColumn={
+                isSelecting && (
+                  <TableHead scope="col" className="w-10 border-r px-2">
                     <span className="sr-only">Chọn dòng</span>
                   </TableHead>
-                )}
-                {columns.map((label) => (
-                  <TableHead
-                    key={label}
-                    className="border-r px-3 font-bold text-gray-900 last:border-r-0"
-                  >
-                    {label}
-                  </TableHead>
-                ))}
-              </TableRow>
-            </TableHeader>
+                )
+              }
+            />
             <TableBody>
               {showSkeleton ? (
                 Array.from({ length: skeletonRows }, (_, row) => (
@@ -416,7 +408,7 @@ export default function ReceiptPage({
                 </TableRow>
               )}
             </TableBody>
-          </table>
+          </WarehouseListTable>
         )}
         <InfiniteRecordLoadStatus
           sentinelRef={sentinelRef}
@@ -431,79 +423,30 @@ export default function ReceiptPage({
     </div>
   );
   const detailPanel = selectedId !== null && (
-    <div className="flex h-full min-h-0 flex-col overflow-hidden bg-white">
-      <div className="sticky top-0 z-20 w-full bg-white p-2">
-        <div className="flex w-full flex-wrap justify-between gap-2 border-b border-gray-200 pb-2">
-          <div className="flex min-w-0 items-center gap-2">
-            <Link
-              className="shrink-0"
-              href="/home"
-              onClick={(event) => {
-                event.preventDefault();
-                closeDetail();
-              }}
-            >
-              Kiểm hàng nhập kho
-            </Link>
-            <AiOutlineRight className="shrink-0" />
-            <p className="truncate">{title}</p>
-          </div>
-          <div className="flex shrink-0 items-center gap-2">
-            <div
-              ref={setActionsContainer}
-              className="flex items-center gap-2"
-            />
-            <Button
-              variant="ghost"
-              size="icon"
-              className="size-9 shrink-0"
-              onClick={closeDetail}
-              aria-label="Đóng chi tiết"
-            >
-              <X className="size-5" />
-            </Button>
-          </div>
-        </div>
-      </div>
-      <div className="min-h-0 flex-1 overflow-auto p-2 md:p-4">
-        <ReceiptDetail
-          key={selectedId}
-          id={selectedId}
-          onClose={closeDetail}
-          externalActionsContainer={actionsContainer}
-        />
-      </div>
-    </div>
+    <WarehouseDetailPanel
+      listHref="/home"
+      listLabel="Kiểm hàng nhập kho"
+      title={title}
+      onClose={closeDetail}
+      actions={
+        <div ref={setActionsContainer} className="flex items-center gap-2" />
+      }
+    >
+      <ReceiptDetail
+        key={selectedId}
+        id={selectedId}
+        onClose={closeDetail}
+        externalActionsContainer={actionsContainer}
+      />
+    </WarehouseDetailPanel>
   );
   return (
     <>
-      {isMobile && selectedId !== null ? (
-        <div className="h-full overflow-auto">{detailPanel}</div>
-      ) : (
-        <div className="h-full overflow-hidden rounded-lg bg-white shadow-md">
-          <ResizablePanelGroup>
-            <ResizablePanel
-              defaultSize={selectedId !== null ? "55%" : "100%"}
-              minSize="35%"
-              className="min-h-0 min-w-0 overflow-hidden"
-            >
-              {listPanel}
-            </ResizablePanel>
-            {selectedId !== null && (
-              <>
-                <ResizableHandle />
-                <ResizablePanel
-                  defaultSize="45%"
-                  minSize="30%"
-                  className="min-h-0 min-w-0 overflow-hidden bg-blue-50"
-                >
-                  {detailPanel}
-                </ResizablePanel>
-              </>
-            )}
-          </ResizablePanelGroup>
-        </div>
-      )}
+      <WarehouseListDetailLayout
+        list={listPanel}
+        detail={detailPanel}
+        isMobile={isMobile}
+      />
       <Dialog
         open={creating && canRead}
         onOpenChange={(open) => {

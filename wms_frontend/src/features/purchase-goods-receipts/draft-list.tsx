@@ -1,15 +1,15 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { TableBody, TableCell, TableRow } from "@/components/ui/table";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { formatExpiryDate } from "@/features/warehouse-receipt-items/receipt-formatters";
+  WarehouseListColumns,
+  WarehouseListHeader,
+  WarehouseListTable,
+  WarehouseListTitle,
+} from "@/components/warehouse-list/warehouse-list";
+import { useSkeletonRowCount } from "@/hooks/use-skeleton-row-count";
 import { useWarehouseReceiptAccess } from "@/hooks/use-warehouse-receipt-access";
 import { matchesSearchKeyword } from "@/lib/search-utils";
 import {
@@ -18,33 +18,24 @@ import {
   purchaseGoodsReceiptsService,
 } from "@/services/purchase-goods-receipts.service";
 import useSearchStore from "@/store/search.store";
-import { ChevronRight, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
 import useSWR from "swr";
-import {
-  DraftLoadError,
-  DraftStatus,
-  formatDraftMoney,
-} from "./draft-presentation";
+import { DraftLoadError } from "./draft-presentation";
 
-const PAGE_SIZE = 25;
 const columns = [
   "Số phiếu",
   "Mã nhà cung cấp",
   "Nhà cung cấp",
-  "Tham chiếu NCC",
-  "Ngày nhập",
-  "Ngày đến hạn",
   "Mã yêu cầu mua",
-  "Mã đơn hàng mua",
-  "Số dòng",
-  "Tổng tiền",
-  "Trạng thái",
 ];
 
-export default function PurchaseGoodsReceiptDraftList() {
+export default function PurchaseGoodsReceiptDraftList({
+  selectedId,
+}: {
+  selectedId: number | null;
+}) {
   const access = useWarehouseReceiptAccess();
   const canRead = access.scope === "all";
   const search = useSearchStore(
@@ -56,71 +47,68 @@ export default function PurchaseGoodsReceiptDraftList() {
     { shouldRetryOnError: false },
   );
   const refresh = () => void mutate().catch(() => {});
+  const loading = access.loading || isLoading;
   const drafts =
-    data?.filter((draft) =>
-      matchesSearchKeyword(
-        [
-          draft.docNum,
-          draft.docEntry,
-          draft.supplierCode,
-          draft.supplierName,
-          draft.supplierReference,
-          draft.purchaseRequestCode,
-          draft.purchaseOrderCode,
-        ],
-        search,
-      ),
-    ) ?? [];
+    data
+      ?.filter((draft) =>
+        matchesSearchKeyword(
+          [
+            draft.docNum,
+            draft.docEntry,
+            draft.supplierCode,
+            draft.supplierName,
+            draft.supplierReference,
+            draft.purchaseRequestCode,
+            draft.purchaseOrderCode,
+          ],
+          search,
+        ),
+      )
+      .sort((first, second) => second.docEntry - first.docEntry) ?? [];
 
   return (
     <section
-      className="flex min-h-full min-w-0 flex-col overflow-hidden rounded-lg bg-white shadow-md"
+      className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-white"
       aria-labelledby="drafts-title"
     >
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
-        <h1
-          id="drafts-title"
-          className="flex items-center gap-2 text-base font-semibold"
-        >
-          <ChevronRight className="size-4" aria-hidden="true" /> Phiếu nhập kho
-          hàng mua nháp
-        </h1>
+      <WarehouseListHeader>
+        <WarehouseListTitle id="drafts-title" href={purchaseGoodsReceiptsPath}>
+          Phiếu nhập kho hàng mua nháp
+        </WarehouseListTitle>
         {canRead && (
           <Button
-            variant="outline"
-            size="sm"
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Làm mới"
+            title="Làm mới"
             onClick={refresh}
             disabled={isValidating}
           >
             <RefreshCw
-              className={isValidating ? "animate-spin" : undefined}
+              className={isValidating ? "size-4 animate-spin" : "size-4"}
               aria-hidden="true"
-            />{" "}
-            Làm mới
+            />
           </Button>
         )}
-      </header>
-      {access.loading || isLoading ? (
-        <p role="status" className="px-4 py-5 text-sm text-muted-foreground">
-          Đang tải phiếu nháp…
-        </p>
-      ) : access.error ? (
+      </WarehouseListHeader>
+      {!loading && access.error ? (
         <DraftLoadError message="Không thể tải quyền truy cập." />
-      ) : !canRead ? (
+      ) : !loading && !canRead ? (
         <DraftLoadError message="Bạn cần quyền xem toàn bộ phiếu nhập kho để mở danh sách phiếu nháp từ SAP." />
       ) : (
         <>
-          {error && (
+          {!loading && error && (
             <DraftLoadError
               message="Không thể tải danh sách phiếu nháp từ SAP."
               retry={refresh}
             />
           )}
-          {(!error || data) && (
+          {(loading || !error || data) && (
             <DraftTable
-              key={search}
               drafts={drafts}
               hasSearch={Boolean(search)}
+              loading={loading}
+              selectedId={selectedId}
             />
           )}
         </>
@@ -132,80 +120,82 @@ export default function PurchaseGoodsReceiptDraftList() {
 function DraftTable({
   drafts,
   hasSearch,
+  loading,
+  selectedId,
 }: {
   drafts: PurchaseGoodsReceiptDraft[];
   hasSearch: boolean;
+  loading: boolean;
+  selectedId: number | null;
 }) {
   const router = useRouter();
-  const [page, setPage] = useState(1);
-  const pageCount = Math.max(1, Math.ceil(drafts.length / PAGE_SIZE));
-  const currentPage = Math.min(page, pageCount);
-  const start = (currentPage - 1) * PAGE_SIZE;
+  const skeletonRows = useSkeletonRowCount(52);
 
   return (
-    <>
-      <Table aria-label="Phiếu nhập kho hàng mua nháp">
-        <TableHeader className="bg-slate-100">
-          <TableRow>
-            {columns.map((column) => (
-              <TableHead key={column} scope="col">
-                {column}
-              </TableHead>
-            ))}
-          </TableRow>
-        </TableHeader>
+    <div className="min-h-0 flex-1 overflow-auto">
+      {loading && (
+        <p role="status" className="sr-only">
+          Đang tải phiếu nháp…
+        </p>
+      )}
+      <WarehouseListTable aria-labelledby="drafts-title" aria-busy={loading}>
+        <WarehouseListColumns columns={columns} />
         <TableBody>
-          {drafts.slice(start, start + PAGE_SIZE).map((draft) => {
-            const href = `${purchaseGoodsReceiptsPath}/${draft.docEntry}`;
-            return (
-              <TableRow
-                key={draft.docEntry}
-                className="cursor-pointer"
-                onClick={(event) => {
-                  if (!(event.target as HTMLElement).closest("a"))
-                    router.push(href);
-                }}
-              >
-                <TableCell>
-                  <Link
-                    href={href}
-                    className="font-semibold text-blue-700 hover:underline"
-                    aria-label={`Mở phiếu ${draft.docNum}, mã SAP ${draft.docEntry}`}
+          {loading
+            ? Array.from({ length: skeletonRows }, (_, row) => (
+                <TableRow
+                  key={row}
+                  aria-hidden="true"
+                  className="h-[52px] hover:bg-transparent"
+                >
+                  {columns.map((column) => (
+                    <TableCell
+                      key={column}
+                      className="border-r px-3 last:border-r-0"
+                    >
+                      <Skeleton className="h-4 w-full min-w-16 max-w-48" />
+                    </TableCell>
+                  ))}
+                </TableRow>
+              ))
+            : drafts.map((draft) => {
+                const href = `${purchaseGoodsReceiptsPath}/${draft.docEntry}`;
+                const isSelected = selectedId === draft.docEntry;
+                return (
+                  <TableRow
+                    key={draft.docEntry}
+                    className={`cursor-pointer ${isSelected ? "bg-blue-50 hover:bg-blue-100" : "hover:bg-gray-50"}`}
+                    onClick={(event) => {
+                      if (!(event.target as HTMLElement).closest("a"))
+                        router.push(href);
+                    }}
                   >
-                    {draft.docNum}
-                  </Link>
-                  <div className="text-xs text-muted-foreground">
-                    SAP #{draft.docEntry}
-                  </div>
-                </TableCell>
-                <TableCell>{draft.supplierCode || "—"}</TableCell>
-                <TableCell className="min-w-52 whitespace-normal">
-                  {draft.supplierName || "—"}
-                </TableCell>
-                <TableCell>{draft.supplierReference || "—"}</TableCell>
-                <TableCell>
-                  {formatExpiryDate(draft.postingDate) || "—"}
-                </TableCell>
-                <TableCell>{formatExpiryDate(draft.dueDate) || "—"}</TableCell>
-                <TableCell>{draft.purchaseRequestCode || "—"}</TableCell>
-                <TableCell>{draft.purchaseOrderCode || "—"}</TableCell>
-                <TableCell className="tabular-nums">
-                  {draft.lineCount}
-                </TableCell>
-                <TableCell className="tabular-nums">
-                  {formatDraftMoney(
-                    draft.total,
-                    draft.foreignTotal,
-                    draft.currency,
-                  )}
-                </TableCell>
-                <TableCell>
-                  <DraftStatus status={draft.documentStatus} />
-                </TableCell>
-              </TableRow>
-            );
-          })}
-          {drafts.length === 0 && (
+                    <TableCell className="border-r px-3">
+                      <Link
+                        href={href}
+                        className="font-semibold text-blue-700 hover:underline"
+                        aria-label={`Mở phiếu ${draft.docNum}, mã SAP ${draft.docEntry}`}
+                        aria-current={isSelected ? "page" : undefined}
+                      >
+                        {draft.docNum}
+                      </Link>
+                      <div className="text-xs text-muted-foreground">
+                        SAP #{draft.docEntry}
+                      </div>
+                    </TableCell>
+                    <TableCell className="border-r px-3">
+                      {draft.supplierCode || "—"}
+                    </TableCell>
+                    <TableCell className="min-w-52 whitespace-normal border-r px-3">
+                      {draft.supplierName || "—"}
+                    </TableCell>
+                    <TableCell className="px-3">
+                      {draft.purchaseRequestCode || "—"}
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+          {!loading && drafts.length === 0 && (
             <TableRow>
               <TableCell
                 colSpan={columns.length}
@@ -218,38 +208,7 @@ function DraftTable({
             </TableRow>
           )}
         </TableBody>
-      </Table>
-      {drafts.length > 0 && (
-        <footer className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3 text-sm">
-          <p className="text-muted-foreground">
-            {start + 1}–{Math.min(start + PAGE_SIZE, drafts.length)} /{" "}
-            {drafts.length} phiếu
-          </p>
-          {pageCount > 1 && (
-            <nav
-              aria-label="Phân trang phiếu nháp"
-              className="flex items-center gap-2"
-            >
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={currentPage === 1}
-                onClick={() => setPage(currentPage - 1)}
-              >
-                Trước
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={currentPage === pageCount}
-                onClick={() => setPage(currentPage + 1)}
-              >
-                Sau
-              </Button>
-            </nav>
-          )}
-        </footer>
-      )}
-    </>
+      </WarehouseListTable>
+    </div>
   );
 }

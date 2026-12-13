@@ -1,5 +1,6 @@
 "use client";
 
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
   TableBody,
@@ -8,6 +9,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { WarehouseDetailPanel } from "@/components/warehouse-list/warehouse-list-detail";
 import {
   formatExpiryDate,
   formatReceiptQuantity,
@@ -19,14 +21,9 @@ import {
   purchaseGoodsReceiptsService,
 } from "@/services/purchase-goods-receipts.service";
 import { isAxiosError } from "axios";
-import { ArrowLeft, ChevronRight } from "lucide-react";
-import Link from "next/link";
+import type { ReactNode } from "react";
 import useSWR from "swr";
-import {
-  DraftLoadError,
-  DraftStatus,
-  formatDraftMoney,
-} from "./draft-presentation";
+import { DraftLoadError } from "./draft-presentation";
 
 const lineColumns = [
   "STT",
@@ -65,33 +62,13 @@ export default function PurchaseGoodsReceiptDetail({
   const missing = isAxiosError(error) && error.response?.status === 404;
 
   return (
-    <article
-      className="min-h-full min-w-0 overflow-hidden rounded-lg bg-white shadow-md"
-      aria-labelledby="draft-title"
+    <WarehouseDetailPanel
+      listHref={purchaseGoodsReceiptsPath}
+      listLabel="Phiếu nhập kho hàng mua nháp"
+      title={draft ? `#${draft.docNum}` : `SAP #${docEntry}`}
     >
-      <header className="flex flex-wrap items-center gap-3 border-b px-4 py-3.5">
-        <Link
-          href={purchaseGoodsReceiptsPath}
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-blue-700 hover:underline"
-        >
-          <ArrowLeft className="size-4" aria-hidden="true" /> Danh sách phiếu
-          nháp
-        </Link>
-        <ChevronRight
-          className="size-4 text-muted-foreground"
-          aria-hidden="true"
-        />
-        <h1 id="draft-title" className="text-base font-semibold">
-          {draft
-            ? `Phiếu nhập kho hàng mua ${draft.docNum}`
-            : "Chi tiết phiếu nhập kho hàng mua"}
-        </h1>
-        {draft && <DraftStatus status={draft.documentStatus} />}
-      </header>
       {access.loading || isLoading ? (
-        <p role="status" className="px-4 py-5 text-sm text-muted-foreground">
-          Đang tải chi tiết phiếu nháp…
-        </p>
+        <DraftDetailSkeleton />
       ) : access.error ? (
         <DraftLoadError message="Không thể tải quyền truy cập." />
       ) : !canRead ? (
@@ -108,15 +85,95 @@ export default function PurchaseGoodsReceiptDetail({
       ) : (
         draft && <DraftContent draft={draft} />
       )}
-    </article>
+    </WarehouseDetailPanel>
+  );
+}
+
+function DraftDetailSkeleton() {
+  return (
+    <>
+      <p role="status" className="sr-only">
+        Đang tải chi tiết phiếu nháp…
+      </p>
+      <div className="space-y-5" aria-hidden="true">
+        <div className="grid gap-5 rounded-md border bg-slate-50 p-4 @2xl:grid-cols-2">
+          {[5, 4].map((fieldCount, column) => (
+            <div
+              key={column}
+              className="grid grid-cols-[2fr_3fr] gap-x-4 gap-y-2"
+            >
+              {Array.from({ length: fieldCount * 2 }, (_, field) => (
+                <Skeleton key={field} className="h-5 w-full" />
+              ))}
+            </div>
+          ))}
+          <div className="grid grid-cols-[8rem_minmax(0,1fr)] gap-x-4 gap-y-2 border-t pt-3 @2xl:col-span-2">
+            <Skeleton className="h-5 w-20" />
+            <Skeleton className="h-5 w-3/4" />
+            <Skeleton className="h-5 w-full" />
+            <Skeleton className="h-5 w-1/2" />
+          </div>
+        </div>
+        <DraftItemsTable>
+          {Array.from({ length: 3 }, (_, row) => (
+            <TableRow key={row} className="hover:bg-transparent">
+              {lineColumns.map((label) => (
+                <TableCell key={label}>
+                  <Skeleton className="h-5 w-full min-w-8" />
+                </TableCell>
+              ))}
+            </TableRow>
+          ))}
+        </DraftItemsTable>
+      </div>
+    </>
+  );
+}
+
+function DraftItemsTable({
+  count,
+  children,
+}: {
+  count?: number;
+  children: ReactNode;
+}) {
+  return (
+    <section
+      className="overflow-hidden rounded-md border"
+      aria-labelledby="items-title"
+    >
+      <h2
+        id="items-title"
+        className="border-b px-3 py-2.5 text-sm font-semibold"
+      >
+        Hàng hóa
+        {count !== undefined && (
+          <span className="ml-1 font-normal text-muted-foreground">
+            ({count})
+          </span>
+        )}
+      </h2>
+      <Table aria-labelledby="items-title">
+        <TableHeader className="bg-slate-100">
+          <TableRow>
+            {lineColumns.map((label) => (
+              <TableHead key={label} scope="col">
+                {label}
+              </TableHead>
+            ))}
+          </TableRow>
+        </TableHeader>
+        <TableBody>{children}</TableBody>
+      </Table>
+    </section>
   );
 }
 
 function DraftContent({ draft }: { draft: PurchaseGoodsReceiptDraftDetail }) {
   return (
-    <div className="space-y-5 p-4">
+    <div className="space-y-5">
       <section
-        className="grid gap-5 rounded-md border bg-slate-50 p-4 lg:grid-cols-2"
+        className="grid gap-5 rounded-md border bg-slate-50 p-4 @2xl:grid-cols-2"
         aria-label="Thông tin phiếu"
       >
         <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-2 text-sm">
@@ -137,129 +194,71 @@ function DraftContent({ draft }: { draft: PurchaseGoodsReceiptDraftDetail }) {
             label="Ngày chứng từ"
             value={formatExpiryDate(draft.documentDate)}
           />
-          <Field label="Tiền tệ" value={draft.currency} />
+        </dl>
+        <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-2 border-t pt-3 text-sm @2xl:col-span-2 [&>dd]:whitespace-pre-wrap">
+          <Field label="Ghi chú" value={draft.note} />
+          <Field label="Diễn giải bút toán" value={draft.journalMemo} />
         </dl>
       </section>
 
-      <section
-        className="overflow-hidden rounded-md border"
-        aria-labelledby="items-title"
-      >
-        <h2
-          id="items-title"
-          className="border-b px-3 py-2.5 text-sm font-semibold"
-        >
-          Hàng hóa{" "}
-          <span className="ml-1 font-normal text-muted-foreground">
-            ({draft.lines.length})
-          </span>
-        </h2>
-        <Table aria-labelledby="items-title">
-          <TableHeader className="bg-slate-100">
-            <TableRow>
-              {lineColumns.map((label) => (
-                <TableHead key={label} scope="col">
-                  {label}
-                </TableHead>
-              ))}
+      <DraftItemsTable count={draft.lines.length}>
+        {draft.lines.map((line) => {
+          const batchNumbers = line.batches
+            .map((batch) => batch.number)
+            .filter(Boolean)
+            .join(", ");
+          const expiryDates = line.batches
+            .map((batch) => formatExpiryDate(batch.expiryDate))
+            .filter(Boolean)
+            .join(", ");
+          const batchNotes = line.batches
+            .map((batch) => batch.note)
+            .filter(Boolean)
+            .join(" · ");
+          return (
+            <TableRow key={line.lineNumber}>
+              <TableCell>{line.lineNumber + 1}</TableCell>
+              <TableCell className="font-medium">
+                {line.itemCode || "—"}
+              </TableCell>
+              <TableCell>{line.registrationCode || "—"}</TableCell>
+              <TableCell className="min-w-48 whitespace-normal">
+                {line.description || "—"}
+              </TableCell>
+              <TableCell className="text-right tabular-nums">
+                {formatReceiptQuantity(line.quantity) || "—"}
+              </TableCell>
+              <TableCell>{line.unit || "—"}</TableCell>
+              <TableCell>{line.warehouse || "—"}</TableCell>
+              <TableCell>{line.lotNumber || batchNumbers || "—"}</TableCell>
+              <TableCell>
+                {formatExpiryDate(line.expiryDate) || expiryDates || "—"}
+              </TableCell>
+              <TableCell className="max-w-64 whitespace-normal">
+                {batchNotes || "—"}
+              </TableCell>
+              <TableCell className="max-w-64 whitespace-normal">
+                {line.note || "—"}
+              </TableCell>
+              <TableCell>{line.lotNote || "—"}</TableCell>
+              <TableCell>{line.productionDateNote || "—"}</TableCell>
+              <TableCell className="text-right tabular-nums">
+                {formatReceiptQuantity(line.issueValue) || "—"}
+              </TableCell>
             </TableRow>
-          </TableHeader>
-          <TableBody>
-            {draft.lines.map((line) => {
-              const batchNumbers = line.batches
-                .map((batch) => batch.number)
-                .filter(Boolean)
-                .join(", ");
-              const expiryDates = line.batches
-                .map((batch) => formatExpiryDate(batch.expiryDate))
-                .filter(Boolean)
-                .join(", ");
-              const batchNotes = line.batches
-                .map((batch) => batch.note)
-                .filter(Boolean)
-                .join(" · ");
-              return (
-                <TableRow key={line.lineNumber}>
-                  <TableCell>{line.lineNumber + 1}</TableCell>
-                  <TableCell className="font-medium">
-                    {line.itemCode || "—"}
-                  </TableCell>
-                  <TableCell>{line.registrationCode || "—"}</TableCell>
-                  <TableCell className="min-w-48 whitespace-normal">
-                    {line.description || "—"}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {formatReceiptQuantity(line.quantity) || "—"}
-                  </TableCell>
-                  <TableCell>{line.unit || "—"}</TableCell>
-                  <TableCell>{line.warehouse || "—"}</TableCell>
-                  <TableCell>{line.lotNumber || batchNumbers || "—"}</TableCell>
-                  <TableCell>
-                    {formatExpiryDate(line.expiryDate) || expiryDates || "—"}
-                  </TableCell>
-                  <TableCell className="max-w-64 whitespace-normal">
-                    {batchNotes || "—"}
-                  </TableCell>
-                  <TableCell className="max-w-64 whitespace-normal">
-                    {line.note || "—"}
-                  </TableCell>
-                  <TableCell>{line.lotNote || "—"}</TableCell>
-                  <TableCell>{line.productionDateNote || "—"}</TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {formatReceiptQuantity(line.issueValue) || "—"}
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-            {draft.lines.length === 0 && (
-              <TableRow>
-                <TableCell
-                  colSpan={lineColumns.length}
-                  className="px-4 py-6 text-center text-muted-foreground"
-                >
-                  Phiếu chưa có dòng hàng.
-                </TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
-      </section>
-
-      <section
-        className="grid gap-4 lg:grid-cols-[1fr_minmax(16rem,24rem)]"
-        aria-label="Ghi chú và tổng tiền"
-      >
-        <dl className="space-y-2 rounded-md border p-4 text-sm">
-          <dt className="font-medium">Ghi chú</dt>
-          <dd className="whitespace-pre-wrap wrap-break-word">
-            {draft.note || "—"}
-          </dd>
-          {draft.journalMemo && (
-            <>
-              <dt className="pt-2 font-medium">Diễn giải bút toán</dt>
-              <dd>{draft.journalMemo}</dd>
-            </>
-          )}
-        </dl>
-        <dl className="space-y-3 rounded-md border p-4 text-sm">
-          <div className="flex justify-between gap-3">
-            <dt className="text-muted-foreground">Thuế</dt>
-            <dd className="tabular-nums">
-              {formatDraftMoney(draft.vat, draft.foreignVat, draft.currency)}
-            </dd>
-          </div>
-          <div className="flex justify-between gap-3 border-t pt-3 font-semibold">
-            <dt>Tổng tiền thanh toán</dt>
-            <dd className="tabular-nums">
-              {formatDraftMoney(
-                draft.total,
-                draft.foreignTotal,
-                draft.currency,
-              )}
-            </dd>
-          </div>
-        </dl>
-      </section>
+          );
+        })}
+        {draft.lines.length === 0 && (
+          <TableRow>
+            <TableCell
+              colSpan={lineColumns.length}
+              className="px-4 py-6 text-center text-muted-foreground"
+            >
+              Phiếu chưa có dòng hàng.
+            </TableCell>
+          </TableRow>
+        )}
+      </DraftItemsTable>
     </div>
   );
 }
