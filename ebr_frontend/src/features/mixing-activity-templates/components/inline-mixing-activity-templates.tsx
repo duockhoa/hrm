@@ -800,7 +800,7 @@ export default function InlineMixingActivityTemplates({
             </DialogTitle>
             <DialogDescription>
               {cloningTemplate
-                ? `Chỉnh sửa thông tin bản sao. Toàn bộ giai đoạn, bước và thông số từ biểu mẫu phiên bản ${cloningTemplate.version} sẽ được sao chép. Nếu giữ nguyên đơn vị, các số dạng {{100}} sẽ được nhân theo tỷ lệ cỡ lô mới.`
+                ? `Chỉnh sửa thông tin bản sao. Toàn bộ giai đoạn, bước và thông số từ biểu mẫu phiên bản ${cloningTemplate.version} sẽ được sao chép. Khi đổi cỡ lô và giữ nguyên đơn vị, các số dạng {{100}} được nhân theo tỷ lệ cỡ lô rồi làm tròn đến 2 chữ số thập phân.`
                 : `Thiết lập phiên bản và cỡ lô áp dụng cho mã hàng ${itemCode}.`}
             </DialogDescription>
           </DialogHeader>

@@ -314,9 +314,10 @@ describe('MixingActivityTemplatesService.copyFromTemplate', () => {
     });
   });
 
-  it('scales numeric placeholders only in a same-item copy with the same unit', async () => {
+  it('scales and rounds numeric placeholders in a same-item copy with the same unit', async () => {
     const sourceWithPlaceholders = {
       ...source,
+      batch_size: 300,
       description: 'Cỡ lô {{125,5}}',
       stages: [
         {
@@ -325,13 +326,14 @@ describe('MixingActivityTemplatesService.copyFromTemplate', () => {
           steps: [
             {
               ...source.stages[0].steps[0],
-              step_name: 'Khuấy {{1.25}}',
+              step_name: 'Khuấy {{3.015}}',
               parameters: [
                 {
                   ...source.stages[0].steps[0].parameters[0],
-                  parameter_name: 'Tốc độ {{100}}',
+                  parameter_name: 'Tốc độ {{300}}',
                   unit: '{{rpm}}',
-                  requirement: 'Giới hạn 10; {{50}} rpm; {{không phải số}}',
+                  requirement:
+                    'Giới hạn 10; {{50}} rpm; {{-3,015}}; {{không phải số}}',
                 },
               ],
             },
@@ -348,7 +350,7 @@ describe('MixingActivityTemplatesService.copyFromTemplate', () => {
       {
         source_template_id: 17,
         version: 21,
-        batch_size: '251',
+        batch_size: '100',
         unit_of_measure: 'kg',
       },
       { id: 9 },
@@ -357,24 +359,24 @@ describe('MixingActivityTemplatesService.copyFromTemplate', () => {
     expect(
       tx.mixingActivityTemplates.create.mock.calls[0][0].data,
     ).toMatchObject({
-      batch_size: 251,
+      batch_size: 100,
       unit_of_measure: 'kg',
-      description: 'Cỡ lô {{251}}',
+      description: 'Cỡ lô {{41,83}}',
       stages: {
         create: [
           {
-            stage_name: 'Pha {{40}}',
+            stage_name: 'Pha {{6.67}}',
             steps: {
               create: [
                 {
-                  step_name: 'Khuấy {{2.5}}',
+                  step_name: 'Khuấy {{1.01}}',
                   parameters: {
                     create: [
                       {
-                        parameter_name: 'Tốc độ {{200}}',
+                        parameter_name: 'Tốc độ {{100}}',
                         unit: '{{rpm}}',
                         requirement:
-                          'Giới hạn 10; {{100}} rpm; {{không phải số}}',
+                          'Giới hạn 10; {{16.67}} rpm; {{-1,01}}; {{không phải số}}',
                       },
                     ],
                   },

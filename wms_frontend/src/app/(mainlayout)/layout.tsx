@@ -7,7 +7,6 @@ import useMobile from "@/hooks/use-mobile";
 import { useSidebarStore } from "@/store/sidebar-store";
 import {
   Boxes,
-  ClipboardList,
   FileCheck,
   FilePenLine,
   Info,
@@ -57,12 +56,6 @@ const menuItems = [
     name: "Danh sách nguyên liệu",
     icon: <Package className="size-5 shrink-0" />,
     url: "/items",
-  },
-  {
-    id: "stocktakes",
-    name: "Kiểm Kê",
-    icon: <ClipboardList className="size-5 shrink-0" />,
-    url: "/stocktakes",
   },
   {
     id: "purchase-goods-receipts",

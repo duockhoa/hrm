@@ -184,7 +184,10 @@ export class MixingActivityTemplatesService {
           source.unit_of_measure.trim() === unitOfMeasure &&
           sourceBatchSize.greaterThan(0) &&
           !sourceBatchSize.equals(batchSize)
-            ? new Prisma.Decimal(batchSize).div(sourceBatchSize)
+            ? {
+                numerator: new Prisma.Decimal(batchSize),
+                denominator: sourceBatchSize,
+              }
             : null;
         const description = this.scaleNumericPlaceholders(
           this.normalizeDescription(
@@ -378,7 +381,10 @@ export class MixingActivityTemplatesService {
 
   private scaleNumericPlaceholders<T extends string | null>(
     value: T,
-    scaleFactor: Prisma.Decimal | null,
+    scaleFactor: {
+      numerator: Prisma.Decimal;
+      denominator: Prisma.Decimal;
+    } | null,
   ): T {
     if (value === null || scaleFactor === null) {
       return value;
@@ -388,7 +394,9 @@ export class MixingActivityTemplatesService {
       /\{\{\s*(-?\d+(?:[.,]\d+)?)\s*\}\}/g,
       (_, rawNumber: string) => {
         const scaledValue = new Prisma.Decimal(rawNumber.replace(',', '.'))
-          .mul(scaleFactor)
+          .mul(scaleFactor.numerator)
+          .div(scaleFactor.denominator)
+          .toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP)
           .toFixed();
         const formattedValue = rawNumber.includes(',')
           ? scaledValue.replace('.', ',')
