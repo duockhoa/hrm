@@ -42,6 +42,10 @@ const lineColumns = [
 ];
 const infoSectionClassName =
   "grid gap-4 border-b border-gray-200 pb-4 @2xl:grid-cols-2";
+const lotQuantityFormatter = new Intl.NumberFormat("vi-VN", {
+  useGrouping: false,
+  maximumFractionDigits: 3,
+});
 
 export default function PurchaseGoodsReceiptDetail({
   docEntry,
@@ -217,7 +221,10 @@ function DraftContent({ draft }: { draft: PurchaseGoodsReceiptDraftDetail }) {
 
       <DraftItemsTable count={rows.length}>
         {rows.map(
-          ({ key, line, allocatedQuantity, showLineQuantity }, index) => {
+          (
+            { key, line, allocatedQuantity, showLineQuantity, lotDescription },
+            index,
+          ) => {
             const batchNumbers = line.batches
               .map((batch) => batch.number)
               .filter(Boolean)
@@ -255,7 +262,7 @@ function DraftContent({ draft }: { draft: PurchaseGoodsReceiptDraftDetail }) {
                   {formatExpiryDate(line.expiryDate) || expiryDates || "—"}
                 </TableCell>
                 <TableCell className="max-w-64 whitespace-normal">
-                  {batchNotes || "—"}
+                  {lotDescription || batchNotes || "—"}
                 </TableCell>
                 <TableCell className="max-w-64 whitespace-normal">
                   {line.note || "—"}
@@ -293,23 +300,30 @@ function getDisplayRows(draft: PurchaseGoodsReceiptDraftDetail) {
           line,
           allocatedQuantity: null,
           showLineQuantity: true,
+          lotDescription: "",
         },
       ];
-    return selected.map((receipt, index) => ({
-      key: `${line.lineNumber}:${receipt.receiptId}`,
-      allocatedQuantity: receipt.allocatedQuantity,
-      showLineQuantity: index === 0,
-      line: {
-        ...line,
-        description: receipt.description || line.description,
-        lotNumber: receipt.lotNumber || line.lotNumber,
-        expiryDate: receipt.expiryDate || line.expiryDate,
-        note: receipt.note || line.note,
-        lotNote: receipt.manufacturerLot
-          ? `Lô NSX: ${receipt.manufacturerLot}`
-          : line.lotNote,
-      },
-    }));
+    return selected.map((receipt, index) => {
+      const manufacturerLot = receipt.manufacturerLot?.trim();
+      const quantity = receipt.allocatedQuantity;
+      return {
+        key: `${line.lineNumber}:${receipt.receiptId}`,
+        allocatedQuantity: quantity,
+        showLineQuantity: index === 0,
+        lotDescription: [
+          manufacturerLot ? `Lô NSX${manufacturerLot}` : "",
+          quantity == null ? "" : `SL ${lotQuantityFormatter.format(quantity)}`,
+        ]
+          .filter(Boolean)
+          .join(" - "),
+        line: {
+          ...line,
+          description: receipt.description || line.description,
+          lotNumber: receipt.lotNumber || line.lotNumber,
+          expiryDate: receipt.expiryDate || line.expiryDate,
+        },
+      };
+    });
   });
 }
 
