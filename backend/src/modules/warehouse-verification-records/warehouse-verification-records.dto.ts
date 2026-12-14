@@ -1,8 +1,10 @@
 import { PickType } from '@nestjs/swagger';
+import { WarehouseVerificationDefectType } from '@prisma/client';
 import { Transform, Type } from 'class-transformer';
 import {
   ArrayUnique,
   IsArray,
+  IsEnum,
   IsIn,
   IsInt,
   IsNotEmpty,
@@ -35,6 +37,51 @@ export class VerificationListQueryDto extends PickType(RecordListQueryDto, [
   'page',
   'limit',
 ] as const) {}
+
+export class VerificationRecordFiltersDto extends PickType(RecordListQueryDto, [
+  'search',
+  'page',
+  'limit',
+  'item_code',
+  'from_date',
+  'to_date',
+] as const) {
+  @IsOptional()
+  @Transform(trimQueryText)
+  @IsString()
+  @MaxLength(100)
+  record_code?: string;
+
+  @IsOptional()
+  @Transform(trimQueryText)
+  @IsString()
+  @MaxLength(191)
+  item_name?: string;
+
+  @IsOptional()
+  @Transform(trimQueryText)
+  @IsString()
+  @MaxLength(100)
+  lot_number?: string;
+
+  @IsOptional()
+  @Transform(trimQueryText)
+  @IsString()
+  @MaxLength(191)
+  created_by?: string;
+
+  @IsOptional()
+  @IsEnum(WarehouseVerificationDefectType)
+  defect_type?: WarehouseVerificationDefectType;
+
+  @IsOptional()
+  @IsIn(['signed', 'unsigned'])
+  qa_status?: 'signed' | 'unsigned';
+
+  @IsOptional()
+  @IsIn(['sent', 'not_sent'])
+  email_status?: 'sent' | 'not_sent';
+}
 
 export class VerificationSubjectsQueryDto extends VerificationListQueryDto {
   @IsIn(subjectTypes)

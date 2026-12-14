@@ -12,6 +12,11 @@ import {
   ReceiptScopeUser,
   warehouseReceiptScopeForUser,
 } from 'src/access/warehouse-receipt-scope';
+import {
+  literalContains,
+  recordDateRange,
+  searchUserFields,
+} from 'src/common/utils/record-list-query';
 import { PrismaService } from 'src/prisma.service';
 import { EventNames } from 'src/event.interface';
 import { WMS_VERIFICATION_PARTICIPANT_NOTIFICATION } from '../notifications/notifications.service';
@@ -25,6 +30,7 @@ import {
   UpdateVerificationRecordDto,
   VerificationImageParamsDto,
   VerificationListQueryDto,
+  VerificationRecordFiltersDto,
   VerificationSubjectsQueryDto,
 } from './warehouse-verification-records.dto';
 import {
@@ -191,6 +197,60 @@ function recordScope(
   return allowed.length ? { OR: allowed } : { id: { in: [] } };
 }
 
+function verificationRecordFilters(options: VerificationRecordFiltersDto) {
+  const filters: Prisma.WarehouseVerificationRecordsWhereInput[] = [];
+  const {
+    search,
+    record_code,
+    item_code,
+    item_name,
+    lot_number,
+    created_by,
+    defect_type,
+    qa_status,
+    email_status,
+  } = options;
+
+  if (search) {
+    filters.push({
+      OR: [
+        { record_code: { contains: search } },
+        { location: { contains: search } },
+      ],
+    });
+  }
+  if (record_code) filters.push({ record_code: literalContains(record_code) });
+  if (item_code || item_name || lot_number) {
+    const item = {
+      ...(item_code && { item_code }),
+      ...(item_name && {
+        item: { is: { item_name: literalContains(item_name) } },
+      }),
+    };
+    const lot = lot_number ? literalContains(lot_number) : undefined;
+    filters.push({
+      OR: [
+        { warehouseReceiptItem: { is: { ...item, lot_number: lot } } },
+        { productionOrder: { is: { ...item, lot_no: lot } } },
+      ],
+    });
+  }
+  const createdAt = recordDateRange(options, '+07:00');
+  if (createdAt) filters.push({ created_at: createdAt });
+  if (created_by)
+    filters.push({ createdBy: { is: searchUserFields(created_by) } });
+  if (defect_type) filters.push({ details: { some: { defect_type } } });
+  if (qa_status)
+    filters.push({
+      qa_approved_at: qa_status === 'signed' ? { not: null } : null,
+    });
+  if (email_status)
+    filters.push({
+      email_sent_at: email_status === 'sent' ? { not: null } : null,
+    });
+  return filters;
+}
+
 function verificationDetailWhere(
   id: number,
   detailId: number,
@@ -250,23 +310,13 @@ export class WarehouseVerificationRecordsService {
   ) {}
 
   async list(
-    { search, page = 1, limit = 20 }: VerificationListQueryDto,
+    options: VerificationRecordFiltersDto,
     user: VerificationUser,
   ) {
+    const { page = 1, limit = 20 } = options;
     const scope = recordScope(user);
-    const where: Prisma.WarehouseVerificationRecordsWhereInput = search
-      ? {
-          AND: [
-            scope,
-            {
-              OR: [
-                { record_code: { contains: search } },
-                { location: { contains: search } },
-              ],
-            },
-          ],
-        }
-      : scope;
+    const filters = verificationRecordFilters(options);
+    const where = filters.length ? { AND: [scope, ...filters] } : scope;
     const [records, total] = await this.prisma.$transaction(
       [
         this.prisma.warehouseVerificationRecords.findMany({

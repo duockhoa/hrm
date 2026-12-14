@@ -647,6 +647,104 @@ describe('Warehouse verification records HTTP API', () => {
       });
   });
 
+  it('combines list filters with search and access scope before paging and counting', async () => {
+    prisma.warehouseVerificationRecords.findMany.mockResolvedValue([]);
+    prisma.warehouseVerificationRecords.count.mockResolvedValue(0);
+
+    await request(app.getHttpServer())
+      .get(route)
+      .set('x-test-orders', 'true')
+      .query({
+        search: 'Kho',
+        record_code: 'BBXM',
+        item_code: ' BB00636 ',
+        item_name: 'Dophazolin',
+        lot_number: '101126',
+        from_date: '2026-12-14',
+        to_date: '2026-12-14',
+        created_by: 'Phương',
+        defect_type: 'QUALITY',
+        qa_status: 'signed',
+        email_status: 'not_sent',
+        page: 2,
+        limit: 10,
+      })
+      .expect(200, { data: [], total: 0, page: 2, limit: 10 });
+
+    const item = {
+      item_code: 'BB00636',
+      item: { is: { item_name: { contains: 'Dophazolin' } } },
+    };
+    const where = {
+      AND: [
+        {
+          OR: [
+            { warehouseReceiptItem: { is: { entered_by_id: 5 } } },
+            { production_order_id: { not: null } },
+          ],
+        },
+        {
+          OR: [
+            { record_code: { contains: 'Kho' } },
+            { location: { contains: 'Kho' } },
+          ],
+        },
+        { record_code: { contains: 'BBXM' } },
+        {
+          OR: [
+            {
+              warehouseReceiptItem: {
+                is: { ...item, lot_number: { contains: '101126' } },
+              },
+            },
+            {
+              productionOrder: {
+                is: { ...item, lot_no: { contains: '101126' } },
+              },
+            },
+          ],
+        },
+        {
+          created_at: {
+            gte: new Date('2026-12-13T17:00:00.000Z'),
+            lt: new Date('2026-12-14T17:00:00.000Z'),
+          },
+        },
+        {
+          createdBy: {
+            is: {
+              OR: [
+                { name: { contains: 'Phương' } },
+                { username: { contains: 'Phương' } },
+                { email: { contains: 'Phương' } },
+              ],
+            },
+          },
+        },
+        { details: { some: { defect_type: 'QUALITY' } } },
+        { qa_approved_at: { not: null } },
+        { email_sent_at: null },
+      ],
+    };
+    expect(prisma.warehouseVerificationRecords.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where, skip: 10, take: 10 }),
+    );
+    expect(prisma.warehouseVerificationRecords.count).toHaveBeenCalledWith({
+      where,
+    });
+  });
+
+  it.each([
+    { from_date: '2026-12-15', to_date: '2026-12-14' },
+    { from_date: '2026-02-30' },
+    { defect_type: 'UNKNOWN' },
+    { qa_status: 'pending' },
+    { email_status: 'unknown' },
+  ])('rejects invalid list filters %j', async (query) => {
+    await request(app.getHttpServer()).get(route).query(query).expect(400);
+    expect(prisma.warehouseVerificationRecords.findMany).not.toHaveBeenCalled();
+  });
+
   it('returns searchable receipts and restricts production lookup and create', async () => {
     prisma.warehouseReceiptItems.findMany.mockResolvedValue([receipt]);
     prisma.warehouseReceiptItems.count.mockResolvedValue(1);

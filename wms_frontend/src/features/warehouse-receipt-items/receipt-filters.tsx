@@ -17,6 +17,7 @@ export type ReceiptFilters = Record<string, string>;
 export type FilterGroup = {
   min?: string;
   max?: string;
+  maxLength?: number;
   step?: string;
   label: string;
   keys: string[];
@@ -327,12 +328,13 @@ export function ReceiptFilterButton({
                                 `Nhập ${group.label.toLowerCase()}`
                               }
                               maxLength={
-                                key === "lot_number" ||
+                                group.maxLength ??
+                                (key === "lot_number" ||
                                 key === "manufacturer_lot_number"
                                   ? 100
                                   : key === "supplier" || key === "manufacturer"
                                     ? 255
-                                    : 191
+                                    : 191)
                               }
                               {...(group.type === "number"
                                 ? {

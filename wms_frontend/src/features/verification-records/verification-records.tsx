@@ -2,9 +2,15 @@
 
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
+import { create } from "zustand";
 import InfiniteRecordLoadStatus from "@/components/infinite-record-load-status/infinite-record-load-status";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  ReceiptFilterButton,
+  type FilterGroup,
+  type ReceiptFilters,
+} from "@/features/warehouse-receipt-items/receipt-filters";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useInfiniteRecordList } from "@/hooks/use-infinite-record-list";
 import { API_ROUTES } from "@/lib/api-routes";
@@ -16,6 +22,53 @@ import useSearchStore from "@/store/search.store";
 import { formatVerificationDay } from "./verification-record-format";
 
 const route = "/verification-records";
+const filterGroups: FilterGroup[] = [
+  { label: "Mã biên bản", keys: ["record_code"], type: "text", maxLength: 100 },
+  {
+    label: "Mã hàng",
+    keys: ["item_code"],
+    type: "text",
+    placeholder: "Nhập chính xác mã hàng",
+  },
+  { label: "Tên hàng", keys: ["item_name"], type: "text" },
+  { label: "Số lô", keys: ["lot_number"], type: "text" },
+  { label: "Ngày xác minh", keys: ["from_date", "to_date"], type: "date" },
+  {
+    label: "Người lập phiếu",
+    keys: ["created_by"],
+    type: "text",
+    placeholder: "Nhập tên hoặc tài khoản",
+  },
+  {
+    label: "Loại sai lỗi",
+    keys: ["defect_type"],
+    type: "select",
+    options: Object.entries(verificationDefectLabels),
+  },
+  {
+    label: "Xác nhận của ĐBCL",
+    keys: ["qa_status"],
+    type: "select",
+    options: [
+      ["signed", "Đã xác nhận"],
+      ["unsigned", "Chưa xác nhận"],
+    ],
+  },
+  {
+    label: "Gửi email",
+    keys: ["email_status"],
+    type: "select",
+    options: [
+      ["sent", "Đã gửi"],
+      ["not_sent", "Chưa gửi"],
+    ],
+  },
+];
+
+const useVerificationFilters = create<{
+  filters: ReceiptFilters;
+  setFilters: (filters: ReceiptFilters) => void;
+}>((set) => ({ filters: {}, setFilters: (filters) => set({ filters }) }));
 
 export default function VerificationRecords({
   selectedId,
@@ -24,6 +77,7 @@ export default function VerificationRecords({
 }) {
   const search = useSearchStore((state) => state.searchByPath[route] ?? "");
   const query = useDebouncedValue(search.trim().slice(0, 200));
+  const { filters, setFilters } = useVerificationFilters();
   const {
     records,
     error,
@@ -37,7 +91,7 @@ export default function VerificationRecords({
     saveScrollPosition,
   } = useInfiniteRecordList<VerificationRecordListRow>({
     url: API_ROUTES.warehouseVerificationRecords.base,
-    filters: { search: query || undefined },
+    filters: { ...filters, search: query || undefined },
     storageKey: "verificationRecordListScroll",
     revalidateOnMount: true,
   });
@@ -55,7 +109,7 @@ export default function VerificationRecords({
       aria-label="Danh sách biên bản xác minh"
       className="flex h-full min-h-0 flex-col overflow-auto rounded-lg bg-white shadow-md"
     >
-      <header className="sticky top-0 z-10 border-b bg-white p-2">
+      <header className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b bg-white p-2">
         <Link
           href={route}
           scroll={false}
@@ -64,6 +118,13 @@ export default function VerificationRecords({
           <ChevronRight className="size-4 shrink-0" aria-hidden="true" />
           Biên bản xác minh
         </Link>
+        <ReceiptFilterButton
+          groups={filterGroups}
+          title="Lọc biên bản xác minh"
+          filters={filters}
+          onApply={setFilters}
+          disabled={false}
+        />
       </header>
 
       <div className="flex flex-col gap-2 p-2 pt-0">
@@ -142,7 +203,7 @@ export default function VerificationRecords({
             ))}
         {!isLoading && !records.length && !error && !hasMore && (
           <p className="p-4 text-center text-sm text-gray-500">
-            {query
+            {query || Object.keys(filters).length > 0
               ? "Không tìm thấy biên bản phù hợp."
               : "Chưa có biên bản xác minh."}
           </p>

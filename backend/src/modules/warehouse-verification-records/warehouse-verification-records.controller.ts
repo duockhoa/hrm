@@ -47,6 +47,7 @@ import {
   VerificationDetailParamsDto,
   VerificationImageParamsDto,
   VerificationListQueryDto,
+  VerificationRecordFiltersDto,
   VerificationRecordIdDto,
   VerificationSubjectsQueryDto,
 } from './warehouse-verification-records.dto';
@@ -147,7 +148,7 @@ export class WarehouseVerificationRecordsController {
 
   @Get()
   list(
-    @Query() query: VerificationListQueryDto,
+    @Query() query: VerificationRecordFiltersDto,
     @Request() req: { user: VerificationUser },
   ) {
     return this.service.list(query, req.user);

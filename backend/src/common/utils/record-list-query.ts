@@ -30,6 +30,7 @@ export const searchDocumentId = (term: string) =>
 
 export function recordDateRange(
   options: RecordListQueryDto,
+  utcOffset = 'Z',
 ): Prisma.DateTimeFilter | undefined {
   if (
     options.from_date &&
@@ -40,12 +41,12 @@ export function recordDateRange(
   }
   if (!options.from_date && !options.to_date) return undefined;
   const end = options.to_date
-    ? new Date(`${options.to_date}T00:00:00.000Z`)
+    ? new Date(`${options.to_date}T00:00:00.000${utcOffset}`)
     : undefined;
   end?.setUTCDate(end.getUTCDate() + 1);
   return {
     ...(options.from_date
-      ? { gte: new Date(`${options.from_date}T00:00:00.000Z`) }
+      ? { gte: new Date(`${options.from_date}T00:00:00.000${utcOffset}`) }
       : {}),
     ...(end ? { lt: end } : {}),
   };
