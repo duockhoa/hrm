@@ -107,6 +107,10 @@ export default function VerificationDefectFields({
           name="defect_rate"
           inputMode="decimal"
           defaultValue={initialRate}
+          onChange={({ currentTarget }) => {
+            const rate = currentTarget.value.replace(/%/g, "");
+            if (rate !== currentTarget.value) currentTarget.value = rate;
+          }}
           required
         />
       </div>

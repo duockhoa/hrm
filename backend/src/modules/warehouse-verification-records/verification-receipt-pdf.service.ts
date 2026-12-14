@@ -168,7 +168,7 @@ export class VerificationReceiptPdfService {
     );
     const qaSignature =
       record.qa_approved_at && record.qaApprovedBy
-        ? `<p>${memberName(record.qaApprovedBy)} <small>(${dateTime.format(record.qa_approved_at)})</small></p>`
+        ? `<p>${memberName(record.qaApprovedBy)}<br><small>${dateTime.format(record.qa_approved_at)}</small></p>`
         : '';
     const recordCode = escapeHtml(record.record_code);
     const html = `<!doctype html>

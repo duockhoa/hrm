@@ -121,6 +121,7 @@ export default function VerificationDefectDialog(
 
   return (
     <DialogContent
+      {...(!deleting && { "aria-describedby": undefined })}
       className="max-h-[calc(100dvh-2rem)] overflow-x-hidden overflow-y-auto"
       showCloseButton={!busy}
       onCloseAutoFocus={draftMode ? props.onCloseAutoFocus : undefined}
@@ -139,11 +140,11 @@ export default function VerificationDefectDialog(
               ? "Sửa chi tiết lỗi"
               : "Thêm chi tiết lỗi"}
         </DialogTitle>
-        <DialogDescription>
-          {deleting
-            ? `Xác nhận xóa lỗi “${defect?.defect_description}” khỏi biên bản.`
-            : "Ghi nhận số lượng, loại sai lỗi và đề nghị xử lý."}
-        </DialogDescription>
+        {deleting && (
+          <DialogDescription>
+            {`Xác nhận xóa lỗi “${defect?.defect_description}” khỏi biên bản.`}
+          </DialogDescription>
+        )}
       </DialogHeader>
       <form onSubmit={submit} className="min-w-0 space-y-4">
         {!deleting && (
