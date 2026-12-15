@@ -42,6 +42,7 @@ import { FormEvent, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { mutate } from "swr";
 import useSWR from "swr";
+import { useOrderEquipmentMonitoringRecords } from "../use-order-equipment-monitoring-records";
 
 const getErrorMessage = (error: any, fallback: string) =>
   error?.response?.data?.message ?? error?.message ?? fallback;
@@ -807,14 +808,6 @@ export default function FormEquipmentMonitoringRecord({
   const normalizedItemCode = itemCode ? String(itemCode) : "";
   const effectiveProductionOrderId = productionOrderId ?? id;
   const numericProductionOrderId = Number(effectiveProductionOrderId);
-  const monitoringRecordsKey =
-    numericProductionOrderId && !Number.isNaN(numericProductionOrderId)
-      ? [
-          API_ROUTES.equipment.monitoringRecords,
-          "production_order_id",
-          numericProductionOrderId,
-        ]
-      : null;
   const [selectedItemEquipment, setSelectedItemEquipment] =
     useState<ItemEquipment | null>(null);
   const [selectedMonitoringRecordId, setSelectedMonitoringRecordId] = useState<
@@ -838,11 +831,7 @@ export default function FormEquipmentMonitoringRecord({
     error: monitoringRecordsError,
     isLoading: isMonitoringRecordsLoading,
     mutate: mutateMonitoringRecords,
-  } = useSWR(monitoringRecordsKey, () =>
-    equipmentService.fetchEquipmentMonitoringRecords({
-      production_order_id: numericProductionOrderId,
-    }),
-  );
+  } = useOrderEquipmentMonitoringRecords(effectiveProductionOrderId);
 
   const sortedItemEquipment = useMemo(
     () =>
@@ -967,9 +956,7 @@ export default function FormEquipmentMonitoringRecord({
             : "Đã lưu thông số thiết bị.",
         );
       }
-      if (monitoringRecordsKey) {
-        await mutate(monitoringRecordsKey);
-      }
+      await mutateMonitoringRecords();
       setSelectedItemEquipment(null);
       setValues({});
       setNote("");

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useOrderEquipmentMonitoringRecords } from "@/features/equipment-monitoring-records/use-order-equipment-monitoring-records";
 import { getActionsWithSectionData } from "@/features/features/production-order-action-data";
 import productOrdersService from "@/services/product-orders.service";
 import OpenFormButton from "@/components/button-open-form/button-open-form";
@@ -405,6 +406,15 @@ export default function ProductOrderDetail({
   const { data: permissions, error: permissionsError } = useSWR(
     userId ? [API_ROUTES.users.myPermissions, userId] : null,
     () => userService.fetchMyPermissions(),
+  );
+  const canReadEquipment =
+    !permissionsError && permissions?.permissionKeys.includes("equipment.read");
+  const { data: equipmentRecords, error: equipmentRecordsError } =
+    useOrderEquipmentMonitoringRecords(
+      canReadEquipment ? productionOrderId : null,
+    );
+  const hasEquipmentRecords = Boolean(
+    canReadEquipment && !equipmentRecordsError && equipmentRecords?.length,
   );
 
   if (!productOrder) {
@@ -1648,7 +1658,9 @@ export default function ProductOrderDetail({
             .filter((action) => action.node)
             .map((action) => {
               const hasData = action.keys.some((key) =>
-                actionsWithData.has(key),
+                key === "create_equipment_monitoring_record"
+                  ? hasEquipmentRecords
+                  : actionsWithData.has(key),
               );
               return (
                 <div
