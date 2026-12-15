@@ -719,6 +719,7 @@ export default function ProductOrderDetail({
     },
     {
       keys: ["create_equipment_monitoring_record"],
+      hasData: hasEquipmentRecords,
       node: isActionEnabled("create_equipment_monitoring_record") &&
         productionOrderId !== null &&
         productionOrderId !== undefined && (
@@ -1588,6 +1589,7 @@ export default function ProductOrderDetail({
     },
     {
       keys: ["create_sampling_request"],
+      hasData: productOrder.pyclm?.isSent === true,
       node: isActionEnabled(
         "create_sampling_request",
         "production-orders.sampling-requests.send",
@@ -1657,11 +1659,9 @@ export default function ProductOrderDetail({
           {orderedActions
             .filter((action) => action.node)
             .map((action) => {
-              const hasData = action.keys.some((key) =>
-                key === "create_equipment_monitoring_record"
-                  ? hasEquipmentRecords
-                  : actionsWithData.has(key),
-              );
+              const hasData =
+                action.hasData ??
+                action.keys.some((key) => actionsWithData.has(key));
               return (
                 <div
                   key={action.keys[0]}

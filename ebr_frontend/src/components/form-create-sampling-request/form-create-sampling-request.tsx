@@ -54,7 +54,10 @@ export default function FormCreateSamplingRequest({
       toast.success("Đã tạo phiếu yêu cầu lấy mẫu.");
       form.reset();
       try {
-        await mutate(API_ROUTES.productionOrders.specification(productionOrderId));
+        await Promise.all([
+          mutate(`${API_ROUTES.productionOrders.base}/${productionOrderId}`),
+          mutate(API_ROUTES.productionOrders.specification(productionOrderId)),
+        ]);
         await onCreated?.();
       } catch (refreshError) {
         console.error("Error refreshing sampling request data:", refreshError);
