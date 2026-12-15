@@ -41,6 +41,12 @@ vào client MCP. Không cần API key của nhà cung cấp AI để chạy modu
 - `get_warehouse_receipt_item`: đọc theo `id` từ kết quả tìm kiếm. Trả chi tiết nhà cung cấp, nhà sản xuất, PYCLM, xác nhận SAP và tối đa 50 tham chiếu ảnh. `attachments_total` và `attachments_truncated` cho biết còn ảnh chưa liệt kê.
 - Cả hai tool chỉ đọc, dùng OAuth `mcp:read` và quyền WMS `warehouse-receipt-items.read-all` hoặc `warehouse-receipt-items.read-own`. Quyền `read-own` chỉ đọc dòng do chính người dùng nhập. Dòng ngoài phạm vi trả cùng lỗi với dòng không tồn tại.
 
+## Tra cứu Biên bản xác minh WMS
+
+- `search_verification_records` dùng các bộ lọc của danh sách WMS. Có thể kết hợp `record_code`, `item_code`, `item_name`, `lot_number`, `created_by`, `defect_type`, `qa_status` và `email_status`. `from_date` và `to_date` lọc ngày xác minh theo giờ Việt Nam, gồm cả ngày cuối. Kết quả có `pagination.total` và `pagination.has_more`.
+- `get_verification_record` đọc theo `id`, trả chi tiết sai lỗi, tỉ lệ phần trăm, đề nghị xử lý, chữ ký, trạng thái gửi email và tham chiếu ảnh minh chứng.
+- Cả hai tool chỉ đọc và yêu cầu OAuth `mcp:read`, quyền truy cập ứng dụng WMS và đúng chính sách mạng của tài khoản. Danh sách áp dụng phạm vi xem phiếu nhập hoặc lệnh sản xuất của người dùng. Người được giao ký có thể mở biên bản được giao theo `id` như trên WMS.
+
 ## Phân tích lịch sử kết nối bằng AI
 
 Hai tool kết nối dùng OAuth `mcp:read` và quyền **`users.list`**, cùng quyền xem
@@ -156,6 +162,8 @@ Sau khi triển khai backend, làm mới danh sách tool MCP trên client để 
 | `get_item`                           | `item_code`                                                                                                                                   | Thông tin và cấu hình hiện tại của một sản phẩm              |
 | `search_warehouse_receipt_items` | `item_code?`, `lot_number?`, `search?`, `today?`, `date_from?`, `date_to?`, `page?`, `limit?` | Danh sách dòng kiểm hàng nhập kho theo phạm vi được phép |
 | `get_warehouse_receipt_item` | `id` | Chi tiết dòng kiểm hàng nhập kho, PYCLM, SAP và tham chiếu ảnh |
+| `search_verification_records` | Bộ lọc mã biên bản, mã/tên hàng, số lô, ngày, người lập, loại lỗi, ĐBCL, email và phân trang | Danh sách biên bản xác minh theo phạm vi WMS |
+| `get_verification_record` | `id` | Chi tiết sai lỗi, chữ ký, trạng thái gửi email và tham chiếu ảnh |
 | `search_production_order_deviations` | `mode?`, `today?`, `date_from?`, `date_to?`, `item_code?`, `lot_no?`, `production_order_id?`, `approval_status?`, `query?`, `page?`, `limit?` | Đếm hoặc tìm sai lệch trên nhiều lô                          |
 | `search_mixing_records`              | Bộ lọc mã hàng/lệnh/lô, ngày, loại phiếu, thông số, QA/IPC và phân trang                                                                      | Danh sách nhận diện phiếu pha chế/gia công                   |
 | `get_mixing_records`                 | `ids`, `view?`                                                                                                                                | Nội dung nhiều phiếu đã chọn, tối đa 10 ID mỗi lần           |

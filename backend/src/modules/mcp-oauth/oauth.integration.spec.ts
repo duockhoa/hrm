@@ -9,6 +9,7 @@ import request from 'supertest';
 import { chromium } from 'playwright';
 import { PrismaService } from '../../prisma.service';
 import { McpModule } from '../mcp/mcp.module';
+import { EventEmitterModule } from '@nestjs/event-emitter';
 import { OAuthConfig, tokenHash } from './oauth.config';
 
 type Row = Record<string, unknown>;
@@ -218,7 +219,9 @@ describe('MCP OAuth authorization code + PKCE', () => {
   beforeAll(async () => {
     process.env.MCP_OAUTH_ISSUER = issuer;
     process.env.JWT_SECRET = 'oauth-integration-test-secret';
-    const module = await Test.createTestingModule({ imports: [McpModule] })
+    const module = await Test.createTestingModule({
+      imports: [EventEmitterModule.forRoot(), McpModule],
+    })
       .overrideProvider(PrismaService)
       .useValue(fixture.db)
       .compile();

@@ -53,6 +53,7 @@ import {
 } from './warehouse-verification-records.dto';
 import {
   VerificationUser,
+  verificationWmsApplication,
   WarehouseVerificationRecordsService,
 } from './warehouse-verification-records.service';
 
@@ -120,7 +121,7 @@ export class VerificationRecordsWmsGuard implements CanActivate {
     const assignment = await this.prisma.userApplications.findFirst({
       where: {
         user_id: user.id,
-        application: { key: 'wms', is_active: true },
+        application: verificationWmsApplication,
       },
       select: { id: true },
     });

@@ -27,5 +27,6 @@ import { WarehouseVerificationRecordsService } from './warehouse-verification-re
     VerificationRecordsWmsGuard,
     PrismaService,
   ],
+  exports: [WarehouseVerificationRecordsService],
 })
 export class WarehouseVerificationRecordsModule {}

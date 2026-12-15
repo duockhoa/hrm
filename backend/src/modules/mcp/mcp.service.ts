@@ -8,7 +8,7 @@ import {
 import { createMcpHandler, McpServer } from '@modelcontextprotocol/server';
 import type { AuthInfo, CallToolResult } from '@modelcontextprotocol/server';
 import { toNodeHandler } from '@modelcontextprotocol/node';
-import type { Request, Response } from 'express';
+import type { Response } from 'express';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as z from 'zod/v4';
@@ -22,6 +22,13 @@ import {
   warehouseReleaseReadSchema,
 } from './mcp-warehouse-release.service';
 import { stringArray } from '../mcp-oauth/oauth.config';
+import type { McpRequest } from '../mcp-oauth/oauth.guards';
+import { getClientIp } from '../network-policies/client-ip';
+import {
+  McpVerificationRecordsService,
+  verificationRecordReadSchema,
+  verificationRecordSearchSchema,
+} from './mcp-verification-records.service';
 import { ITEM_PERMISSIONS } from '../items/items.permissions';
 import { PRODUCTION_ORDER_DEVIATION_PERMISSIONS } from '../production-order-deviations/production-order-deviations.permissions';
 import { deviationSearchSchema } from './mcp-deviation-search';
@@ -53,7 +60,7 @@ const readOnlyAnnotations = {
   openWorldHint: false,
 };
 
-function warehouseReceiptIdentity(auth?: AuthInfo) {
+function toolIdentity(auth?: AuthInfo) {
   const id = auth?.extra?.userId;
   return {
     id: typeof id === 'number' ? id : undefined,
@@ -86,9 +93,16 @@ export class McpService implements OnModuleDestroy {
     private readonly tools: McpToolsService,
     private readonly warehouseRelease: McpWarehouseReleaseService,
     private readonly auditHistory: McpAuditHistoryService,
+    private readonly verificationRecords: McpVerificationRecordsService,
   ) {}
 
-  handleRequest(request: Request, response: Response) {
+  handleRequest(request: McpRequest, response: Response) {
+    if (request.auth) {
+      request.auth = {
+        ...request.auth,
+        extra: { ...request.auth.extra, clientIp: getClientIp(request) },
+      };
+    }
     // Nest/Express has already parsed JSON; do not read the request stream again.
     return this.nodeHandler(request, response, request.body);
   }
@@ -98,10 +112,13 @@ export class McpService implements OnModuleDestroy {
   }
 
   private createServer(auth?: AuthInfo) {
+    const clientIp = auth?.extra?.clientIp;
+    const ip = typeof clientIp === 'string' ? clientIp : undefined;
     const server = new McpServer(this.serverInfo, {
       instructions:
         'Lịch sử chỉnh sửa: dùng get_item_edit_history theo item_code cho danh mục sản phẩm (items.read), get_production_order_edit_history theo resource/record_id cho lệnh hoặc phiếu (quyền đọc đúng loại phiếu, giữ phạm vi lô). scope=production-order lấy lịch sử một nhóm phiếu trong lệnh, record_id là ID lệnh; scope=record lấy một phiếu. search_audit_logs tra cứu toàn bộ audit khi có permissions.list. Kết quả có người sửa, thời điểm, giá trị trước/sau, lý do và phân trang; dữ liệu không ghi audit trước đây không thể khôi phục, lịch sử rỗng không chứng minh chưa từng sửa. ' +
         'Kiểm hàng nhập kho WMS: dùng search_warehouse_receipt_items để tìm dòng theo mã hàng, số lô hoặc ngày nhập giờ Việt Nam; dùng get_warehouse_receipt_item theo id để xem chi tiết, PYCLM, xác nhận SAP và tham chiếu ảnh. Quyền đọc có thể giới hạn theo người nhập. ' +
+        'Biên bản xác minh WMS: dùng search_verification_records để tìm theo mã biên bản, mã/tên hàng, số lô, ngày xác minh, người lập, loại lỗi, xác nhận ĐBCL hoặc gửi email. Dùng get_verification_record theo id để xem chi tiết lỗi, chữ ký và tham chiếu ảnh. Phạm vi xem và chính sách mạng theo WMS. ' +
         'Phân tích lịch sử kết nối EBR/WMS: dùng get_connection_statistics để đếm phiên, người dùng, nối lại và thời lượng theo ngày/giờ/người dùng/ứng dụng; search_connection_sessions xem các phiên cụ thể. Cần users.list. Mặc định EBR (hsl), 30 ngày gần nhất theo Việt Nam; application_key=wms hoặc all khi được yêu cầu. Ngày lọc theo lúc BẮT ĐẦU phiên. Phiên khác người dùng và khác tổng số lần kết nối; thời lượng không phải thời gian làm việc. Không cộng unique_users giữa các nhóm, không suy ra đỉnh người dùng đồng thời hoặc lỗi mạng từ reconnect_count. Kiểm tra pagination để lấy đủ nhóm; không tải từng trang phiên chỉ để tự thống kê. ' +
         'Phiếu xuất kho: dùng get_warehouse_release với production_order_id từ search_production_orders. Đây là dữ liệu ProductionOrderLines lấy trực tiếp từ SAP, có phân trang, giai đoạn và đơn vị tính; không phải phiếu cân. ' +
         'Phiếu cân: dùng search_weighing_records để tìm, get_weighing_records đọc theo ids (tối đa 10). sections.weighing_records trả ids và detail_tool. Lọc lô theo phiếu cân bằng presence.weighing_records, weighing_status, weighing_qa_status, weighing_ipc_status, weighing_has_weights; include/counts hỗ trợ weighing_records. Tổng cân tính cả số âm, tách mã nguyên liệu và đơn vị; ảnh chỉ trả tham chiếu. ' +
@@ -248,7 +265,7 @@ export class McpService implements OnModuleDestroy {
           () =>
             this.tools.searchWarehouseReceiptItems(
               input,
-              warehouseReceiptIdentity(auth),
+              toolIdentity(auth),
             ),
         ),
     );
@@ -265,8 +282,36 @@ export class McpService implements OnModuleDestroy {
         this.executeTool('get_warehouse_receipt_item', auth, undefined, () =>
           this.tools.getWarehouseReceiptItem(
             id,
-            warehouseReceiptIdentity(auth),
+            toolIdentity(auth),
           ),
+        ),
+    );
+
+    server.registerTool(
+      'search_verification_records',
+      {
+        description:
+          'Tìm biên bản xác minh WMS theo mã biên bản, mã/tên hàng, số lô, ngày xác minh, người lập, loại sai lỗi, xác nhận ĐBCL hoặc trạng thái gửi email. Các điều kiện kết hợp AND. Khoảng ngày from_date/to_date theo giờ Việt Nam, gồm cả ngày cuối. Kết quả theo phạm vi xem WMS, có pagination.total và pagination.has_more.',
+        inputSchema: verificationRecordSearchSchema,
+        annotations: readOnlyAnnotations,
+      },
+      (input) =>
+        this.executeTool('search_verification_records', auth, undefined, () =>
+          this.verificationRecords.search(input, toolIdentity(auth), ip),
+        ),
+    );
+
+    server.registerTool(
+      'get_verification_record',
+      {
+        description:
+          'Đọc một biên bản xác minh WMS theo id từ kết quả tìm kiếm. Trả chi tiết lỗi, số lượng và tỉ lệ lỗi theo %, đề nghị xử lý, ghi chú, chữ ký người tham gia và ĐBCL, trạng thái gửi email và tham chiếu ảnh minh chứng. Tuân thủ phạm vi xem WMS. Chỉ đọc.',
+        inputSchema: verificationRecordReadSchema,
+        annotations: readOnlyAnnotations,
+      },
+      ({ id }) =>
+        this.executeTool('get_verification_record', auth, undefined, () =>
+          this.verificationRecords.get(id, toolIdentity(auth), ip),
         ),
     );
 

@@ -1,5 +1,6 @@
 import { Logger } from '@nestjs/common';
 import type { INestApplication } from '@nestjs/common';
+import { EventEmitterModule } from '@nestjs/event-emitter';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import type { Server } from 'node:http';
@@ -86,6 +87,13 @@ describe('MCP Streamable HTTP endpoint', () => {
       findMany: jest.fn(),
       findUnique: jest.fn(),
     },
+    warehouseVerificationRecords: {
+      count: jest.fn(),
+      findMany: jest.fn(),
+      findFirst: jest.fn(),
+    },
+    userApplications: { findFirst: jest.fn() },
+    networkPolicyRanges: { findMany: jest.fn() },
     userRoles: { findMany: jest.fn() },
     $queryRaw: jest.fn(),
     productionOrderMixingRecords: { count: jest.fn(), findMany: jest.fn() },
@@ -114,7 +122,9 @@ describe('MCP Streamable HTTP endpoint', () => {
   };
 
   beforeAll(async () => {
-    const module = await Test.createTestingModule({ imports: [McpModule] })
+    const module = await Test.createTestingModule({
+      imports: [EventEmitterModule.forRoot(), McpModule],
+    })
       .overrideProvider(PrismaService)
       .useValue(prisma)
       .overrideProvider(SapB1ServiceLayerClient)
@@ -155,6 +165,13 @@ describe('MCP Streamable HTTP endpoint', () => {
     prisma.itemFeatures.findMany.mockReset().mockResolvedValue([]);
     prisma.features.findMany.mockResolvedValue([]);
     oauth.resolveMcpToken.mockResolvedValue(authenticated());
+    prisma.userApplications.findFirst.mockReset().mockResolvedValue({
+      user: { network_policy_code: 'OPEN' },
+    });
+    prisma.networkPolicyRanges.findMany.mockReset().mockResolvedValue([]);
+    prisma.warehouseVerificationRecords.count.mockReset().mockResolvedValue(0);
+    prisma.warehouseVerificationRecords.findMany.mockReset().mockResolvedValue([]);
+    prisma.warehouseVerificationRecords.findFirst.mockReset().mockResolvedValue(null);
     prisma.productionOrders.count.mockResolvedValue(0);
     prisma.productionOrders.findMany.mockResolvedValue([]);
     prisma.productionOrders.findUnique.mockResolvedValue(null);
@@ -1744,7 +1761,7 @@ describe('MCP Streamable HTTP endpoint', () => {
     );
   });
 
-  it('exposes exactly twenty read-only tools', async () => {
+  it('exposes exactly twenty-two read-only tools', async () => {
     const response = await rpc('tools/list').expect(200);
     expect(body(response).result.tools.map((tool) => tool.name)).toEqual([
       'get_server_info',
@@ -1755,6 +1772,8 @@ describe('MCP Streamable HTTP endpoint', () => {
       'get_item',
       'search_warehouse_receipt_items',
       'get_warehouse_receipt_item',
+      'search_verification_records',
+      'get_verification_record',
       'search_production_order_deviations',
       'search_weighing_records',
       'get_weighing_records',
@@ -1990,6 +2009,138 @@ describe('MCP Streamable HTTP endpoint', () => {
     expect(prisma.warehouseReceiptItems.findMany).not.toHaveBeenCalled();
     expect(prisma.warehouseReceiptItems.findUnique).not.toHaveBeenCalled();
     expect(prisma.warehouseReceiptItems.count).not.toHaveBeenCalled();
+  });
+
+  it('searches verification records with the WMS filters and scope', async () => {
+    const identity = authenticated();
+    identity.auth.extra.permissions = ['warehouse-receipt-items.read-own'];
+    identity.user.permissions = identity.auth.extra.permissions;
+    oauth.resolveMcpToken.mockResolvedValue(identity);
+    const records = prisma.warehouseVerificationRecords;
+    records.findMany.mockResolvedValue([
+      { id: 7, record_code: 'BBXM0007', details: [{ defect_type: 'QUALITY' }] },
+    ]);
+    records.count.mockResolvedValue(4);
+
+    const result = body(
+      await rpc('tools/call', {
+        name: 'search_verification_records',
+        arguments: {
+          item_code: ' NL001 ',
+          from_date: '2026-12-14',
+          to_date: '2026-12-14',
+          qa_status: 'unsigned',
+          defect_type: 'QUALITY',
+          page: 2,
+          limit: 1,
+        },
+      }).expect(200),
+    ).result;
+
+    expect(result.structuredContent).toEqual({
+      data: [{ id: 7, record_code: 'BBXM0007', defect_types: ['QUALITY'] }],
+      pagination: { page: 2, limit: 1, total: 4, has_more: true },
+    });
+    expect(prisma.userApplications.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { user_id: 1, application: { key: 'wms', is_active: true } },
+      }),
+    );
+    const where = {
+      AND: [
+        { OR: [{ warehouseReceiptItem: { is: { entered_by_id: 1 } } }] },
+        {
+          OR: [
+            { warehouseReceiptItem: { is: { item_code: 'NL001' } } },
+            { productionOrder: { is: { item_code: 'NL001' } } },
+          ],
+        },
+        {
+          created_at: {
+            gte: new Date('2026-12-13T17:00:00Z'),
+            lt: new Date('2026-12-14T17:00:00Z'),
+          },
+        },
+        { details: { some: { defect_type: 'QUALITY' } } },
+        { qa_approved_at: null },
+      ],
+    };
+    expect(records.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where, skip: 1, take: 1 }),
+    );
+    expect(records.count).toHaveBeenCalledWith({ where });
+  });
+
+  it('reads an assigned verification record via the WMS detail scope', async () => {
+    prisma.userApplications.findFirst.mockResolvedValue({
+      user: { network_policy_code: 'IP_ALLOWLIST' },
+    });
+    prisma.networkPolicyRanges.findMany.mockResolvedValue([
+      { cidr: '127.0.0.1/32' },
+      { cidr: '::1/128' },
+      { cidr: '::ffff:127.0.0.1/128' },
+    ]);
+    const records = prisma.warehouseVerificationRecords;
+    const detail = {
+      id: 7,
+      qa_approved_at: null,
+      email_sent_at: null,
+      participants: [{ user: { id: 1 }, approved_at: null }],
+      details: [{ id: 4, images: [{ id: 9, original_filename: 'sample.jpg' }] }],
+    };
+    records.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce(detail);
+    const result = body(
+      await rpc('tools/call', {
+        name: 'get_verification_record',
+        arguments: { id: 7 },
+      }).expect(200),
+    ).result;
+    expect(result.structuredContent).toMatchObject(detail);
+    expect(records.findFirst).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: { id: 7, participants: { some: { user_id: 1 } } },
+      }),
+    );
+  });
+
+  it('hides verification records outside the WMS scope', async () => {
+    const result = body(
+      await rpc('tools/call', {
+        name: 'get_verification_record',
+        arguments: { id: 7 },
+      }).expect(200),
+    ).result;
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toBe('Không tìm thấy biên bản xác minh.');
+  });
+
+  it('requires WMS access and the allowed network before reading verification data', async () => {
+    prisma.userApplications.findFirst
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ user: { network_policy_code: 'IP_ALLOWLIST' } });
+    const search = await rpc('tools/call', {
+      name: 'search_verification_records',
+      arguments: {},
+    }).expect(200);
+    const read = await rpc('tools/call', {
+      name: 'get_verification_record',
+      arguments: { id: 7 },
+    }).expect(200);
+    expect(body(search).result.content[0].text).toContain(
+      'không có quyền truy cập WMS',
+    );
+    expect(body(read).result.content[0].text).toContain('kết nối mạng nhà máy');
+    expect(prisma.warehouseVerificationRecords.findMany).not.toHaveBeenCalled();
+    expect(prisma.warehouseVerificationRecords.findFirst).not.toHaveBeenCalled();
+  });
+
+  it('rejects an invalid verification date range before querying', async () => {
+    const response = await rpc('tools/call', {
+      name: 'search_verification_records',
+      arguments: { from_date: '2026-12-15', to_date: '2026-12-14' },
+    }).expect(200);
+    expect(body(response).result.isError).toBe(true);
+    expect(prisma.userApplications.findFirst).not.toHaveBeenCalled();
   });
 
   it('applies own scope to both rows and count and filters dates in Vietnam time', async () => {

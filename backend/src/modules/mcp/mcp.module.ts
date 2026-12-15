@@ -11,6 +11,9 @@ import { FeaturesModule } from '../features/features.module';
 import { SapB1ConnectorModule } from '../sap-b1-connector/sap-b1-connector.module';
 import { McpWarehouseReleaseService } from './mcp-warehouse-release.service';
 import { ProductionOrderLocalCompletenessService } from '../production-orders/production-order-local-completeness.service';
+import { NetworkPoliciesModule } from '../network-policies/network-policies.module';
+import { WarehouseVerificationRecordsModule } from '../warehouse-verification-records/warehouse-verification-records.module';
+import { McpVerificationRecordsService } from './mcp-verification-records.service';
 
 @Module({
   imports: [
@@ -18,6 +21,8 @@ import { ProductionOrderLocalCompletenessService } from '../production-orders/pr
     FeaturesModule,
     SapB1ConnectorModule,
     AuditLogsModule,
+    NetworkPoliciesModule,
+    WarehouseVerificationRecordsModule,
   ],
   controllers: [McpController],
   providers: [
@@ -26,6 +31,7 @@ import { ProductionOrderLocalCompletenessService } from '../production-orders/pr
     ProductionOrderHistoryService,
     McpToolsService,
     McpWarehouseReleaseService,
+    McpVerificationRecordsService,
     PrismaService,
     ProductionOrderLocalCompletenessService,
   ],

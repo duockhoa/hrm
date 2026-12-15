@@ -40,6 +40,7 @@ import {
 } from './verification-image-files';
 
 export type VerificationUser = ReceiptScopeUser & { id: number };
+export const verificationWmsApplication = { key: 'wms', is_active: true } as const;
 
 const receiptSelect = {
   id: true,
@@ -86,7 +87,7 @@ const approveQaPermission = 'warehouse-verification-records.approve-qa';
 const wmsParticipantWhere = {
   deleted_at: null,
   userApplications: {
-    some: { application: { key: 'wms', is_active: true } },
+    some: { application: verificationWmsApplication },
   },
 } satisfies Prisma.UsersWhereInput;
 

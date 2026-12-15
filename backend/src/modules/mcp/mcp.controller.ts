@@ -1,8 +1,8 @@
 import { All, Controller, Req, Res, UseGuards } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
-import type { Request, Response } from 'express';
+import type { Response } from 'express';
 import { McpService } from './mcp.service';
-import { McpOAuthGuard } from '../mcp-oauth/oauth.guards';
+import { McpOAuthGuard, type McpRequest } from '../mcp-oauth/oauth.guards';
 
 @ApiExcludeController()
 @Controller('mcp')
@@ -11,7 +11,7 @@ export class McpController {
   constructor(private readonly mcpService: McpService) {}
 
   @All()
-  handleRequest(@Req() request: Request, @Res() response: Response) {
+  handleRequest(@Req() request: McpRequest, @Res() response: Response) {
     return this.mcpService.handleRequest(request, response);
   }
 }
