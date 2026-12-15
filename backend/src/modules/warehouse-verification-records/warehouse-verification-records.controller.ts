@@ -31,6 +31,8 @@ import { openUploadStream } from 'src/common/storage/upload-storage';
 import { jwtAuthGuard } from 'src/guards/jwt-auth.guard';
 import { NetworkPolicyGuard } from 'src/guards/network-policy.guard';
 import { PrismaService } from 'src/prisma.service';
+import { AuditLogsService } from '../audit-logs/audit-logs.service';
+import { GetAuditLogPageDto } from '../audit-logs/dto/get-audit-log-page.dto';
 import {
   MAX_VERIFICATION_IMAGES_PER_UPLOAD,
   verificationImageUploadOptions,
@@ -145,6 +147,7 @@ export class WarehouseVerificationRecordsController {
     private readonly service: WarehouseVerificationRecordsService,
     private readonly receiptPdf: VerificationReceiptPdfService,
     private readonly receiptEmail: VerificationReceiptEmailService,
+    private readonly audit: AuditLogsService,
   ) {}
 
   @Get()
@@ -192,6 +195,33 @@ export class WarehouseVerificationRecordsController {
     @Request() req: { user: VerificationUser },
   ) {
     return this.service.detail(params.id, req.user);
+  }
+
+  @Get(':id/history')
+  async history(
+    @Param() { id }: VerificationRecordIdDto,
+    @Query() page: GetAuditLogPageDto,
+    @Request() req: { user: VerificationUser },
+  ) {
+    const record = await this.service.detail(id, req.user);
+    const defectType = 'warehouse_verification_record_details';
+    const historicalDetails = await this.audit.findHistoricalEntityIds(
+      defectType,
+      'verification_record_id',
+      [id],
+    );
+    return this.audit.findForEntities(
+      [
+        { entityType: 'warehouse_verification_records', ids: [id] },
+        {
+          entityType: defectType,
+          ids: [
+            ...new Set([...record.details.map(({ id }) => id), ...historicalDetails]),
+          ],
+        },
+      ],
+      page,
+    );
   }
 
   @Post(':id/email')

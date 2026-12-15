@@ -12,6 +12,8 @@ describe('auditExtension', () => {
     items: { findUnique },
     productionSpecifications: { findUnique },
     itemFeatures: { findUnique },
+    warehouseVerificationRecords: { findUnique },
+    warehouseVerificationRecordDetails: { findUnique },
     auditLogs: { create: createLog },
     $extends: jest.fn((extension) => extension),
   };
@@ -156,6 +158,70 @@ describe('auditExtension', () => {
         actor_id: 3n,
         actor_name: 'Editor',
         request_id: 'd2b56d25-7a03-48b1-93d8-93c0ae028af3',
+      }),
+    });
+  });
+
+  it('audits changes to verification participants even when the location stays the same', async () => {
+    const before = {
+      id: 7,
+      location: 'Kho A',
+      participants: [{ user: { id: 4, name: 'An', username: 'an' } }],
+    };
+    findUnique.mockResolvedValueOnce(before);
+    await auditOperation({
+      model: 'WarehouseVerificationRecords',
+      operation: 'update',
+      args: { where: { id: 7 } },
+      query: async () => ({
+        ...before,
+        participants: [{ user: { id: 5, name: '', username: 'binh' } }],
+      }),
+    });
+    expect(findUnique).toHaveBeenCalledWith({
+      where: { id: 7 },
+      include: {
+        participants: {
+          orderBy: { id: 'asc' },
+          select: { user: { select: { id: true, name: true, username: true } } },
+        },
+      },
+    });
+    expect(createLog).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        entity_type: 'warehouse_verification_records',
+        entity_id: 7n,
+        action: 'UPDATE',
+        old_values: { participant_names: 'An (#4)' },
+        new_values: { participant_names: 'binh (#5)' },
+      }),
+    });
+  });
+
+  it('audits defect classification and evidence replacements by filename and id', async () => {
+    const before = {
+      id: 8,
+      verification_record_id: 7,
+      defect_type: 'QUALITY',
+      images: [{ id: 12, original_filename: 'loi.png', storage_key: 'private' }],
+    };
+    findUnique.mockResolvedValueOnce(before);
+    await auditOperation({
+      model: 'WarehouseVerificationRecordDetails',
+      operation: 'update',
+      args: { where: { id: 8 } },
+      query: async () => ({
+        ...before,
+        defect_type: 'QUANTITY',
+        images: [{ id: 13, original_filename: 'loi.png' }],
+      }),
+    });
+    expect(createLog).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        entity_type: 'warehouse_verification_record_details',
+        action: 'UPDATE',
+        old_values: { defect_type: 'QUALITY', evidence_images: 'loi.png (#12)' },
+        new_values: { defect_type: 'QUANTITY', evidence_images: 'loi.png (#13)' },
       }),
     });
   });

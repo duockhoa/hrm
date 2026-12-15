@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { PrismaService } from 'src/prisma.service';
+import { AuditLogsModule } from '../audit-logs/audit-logs.module';
 import { EmailModule } from '../email/email.module';
 import { EmailSettingsModule } from '../email-settings/email-settings.module';
 import { NetworkPoliciesModule } from '../network-policies/network-policies.module';
@@ -14,6 +15,7 @@ import { WarehouseVerificationRecordsService } from './warehouse-verification-re
 
 @Module({
   imports: [
+    AuditLogsModule,
     NetworkPoliciesModule,
     ProductionOrderPdfRendererModule,
     EmailModule,

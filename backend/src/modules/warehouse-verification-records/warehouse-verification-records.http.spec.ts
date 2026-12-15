@@ -8,6 +8,7 @@ import { EventNames } from 'src/event.interface';
 import { jwtAuthGuard } from 'src/guards/jwt-auth.guard';
 import { NetworkPolicyGuard } from 'src/guards/network-policy.guard';
 import { PrismaService } from 'src/prisma.service';
+import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { EmailService } from '../email/email.service';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { ProductionOrderPdfRendererService } from '../production-orders/exports/production-order-pdf-renderer.service';
@@ -43,6 +44,7 @@ describe('Warehouse verification records HTTP API', () => {
   const renderPdf = jest.fn();
   const sendEmail = jest.fn();
   const emit = jest.fn();
+  const audit = { findHistoricalEntityIds: jest.fn(), findForEntities: jest.fn() };
   let app: INestApplication;
   const prisma = {
     notifications: {
@@ -112,6 +114,8 @@ describe('Warehouse verification records HTTP API', () => {
       .useValue({ render: renderPdf })
       .overrideProvider(EmailService)
       .useValue({ sendEmail })
+      .overrideProvider(AuditLogsService)
+      .useValue(audit)
       .overrideGuard(jwtAuthGuard)
       .useValue({
         canActivate(context: ExecutionContext) {
@@ -645,6 +649,50 @@ describe('Warehouse verification records HTTP API', () => {
         page: 1,
         limit: 20,
       });
+  });
+
+  it('scopes history to the visible record and its current and deleted details', async () => {
+    prisma.warehouseVerificationRecords.findFirst
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ id: 9, details: [{ id: 15 }] });
+    audit.findHistoricalEntityIds.mockResolvedValue([15, 16]);
+    const result = {
+      data: [],
+      meta: { page: 2, limit: 10, total: 0, total_pages: 0 },
+    };
+    audit.findForEntities.mockResolvedValue(result);
+
+    await request(app.getHttpServer())
+      .get(`${route}/9/history`)
+      .query({ page: 2, limit: 10 })
+      .expect(200, result);
+
+    expect(prisma.warehouseVerificationRecords.findFirst).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: { id: 9, participants: { some: { user_id: 5 } } },
+      }),
+    );
+    expect(audit.findHistoricalEntityIds).toHaveBeenCalledWith(
+      'warehouse_verification_record_details',
+      'verification_record_id',
+      [9],
+    );
+    expect(audit.findForEntities).toHaveBeenCalledWith(
+      [
+        { entityType: 'warehouse_verification_records', ids: [9] },
+        { entityType: 'warehouse_verification_record_details', ids: [15, 16] },
+      ],
+      { page: 2, limit: 10 },
+    );
+  });
+
+  it('does not query audit logs for a record outside the detail scope or with forged filters', async () => {
+    prisma.warehouseVerificationRecords.findFirst.mockResolvedValue(null);
+    const http = request(app.getHttpServer());
+    await http.get(`${route}/9/history`).expect(404);
+    await http.get(`${route}/9/history`).query({ entity_id: '10' }).expect(400);
+    expect(audit.findHistoricalEntityIds).not.toHaveBeenCalled();
+    expect(audit.findForEntities).not.toHaveBeenCalled();
   });
 
   it('combines list filters with search and access scope before paging and counting', async () => {

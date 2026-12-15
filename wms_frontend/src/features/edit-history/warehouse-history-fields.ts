@@ -1,5 +1,6 @@
 import type { EditHistoryFields } from "./types";
 import { RECEIPT_COUNTING_METHODS } from "@/services/warehouse-receipt-items.service";
+import { verificationDefectLabels } from "@/services/warehouse-verification-records.service";
 
 export const RECEIPT_HISTORY_FIELDS: EditHistoryFields = {
   item_code: { label: "Mã hàng" },
@@ -38,6 +39,21 @@ export const CHECK_HISTORY_FIELDS: EditHistoryFields = {
   humidity: { label: "Độ ẩm (%RH)", type: "number" },
   is_passed: { label: "Kết quả", values: { true: "Đạt", false: "Không đạt" } },
   checked_by_id: { label: "Người kiểm tra (ID)", type: "number" },
+};
+
+export const VERIFICATION_HISTORY_FIELDS: EditHistoryFields = {
+  record_code: { label: "Mã biên bản" },
+  location: { label: "Địa điểm xác minh" },
+  participant_names: { label: "Người tham gia" },
+  warehouse_receipt_item_id: { label: "Phiếu nhập kho (ID)" },
+  production_order_id: { label: "Lệnh sản xuất (ID)" },
+  verified_quantity: { label: "Số lượng xác minh", type: "number" },
+  defect_rate: { label: "Tỉ lệ lỗi (%)", type: "number" },
+  defect_description: { label: "Mô tả lỗi" },
+  defect_type: { label: "Loại sai lỗi", values: verificationDefectLabels },
+  proposed_action: { label: "Đề nghị xử lý" },
+  note: { label: "Ghi chú" },
+  evidence_images: { label: "Ảnh minh chứng" },
 };
 
 export const SUMMARY_HISTORY_FIELDS: EditHistoryFields = {

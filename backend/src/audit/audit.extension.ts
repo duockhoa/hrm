@@ -20,6 +20,21 @@ const models = new Map(
 
 type RecordData = Record<string, unknown>;
 
+const verificationHistoryRelations = {
+  WarehouseVerificationRecords: {
+    participants: {
+      orderBy: { id: 'asc' },
+      select: { user: { select: { id: true, name: true, username: true } } },
+    },
+  },
+  WarehouseVerificationRecordDetails: {
+    images: {
+      orderBy: { id: 'asc' },
+      select: { id: true, original_filename: true },
+    },
+  },
+} as const;
+
 function toJson(value: unknown): Prisma.InputJsonValue {
   return JSON.parse(
     JSON.stringify(value, (_key, item: unknown) =>
@@ -37,7 +52,9 @@ function snapshot(modelName: string, value: unknown): RecordData | null {
   const data: RecordData = {};
   for (const field of model.fields) {
     if (
-      field.kind === 'scalar' &&
+      (field.kind === 'scalar' ||
+        (modelName === 'WarehouseVerificationRecordDetails' &&
+          field.name === 'defect_type')) &&
       field.name in source &&
       !sensitiveField.test(field.name) &&
       field.type !== 'Bytes'
@@ -65,6 +82,29 @@ function snapshot(modelName: string, value: unknown): RecordData | null {
       const related = source[relation] as RecordData | null;
       data[target] = related?.[field] ?? null;
     }
+  }
+  if (
+    modelName === 'WarehouseVerificationRecords' &&
+    Array.isArray(source.participants)
+  ) {
+    const participants = source.participants as Array<{
+      user: { id: number; name: string; username: string };
+    }>;
+    data.participant_names = participants
+      .map(({ user }) => `${user.name || user.username} (#${user.id})`)
+      .join('\n');
+  }
+  if (
+    modelName === 'WarehouseVerificationRecordDetails' &&
+    Array.isArray(source.images)
+  ) {
+    const images = source.images as Array<{
+      id: number;
+      original_filename: string;
+    }>;
+    data.evidence_images = images
+      .map((image) => `${image.original_filename} (#${image.id})`)
+      .join('\n');
   }
   return toJson(data) as RecordData;
 }
@@ -137,6 +177,10 @@ export const auditExtension = Prisma.defineExtension((client) =>
           let before: RecordData | null = null;
           if (operation !== 'create' && queryArgs.where) {
             try {
+              const verificationRelations =
+                verificationHistoryRelations[
+                  model as keyof typeof verificationHistoryRelations
+                ];
               before = snapshot(
                 model,
                 await delegate.findUnique({
@@ -149,6 +193,9 @@ export const auditExtension = Prisma.defineExtension((client) =>
                     : {}),
                   ...(model === 'ItemFeatures'
                     ? { include: { feature: true } }
+                    : {}),
+                  ...(verificationRelations
+                    ? { include: verificationRelations }
                     : {}),
                 }),
               );

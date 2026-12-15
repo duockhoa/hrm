@@ -17,6 +17,8 @@ import { toast } from "sonner";
 import useSWR from "swr";
 import AuthenticatedImage from "@/components/authenticated-image/authenticated-image";
 import FieldDisplay from "@/components/field-display/field-display";
+import EditHistoryButton from "@/features/edit-history/edit-history-button";
+import { VERIFICATION_HISTORY_FIELDS } from "@/features/edit-history/warehouse-history-fields";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogTrigger } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -263,6 +265,20 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
           </span>
         </div>
         <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+          {record && !error && (
+            <EditHistoryButton
+              key={record.id}
+              historyUrl={API_ROUTES.warehouseVerificationRecords.history(
+                record.id,
+              )}
+              title={`Biên bản xác minh ${record.record_code}`}
+              fields={VERIFICATION_HISTORY_FIELDS}
+              entityLabels={{
+                warehouse_verification_records: "Biên bản xác minh",
+                warehouse_verification_record_details: "Chi tiết lỗi",
+              }}
+            />
+          )}
           {record && (canEdit || canDelete) && (
             <div className="flex items-center gap-1">
               {canEdit && (
