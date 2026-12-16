@@ -209,7 +209,7 @@ export default function WeighingRecordDetailsDialog({
                 {isValidating ? (
                   <p className="text-xs text-slate-500">Đang cập nhật...</p>
                 ) : null}
-                <table className="w-full min-w-[900px] table-fixed border-collapse text-sm">
+                <table className="w-full min-w-[760px] table-fixed border-collapse text-sm">
                   <caption className="sr-only">
                     Chi tiết từng lần cân của {line.item_code}
                   </caption>
@@ -218,7 +218,6 @@ export default function WeighingRecordDetailsDialog({
                     <col className="w-[125px]" />
                     <col className="w-[65px]" />
                     <col />
-                    <col className="w-[140px]" />
                     <col className="w-[140px]" />
                     <col className="w-[165px]" />
                     {canEdit ? <col className="w-[120px]" /> : null}
@@ -232,7 +231,6 @@ export default function WeighingRecordDetailsDialog({
                         "Ghi chú",
                         "Hình ảnh",
                         "Người cân",
-                        "Thời điểm cân",
                         ...(canEdit ? ["Thao tác"] : []),
                       ].map((label) => (
                         <th
@@ -323,9 +321,12 @@ export default function WeighingRecordDetailsDialog({
                             {detail.weighedBy?.name ||
                               detail.weighedBy?.username ||
                               "—"}
-                          </td>
-                          <td className="border border-slate-300 px-3 py-3">
-                            {formatTime(detail.weighed_at)}
+                            <time
+                              dateTime={detail.weighed_at}
+                              className="mt-1 block text-xs tabular-nums text-slate-600"
+                            >
+                              {formatTime(detail.weighed_at)}
+                            </time>
                           </td>
                           {canEdit ? (
                             <td className="border border-slate-300 px-3 py-3">
@@ -381,7 +382,7 @@ export default function WeighingRecordDetailsDialog({
                   <tfoot className="bg-slate-100 font-semibold">
                     <tr>
                       <td
-                        colSpan={canEdit ? 8 : 7}
+                        colSpan={canEdit ? 7 : 6}
                         className="border border-slate-300 px-3 py-3"
                       >
                         <div className="flex items-center justify-between gap-4">
