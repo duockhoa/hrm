@@ -60,17 +60,21 @@ const quantityFormatter = new Intl.NumberFormat("vi-VN", {
 
 function VerificationSignatureCard({
   title,
+  action = "Xác nhận",
   signedAt,
   signedBy,
   signing,
   onSign,
 }: {
   title?: string;
+  action?: "Xác nhận" | "Phê duyệt";
   signedAt?: string | null;
   signedBy?: string;
   signing: boolean;
   onSign?: () => void;
 }) {
+  const actionText = action.toLowerCase();
+
   return (
     <div className="flex min-w-0 flex-col items-center rounded-md border p-4 text-center">
       {title && <h4 className="font-semibold wrap-anywhere">{title}</h4>}
@@ -80,7 +84,7 @@ function VerificationSignatureCard({
             <span className="flex size-4 items-center justify-center rounded-sm bg-emerald-700 text-white">
               <Check className="size-3.5" aria-hidden="true" />
             </span>
-            Đã xác nhận
+            Đã {actionText}
           </span>
         ) : onSign ? (
           <Button
@@ -98,21 +102,21 @@ function VerificationSignatureCard({
                 aria-hidden="true"
               />
             )}
-            {signing ? "Đang xác nhận…" : "Xác nhận"}
+            {signing ? `Đang ${actionText}…` : action}
           </Button>
         ) : (
-          <span className="text-muted-foreground">Chưa xác nhận</span>
+          <span className="text-muted-foreground">Chưa {actionText}</span>
         )}
       </div>
       <dl className="mt-auto space-y-2">
         {signedBy && (
           <div>
-            <dt className="text-muted-foreground">Người xác nhận</dt>
+            <dt className="text-muted-foreground">Người {actionText}</dt>
             <dd className="font-medium wrap-anywhere">{signedBy}</dd>
           </div>
         )}
         <div>
-          <dt className="text-muted-foreground">Thời điểm xác nhận</dt>
+          <dt className="text-muted-foreground">Thời điểm {actionText}</dt>
           <dd className="mt-1 font-medium">
             {signedAt ? (
               <time dateTime={signedAt}>{formatVerificationDate(signedAt)}</time>
@@ -142,19 +146,21 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
   const currentUserId = useUserStore((state) => Number(state.user?.id));
   const [approving, setApproving] = useState(false);
   const [approvalError, setApprovalError] = useState("");
-  const [qaApproving, setQaApproving] = useState(false);
-  const [qaApprovalError, setQaApprovalError] = useState("");
+  const [warehouseApproving, setWarehouseApproving] = useState(false);
+  const [warehouseApprovalError, setWarehouseApprovalError] = useState("");
   const [exportingPdf, setExportingPdf] = useState(false);
   const receipt = record?.warehouseReceiptItem;
   const order = record?.productionOrder;
   const subject = receipt ?? order;
   const itemName = subject?.item.item_name;
   const itemCode = subject?.item_code;
-  const canEdit = Boolean(record?.can_manage && !error && !record.qa_approved_at);
+  const canEdit = Boolean(
+    record?.can_manage && !error && !record.warehouse_approved_at,
+  );
   const canDelete = Boolean(
     record?.can_manage &&
       !error &&
-      (record.qa_approved_at ||
+      (record.warehouse_approved_at ||
         !record.participants.some(({ approved_at }) => approved_at)),
   );
   const canShareReceipt = Boolean(receipt && record?.can_manage && !error);
@@ -207,24 +213,30 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
     }
   }
 
-  async function approveQa() {
-    if (qaApproving || !record?.can_approve_qa || record.qa_approved_at) return;
-    setQaApproving(true);
-    setQaApprovalError("");
+  async function approveWarehouse() {
+    if (
+      warehouseApproving ||
+      !record?.can_approve_warehouse ||
+      record.warehouse_approved_at
+    ) {
+      return;
+    }
+    setWarehouseApproving(true);
+    setWarehouseApprovalError("");
     try {
-      const approval = await service.approveQa(id);
+      const approval = await service.approveWarehouse(id);
       await mutate(
         (current) =>
-          current && { ...current, ...approval, can_approve_qa: false },
+          current && { ...current, ...approval, can_approve_warehouse: false },
         { revalidate: false },
       );
-      toast.success("ĐBCL đã xác nhận biên bản.");
+      toast.success("Đã phê duyệt biên bản.");
     } catch (error) {
-      setQaApprovalError(
-        verificationError(error, "ĐBCL chưa thể xác nhận biên bản."),
+      setWarehouseApprovalError(
+        verificationError(error, "Không thể phê duyệt biên bản."),
       );
     } finally {
-      setQaApproving(false);
+      setWarehouseApproving(false);
     }
   }
 
@@ -393,7 +405,7 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
                       <VerificationReceiptEmailButton
                         id={id}
                         recordCode={record.record_code}
-                        approved={Boolean(record.qa_approved_at)}
+                        approved={Boolean(record.warehouse_approved_at)}
                         sent={Boolean(record.email_sent_at)}
                         onSent={(email_sent_at) => {
                           void mutate(
@@ -708,39 +720,43 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
                   )}
                 </section>
                 <section
-                  aria-labelledby="verification-qa-signature-heading"
+                  aria-labelledby="verification-warehouse-approval-heading"
                   className="min-w-0 space-y-2"
                 >
                   <h3
-                    id="verification-qa-signature-heading"
+                    id="verification-warehouse-approval-heading"
                     className="font-semibold"
                   >
-                    ĐBCL Xác nhận
+                    Phê duyệt của thủ kho hoặc TP KHKV
                   </h3>
                   <VerificationSignatureCard
-                    signedAt={record.qa_approved_at}
+                    action="Phê duyệt"
+                    signedAt={record.warehouse_approved_at}
                     signedBy={
-                      record.qaApprovedBy?.name || record.qaApprovedBy?.username
+                      record.warehouseApprovedBy?.name ||
+                      record.warehouseApprovedBy?.username
                     }
-                    signing={qaApproving}
+                    signing={warehouseApproving}
                     onSign={
-                      record.can_approve_qa ? () => void approveQa() : undefined
+                      record.can_approve_warehouse
+                        ? () => void approveWarehouse()
+                        : undefined
                     }
                   />
                   {record.can_manage &&
-                    !record.qa_approved_at &&
-                    !record.can_approve_qa && (
+                    !record.warehouse_approved_at &&
+                    !record.can_approve_warehouse && (
                       <p className="text-sm text-muted-foreground">
                         {!record.participants.length
-                          ? "Thêm người tham gia và hoàn tất chữ ký trước khi ĐBCL xác nhận."
+                          ? "Thêm người tham gia và hoàn tất chữ ký trước khi phê duyệt."
                           : record.participants.some(({ approved_at }) => !approved_at)
-                            ? "ĐBCL chỉ xác nhận sau khi tất cả người tham gia đã ký."
-                            : "Chờ người có quyền ĐBCL ký biên bản."}
+                            ? "Chỉ phê duyệt sau khi tất cả người tham gia đã ký."
+                            : "Chờ thủ kho hoặc TP KHKV phê duyệt."}
                       </p>
                     )}
-                  {qaApprovalError && (
+                  {warehouseApprovalError && (
                     <p role="alert" className="text-sm text-red-700">
-                      {qaApprovalError}
+                      {warehouseApprovalError}
                     </p>
                   )}
                 </section>

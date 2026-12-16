@@ -46,12 +46,12 @@ const filterGroups: FilterGroup[] = [
     options: Object.entries(verificationDefectLabels),
   },
   {
-    label: "Xác nhận của ĐBCL",
-    keys: ["qa_status"],
+    label: "Phê duyệt của thủ kho hoặc TP KHKV",
+    keys: ["warehouse_approval_status"],
     type: "select",
     options: [
-      ["signed", "Đã xác nhận"],
-      ["unsigned", "Chưa xác nhận"],
+      ["signed", "Đã phê duyệt"],
+      ["unsigned", "Chưa phê duyệt"],
     ],
   },
   {

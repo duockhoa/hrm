@@ -274,13 +274,13 @@ export class WarehouseVerificationRecordsController {
     return this.service.deleteRecord(params.id, req.user);
   }
 
-  @Post(':id/qa-approval')
+  @Post(':id/warehouse-approval')
   @HttpCode(HttpStatus.OK)
-  approveQa(
+  approveWarehouse(
     @Param() params: VerificationRecordIdDto,
     @Request() req: { user: VerificationUser },
   ) {
-    return this.service.approveQa(params.id, req.user);
+    return this.service.approveWarehouse(params.id, req.user);
   }
 
   @Post(':id/details')

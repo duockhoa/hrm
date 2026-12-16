@@ -119,7 +119,7 @@ export const API_ROUTES = {
     email: (id: number) => `/warehouse-verification-records/${id}/email`,
     approveParticipant: (id: number) =>
       `/warehouse-verification-records/${id}/participants/me/approve`,
-    approveQa: (id: number) => `/warehouse-verification-records/${id}/qa-approval`,
+    approveWarehouse: (id: number) => `/warehouse-verification-records/${id}/warehouse-approval`,
     defectDetails: (id: number) => `/warehouse-verification-records/${id}/details`,
     defectDetail: (id: number, detailId: number) =>
       `/warehouse-verification-records/${id}/details/${detailId}`,

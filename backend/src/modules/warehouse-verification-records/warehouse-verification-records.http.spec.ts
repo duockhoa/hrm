@@ -124,8 +124,8 @@ describe('Warehouse verification records HTTP API', () => {
             id: 5,
             permissions: [
               'warehouse-receipt-items.read-own',
-              ...(req.headers['x-test-qa']
-                ? ['warehouse-verification-records.approve-qa']
+              ...(req.headers['x-test-warehouse-approver']
+                ? ['warehouse-verification-records.approve-warehouse']
                 : []),
               ...(req.headers['x-test-orders']
                 ? ['production-orders.list']
@@ -145,7 +145,7 @@ describe('Warehouse verification records HTTP API', () => {
   beforeEach(() => {
     jest.resetAllMocks();
     prisma.warehouseVerificationRecords.findFirst.mockResolvedValue({
-      qa_approved_at: null,
+      warehouse_approved_at: null,
     });
     prisma.userApplications.findFirst.mockResolvedValue({ id: 1 });
     prisma.warehouseVerificationCodeSequence.update.mockResolvedValue({
@@ -183,7 +183,7 @@ describe('Warehouse verification records HTTP API', () => {
         location: 'Kho A',
         created_at: stamp,
         createdBy: { id: 5, name: 'Người lập' },
-        qa_approved_at: stamp,
+        warehouse_approved_at: stamp,
         warehouseReceiptItem: {
           ...receipt,
           received_at: stamp,
@@ -278,18 +278,18 @@ describe('Warehouse verification records HTTP API', () => {
     },
   );
 
-  it('rejects email until QA has signed even when the participants have signed', async () => {
+  it('rejects email until the warehouse approver has signed even when the participants have signed', async () => {
     prisma.warehouseVerificationRecords.findFirst.mockResolvedValue({
       warehouseReceiptItem: receipt,
       participants: [{ approved_at: new Date() }],
-      qa_approved_at: null,
+      warehouse_approved_at: null,
     });
     await request(app.getHttpServer())
       .post(`${route}/9/email`)
       .expect(409)
       .expect(({ body }) => {
         expect(body.message).toBe(
-          'Chỉ gửi email sau khi ĐBCL đã ký biên bản.',
+          'Chỉ gửi email sau khi biên bản đã được phê duyệt.',
         );
       });
     expect(prisma.emailTypes.findUnique).not.toHaveBeenCalled();
@@ -304,7 +304,7 @@ describe('Warehouse verification records HTTP API', () => {
       .mockResolvedValueOnce({ warehouseReceiptItem: null })
       .mockResolvedValueOnce({
         warehouseReceiptItem: receipt,
-        qa_approved_at: new Date(),
+        warehouse_approved_at: new Date(),
       });
     prisma.emailTypes.findUnique.mockResolvedValue({ userRecipients: [] });
     prisma.users.findUnique.mockResolvedValue({ email: null });
@@ -346,8 +346,8 @@ describe('Warehouse verification records HTTP API', () => {
         unit: null,
       },
       participants: [{ user: creator, approved_at: approvedAt }],
-      qa_approved_at: approvedAt,
-      qaApprovedBy: { name: 'Người duyệt', username: 'qa' },
+      warehouse_approved_at: approvedAt,
+      warehouseApprovedBy: { name: 'Người duyệt', username: 'qa' },
       details: [{ ...detailPayload, note: 'Ghi chú A & B', images: [] }],
     });
     renderPdf.mockResolvedValue(Buffer.from('%PDF-test'));
@@ -383,6 +383,7 @@ describe('Warehouse verification records HTTP API', () => {
       '19,6%',
       '✓',
       'Ghi chú A &amp; B',
+      '<strong>Phê duyệt của thủ kho hoặc TP KHKV</strong>',
       'Người duyệt',
       'class="watermark watermark-top" src="data:image/png;base64,',
       'class="watermark watermark-bottom" src="data:image/png;base64,',
@@ -417,7 +418,7 @@ describe('Warehouse verification records HTTP API', () => {
         location: 'Kho A',
         created_at: stamp,
         createdBy: { id: 5, name: 'Người lập' },
-        qa_approved_at: stamp,
+        warehouse_approved_at: stamp,
         warehouseReceiptItem: {
           ...receipt,
           received_at: stamp,
@@ -615,7 +616,7 @@ describe('Warehouse verification records HTTP API', () => {
         id: 9,
         participants: [{ user: { id: 5 } }],
         can_manage: false,
-        can_approve_qa: false,
+        can_approve_warehouse: false,
       });
     expect(prisma.warehouseVerificationRecords.findFirst).toHaveBeenLastCalledWith(
       expect.objectContaining({
@@ -712,7 +713,7 @@ describe('Warehouse verification records HTTP API', () => {
         to_date: '2026-12-14',
         created_by: 'Phương',
         defect_type: 'QUALITY',
-        qa_status: 'signed',
+        warehouse_approval_status: 'signed',
         email_status: 'not_sent',
         page: 2,
         limit: 10,
@@ -770,7 +771,7 @@ describe('Warehouse verification records HTTP API', () => {
           },
         },
         { details: { some: { defect_type: 'QUALITY' } } },
-        { qa_approved_at: { not: null } },
+        { warehouse_approved_at: { not: null } },
         { email_sent_at: null },
       ],
     };
@@ -786,7 +787,7 @@ describe('Warehouse verification records HTTP API', () => {
     { from_date: '2026-12-15', to_date: '2026-12-14' },
     { from_date: '2026-02-30' },
     { defect_type: 'UNKNOWN' },
-    { qa_status: 'pending' },
+    { warehouse_approval_status: 'pending' },
     { email_status: 'unknown' },
   ])('rejects invalid list filters %j', async (query) => {
     await request(app.getHttpServer()).get(route).query(query).expect(400);
@@ -987,7 +988,7 @@ describe('Warehouse verification records HTTP API', () => {
       id: 9,
       record_code: 'BMXM00009',
       location: 'Kho mới',
-      qa_approved_at: null,
+      warehouse_approved_at: null,
       participants: [signed, { user: { id: 22 }, approved_at: null }],
     };
     prisma.warehouseVerificationRecords.findUnique.mockResolvedValue({
@@ -998,7 +999,7 @@ describe('Warehouse verification records HTTP API', () => {
     await request(app.getHttpServer())
       .patch(`${route}/9`)
       .send({ location: '  Kho mới  ', participant_user_ids: [7, 22] })
-      .expect(200, { ...updated, can_approve_qa: false, can_manage: true });
+      .expect(200, { ...updated, can_approve_warehouse: false, can_manage: true });
     expect(prisma.users.count).toHaveBeenCalledWith({
       where: { id: { in: [22] }, deleted_at: null, userApplications: activeWms },
     });
@@ -1051,36 +1052,36 @@ describe('Warehouse verification records HTTP API', () => {
       .expect(404);
     await request(app.getHttpServer())
       .patch(`${route}/9`)
-      .send({ location: 'Kho A', qa_approved_by_id: 5 })
+      .send({ location: 'Kho A', warehouse_approved_by_id: 5 })
       .expect(400);
     expect(prisma.warehouseVerificationRecords.update).not.toHaveBeenCalled();
   });
 
-  it('still requires WMS access for QA signing', async () => {
+  it('still requires WMS access for warehouse approval', async () => {
     prisma.userApplications.findFirst.mockResolvedValue(null);
     await request(app.getHttpServer())
-      .post(`${route}/9/qa-approval`)
-      .set('x-test-qa', 'true')
+      .post(`${route}/9/warehouse-approval`)
+      .set('x-test-warehouse-approver', 'true')
       .expect(403);
     expect(
       prisma.warehouseVerificationRecords.updateMany,
     ).not.toHaveBeenCalled();
   });
 
-  it('requires the QA signing permission even when every participant has signed', async () => {
+  it('requires the warehouse approval permission even when every participant has signed', async () => {
     prisma.warehouseVerificationRecords.findFirst.mockResolvedValue({
       id: 9,
-      qa_approved_at: null,
+      warehouse_approved_at: null,
       participants: [{ approved_at: new Date() }],
     });
     const http = request(app.getHttpServer());
     const response = await http.get(`${route}/9`).expect(200);
-    expect(response.body.can_approve_qa).toBe(false);
-    await http.post(`${route}/9/qa-approval`).expect(403);
+    expect(response.body.can_approve_warehouse).toBe(false);
+    await http.post(`${route}/9/warehouse-approval`).expect(403);
     expect(prisma.warehouseVerificationRecords.updateMany).not.toHaveBeenCalled();
   });
 
-  it('only offers QA signing once every participant has signed', async () => {
+  it('only offers warehouse approval once every participant has signed', async () => {
     const signedAt = new Date('2026-11-29T08:00:00Z');
     const http = request(app.getHttpServer());
     for (const [participants, canApprove] of [
@@ -1090,39 +1091,39 @@ describe('Warehouse verification records HTTP API', () => {
     ] as const) {
       prisma.warehouseVerificationRecords.findFirst.mockResolvedValue({
         id: 9,
-        qa_approved_at: null,
+        warehouse_approved_at: null,
         participants,
       });
       const response = await http
         .get(`${route}/9`)
-        .set('x-test-qa', 'true')
+        .set('x-test-warehouse-approver', 'true')
         .expect(200);
-      expect(response.body.can_approve_qa).toBe(canApprove);
+      expect(response.body.can_approve_warehouse).toBe(canApprove);
     }
   });
 
-  it('rejects a QA approval request when the required signatures are missing', async () => {
+  it('rejects a warehouse approval request when the required signatures are missing', async () => {
     prisma.warehouseVerificationRecords.updateMany.mockResolvedValue({
       count: 0,
     });
     const response = await request(app.getHttpServer())
-      .post(`${route}/9/qa-approval`)
-      .set('x-test-qa', 'true')
+      .post(`${route}/9/warehouse-approval`)
+      .set('x-test-warehouse-approver', 'true')
       .expect(409);
     expect(response.body.message).toBe(
-      'Biên bản cần có người tham gia và tất cả phải ký trước khi ĐBCL xác nhận.',
+      'Biên bản cần có người tham gia và tất cả phải ký trước khi phê duyệt.',
     );
   });
 
-  it('allows a user with the QA permission to sign and preserves a prior signature on retries', async () => {
+  it('allows a user with the warehouse approval permission to sign and preserves a prior signature on retries', async () => {
     const approvedAt = new Date('2026-11-29T08:00:00Z');
-    const qaApprovedBy = { id: 5, name: 'QA user', username: 'qa' };
+    const warehouseApprovedBy = { id: 5, name: 'Warehouse approver', username: 'qa' };
     prisma.warehouseVerificationRecords.updateMany
       .mockResolvedValueOnce({ count: 1 })
       .mockResolvedValueOnce({ count: 0 });
     prisma.warehouseVerificationRecords.findFirst.mockResolvedValue({
-      qa_approved_at: approvedAt,
-      qaApprovedBy,
+      warehouse_approved_at: approvedAt,
+      warehouseApprovedBy,
     });
     const where = {
       AND: [
@@ -1132,12 +1133,12 @@ describe('Warehouse verification records HTTP API', () => {
     };
     for (let attempt = 0; attempt < 2; attempt++) {
       await request(app.getHttpServer())
-        .post(`${route}/9/qa-approval`)
-        .set('x-test-qa', 'true')
-        .send({ qa_approved_by_id: 99 })
+        .post(`${route}/9/warehouse-approval`)
+        .set('x-test-warehouse-approver', 'true')
+        .send({ warehouse_approved_by_id: 99 })
         .expect(200, {
-          qa_approved_at: approvedAt.toISOString(),
-          qaApprovedBy,
+          warehouse_approved_at: approvedAt.toISOString(),
+          warehouseApprovedBy,
         });
     }
     expect(
@@ -1148,36 +1149,36 @@ describe('Warehouse verification records HTTP API', () => {
     ).toHaveBeenLastCalledWith({
       where: {
         ...where,
-        qa_approved_at: null,
+        warehouse_approved_at: null,
         participants: { some: {}, none: { approved_at: null } },
       },
-      data: { qa_approved_by_id: 5, qa_approved_at: expect.any(Date) },
+      data: { warehouse_approved_by_id: 5, warehouse_approved_at: expect.any(Date) },
     });
     expect(
       prisma.warehouseVerificationRecords.findFirst,
     ).toHaveBeenLastCalledWith({
       where,
       select: {
-        qa_approved_at: true,
-        qaApprovedBy: { select: { id: true, name: true, username: true } },
+        warehouse_approved_at: true,
+        warehouseApprovedBy: { select: { id: true, name: true, username: true } },
       },
     });
   });
 
-  it('keeps QA approval scoped to records the approver can see', async () => {
+  it('keeps warehouse approval scoped to records the approver can see', async () => {
     prisma.warehouseVerificationRecords.updateMany.mockResolvedValue({
       count: 0,
     });
     prisma.warehouseVerificationRecords.findFirst.mockResolvedValue(null);
     await request(app.getHttpServer())
-      .post(`${route}/9/qa-approval`)
-      .set('x-test-qa', 'true')
+      .post(`${route}/9/warehouse-approval`)
+      .set('x-test-warehouse-approver', 'true')
       .expect(404);
   });
 
-  it('blocks record and defect mutations after QA confirmation', async () => {
+  it('blocks record and defect mutations after warehouse approval', async () => {
     prisma.warehouseVerificationRecords.findFirst.mockResolvedValue({
-      qa_approved_at: new Date('2026-11-29T08:00:00Z'),
+      warehouse_approved_at: new Date('2026-11-29T08:00:00Z'),
     });
     const http = request(app.getHttpServer());
     await http.patch(`${route}/9`).send({ location: 'Kho B' }).expect(409);
@@ -1204,8 +1205,8 @@ describe('Warehouse verification records HTTP API', () => {
 
   it.each([
     ['unsigned', null, []],
-    ['QA-approved', new Date('2026-11-29T08:00:00Z'), [{ id: 1 }]],
-  ] as const)('deletes a %s record with its details, evidence and notifications', async (_state, qa_approved_at, participants) => {
+    ['warehouse-approved', new Date('2026-11-29T08:00:00Z'), [{ id: 1 }]],
+  ] as const)('deletes a %s record with its details, evidence and notifications', async (_state, warehouse_approved_at, participants) => {
     const buffer = await sharp({
       create: { width: 16, height: 16, channels: 3, background: '#ed7400' },
     }).png().toBuffer();
@@ -1218,7 +1219,7 @@ describe('Warehouse verification records HTTP API', () => {
     try {
       prisma.notifications.findMany.mockResolvedValue([{ user_id: 7 }]);
       prisma.warehouseVerificationRecords.findUnique.mockResolvedValue({
-        qa_approved_at,
+        warehouse_approved_at,
         participants,
         details: [{ images }],
       });
@@ -1245,11 +1246,11 @@ describe('Warehouse verification records HTTP API', () => {
     }
   });
 
-  it('blocks deletion outside the management scope or while awaiting QA after a participant signs', async () => {
+  it('blocks deletion outside the management scope or while awaiting warehouse approval after a participant signs', async () => {
     prisma.warehouseVerificationRecords.findUnique
       .mockResolvedValueOnce(null)
       .mockResolvedValueOnce({
-        qa_approved_at: null,
+        warehouse_approved_at: null,
         participants: [{ id: 1 }],
         details: [],
       });
@@ -1463,7 +1464,7 @@ describe('Warehouse verification records HTTP API', () => {
       ...payload,
       record_code: 'BBXM0001',
       productionOrder: order,
-      qa_approved_at: null,
+      warehouse_approved_at: null,
       participants: [],
     };
     prisma.warehouseVerificationRecords.create.mockResolvedValue(record);
@@ -1501,7 +1502,7 @@ describe('Warehouse verification records HTTP API', () => {
     await request(app.getHttpServer())
       .get(`${route}/3`)
       .set('x-test-orders', 'true')
-      .expect(200, { ...record, can_approve_qa: false, can_manage: true });
+      .expect(200, { ...record, can_approve_warehouse: false, can_manage: true });
   });
 
   it('adds details using the parent and signed-in user and includes details in the parent response', async () => {
@@ -1533,13 +1534,13 @@ describe('Warehouse verification records HTTP API', () => {
       id: 9,
       record_code: 'BMXM00009',
       details: [detail],
-      qa_approved_at: null,
+      warehouse_approved_at: null,
       participants: [],
     };
     prisma.warehouseVerificationRecords.findFirst.mockResolvedValue(record);
     await request(app.getHttpServer())
       .get(`${route}/9`)
-      .expect(200, { ...record, can_approve_qa: false, can_manage: true });
+      .expect(200, { ...record, can_approve_warehouse: false, can_manage: true });
     expect(
       prisma.warehouseVerificationRecords.findFirst,
     ).toHaveBeenLastCalledWith(

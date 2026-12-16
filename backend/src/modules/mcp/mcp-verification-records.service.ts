@@ -24,7 +24,7 @@ export const verificationRecordSearchSchema = z
     to_date: date.optional(),
     created_by: text(191).describe('Tên hoặc tài khoản người lập.'),
     defect_type: z.enum(WarehouseVerificationDefectType).optional(),
-    qa_status: z.enum(['signed', 'unsigned']).optional(),
+    warehouse_approval_status: z.enum(['signed', 'unsigned']).optional(),
     email_status: z.enum(['sent', 'not_sent']).optional(),
     page: z.number().int().min(1).max(1000000).default(1),
     limit: z.number().int().min(1).max(100).default(20),

@@ -166,9 +166,9 @@ export class VerificationReceiptPdfService {
             ]
           : [],
     );
-    const qaSignature =
-      record.qa_approved_at && record.qaApprovedBy
-        ? `<p>${memberName(record.qaApprovedBy)}<br><small>${dateTime.format(record.qa_approved_at)}</small></p>`
+    const warehouseSignature =
+      record.warehouse_approved_at && record.warehouseApprovedBy
+        ? `<p>${memberName(record.warehouseApprovedBy)}<br><small>${dateTime.format(record.warehouse_approved_at)}</small></p>`
         : '';
     const recordCode = escapeHtml(record.record_code);
     const html = `<!doctype html>
@@ -277,11 +277,11 @@ export class VerificationReceiptPdfService {
           <p>Ghi chú khác:</p>
           ${notes.length ? notes.join('') : '<div class="note-line"></div>'}
           <p>Đề nghị nhà cung ứng xác minh và khắc phục các sai lỗi trên, và xem xét việc khắc phục cho các đơn hàng tiếp theo.</p>
-          <div class="signature-headings"><strong>CÁC THÀNH VIÊN</strong><strong>PHÒNG ĐBCL</strong></div>
+          <div class="signature-headings"><strong>CÁC THÀNH VIÊN</strong><strong>Phê duyệt của thủ kho hoặc TP KHKV</strong></div>
           ${Array.from(
             { length: Math.max(1, participantSignatures.length) },
             (_, index) =>
-              `<div class="signature-row"><div>${participantSignatures[index] ?? ''}</div><div>${index === 0 ? qaSignature : ''}</div></div>`,
+              `<div class="signature-row"><div>${participantSignatures[index] ?? ''}</div><div>${index === 0 ? warehouseSignature : ''}</div></div>`,
           ).join('')}
           ${evidencePages}
         </main>

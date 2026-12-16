@@ -102,7 +102,7 @@ export default function VerificationReceiptEmailButton({
           </span>
           {!approved && (
             <span id={approvalHintId} className="mt-1 text-xs text-gray-600">
-              Chờ ĐBCL ký
+              Chờ phê duyệt
             </span>
           )}
         </button>

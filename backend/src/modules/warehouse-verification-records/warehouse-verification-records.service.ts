@@ -83,7 +83,8 @@ const recordInclude = {
 
 const recordOmit = { email_sent_by_id: true } as const;
 const bbxmSequenceId = 2;
-const approveQaPermission = 'warehouse-verification-records.approve-qa';
+const approveWarehousePermission =
+  'warehouse-verification-records.approve-warehouse';
 const wmsParticipantWhere = {
   deleted_at: null,
   userApplications: {
@@ -91,29 +92,29 @@ const wmsParticipantWhere = {
   },
 } satisfies Prisma.UsersWhereInput;
 
-const qaApprovalSelect = {
-  qa_approved_at: true,
-  qaApprovedBy: { select: creatorSelect },
+const warehouseApprovalSelect = {
+  warehouse_approved_at: true,
+  warehouseApprovedBy: { select: creatorSelect },
 } satisfies Prisma.WarehouseVerificationRecordsSelect;
 
 const recordDetailInclude = {
   ...recordInclude,
   details: { orderBy: { id: 'asc' }, include: detailInclude },
   participants: participantsInclude,
-  qaApprovedBy: qaApprovalSelect.qaApprovedBy,
+  warehouseApprovedBy: warehouseApprovalSelect.warehouseApprovedBy,
 } as const satisfies Prisma.WarehouseVerificationRecordsInclude;
 
-function withQaApprovalAvailability<
+function withWarehouseApprovalAvailability<
   T extends {
-    qa_approved_at: Date | null;
+    warehouse_approved_at: Date | null;
     participants: { approved_at: Date | null }[];
   },
 >(record: T, user: VerificationUser) {
   return {
     ...record,
-    can_approve_qa:
-      hasQaApprovalPermission(user) &&
-      !record.qa_approved_at &&
+    can_approve_warehouse:
+      hasWarehouseApprovalPermission(user) &&
+      !record.warehouse_approved_at &&
       record.participants.length > 0 &&
       record.participants.every(({ approved_at }) => approved_at !== null),
   };
@@ -175,8 +176,8 @@ function canReadOrders(user: VerificationUser) {
   );
 }
 
-function hasQaApprovalPermission(user: VerificationUser) {
-  return verificationPermissions(user).includes(approveQaPermission);
+function hasWarehouseApprovalPermission(user: VerificationUser) {
+  return verificationPermissions(user).includes(approveWarehousePermission);
 }
 
 function recordScope(
@@ -208,7 +209,7 @@ function verificationRecordFilters(options: VerificationRecordFiltersDto) {
     lot_number,
     created_by,
     defect_type,
-    qa_status,
+    warehouse_approval_status,
     email_status,
   } = options;
 
@@ -241,9 +242,10 @@ function verificationRecordFilters(options: VerificationRecordFiltersDto) {
   if (created_by)
     filters.push({ createdBy: { is: searchUserFields(created_by) } });
   if (defect_type) filters.push({ details: { some: { defect_type } } });
-  if (qa_status)
+  if (warehouse_approval_status)
     filters.push({
-      qa_approved_at: qa_status === 'signed' ? { not: null } : null,
+      warehouse_approved_at:
+        warehouse_approval_status === 'signed' ? { not: null } : null,
     });
   if (email_status)
     filters.push({
@@ -355,7 +357,10 @@ export class WarehouseVerificationRecordsService {
       where: { AND: [{ id }, recordScope(user)] },
     });
     if (record) {
-      return { ...withQaApprovalAvailability(record, user), can_manage: true };
+      return {
+        ...withWarehouseApprovalAvailability(record, user),
+        can_manage: true,
+      };
     }
     const assigned = await forVerificationParticipant(id, user.id, async () =>
       this.prisma.warehouseVerificationRecords.findFirst({
@@ -366,7 +371,7 @@ export class WarehouseVerificationRecordsService {
     if (!assigned) {
       throw new NotFoundException('Không tìm thấy biên bản xác minh.');
     }
-    return { ...assigned, can_approve_qa: false, can_manage: false };
+    return { ...assigned, can_approve_warehouse: false, can_manage: false };
   }
 
   async detailForReceiptPdf(id: number, user: VerificationUser) {
@@ -403,7 +408,7 @@ export class WarehouseVerificationRecordsService {
             },
           },
         },
-        ...qaApprovalSelect,
+        ...warehouseApprovalSelect,
       },
     });
     if (!record)
@@ -447,14 +452,14 @@ export class WarehouseVerificationRecordsService {
           // Keep the approval check and the write in one transaction.
           const record = await tx.warehouseVerificationRecords.findFirst({
             where: { AND: [{ id }, recordScope(user)] },
-            select: { qa_approved_at: true },
+            select: { warehouse_approved_at: true },
           });
           if (!record) {
             throw new NotFoundException('Không tìm thấy biên bản xác minh.');
           }
-          if (record.qa_approved_at) {
+          if (record.warehouse_approved_at) {
             throw new ConflictException(
-              'ĐBCL đã xác nhận. Không thể chỉnh sửa biên bản hoặc chi tiết lỗi.',
+              'Biên bản đã được phê duyệt. Không thể chỉnh sửa biên bản hoặc chi tiết lỗi.',
             );
           }
           return edit(tx);
@@ -537,7 +542,10 @@ export class WarehouseVerificationRecordsService {
         return { record: updated, added };
       });
       if (added.length) this.events.emit(EventNames.WMS_NOTIFICATIONS_CHANGED, added);
-      return { ...withQaApprovalAvailability(record, user), can_manage: true };
+      return {
+        ...withWarehouseApprovalAvailability(record, user),
+        can_manage: true,
+      };
     } catch (error) {
       if (isPrismaError(error, 'P2025')) {
         throw new NotFoundException('Không tìm thấy biên bản xác minh.');
@@ -551,9 +559,11 @@ export class WarehouseVerificationRecordsService {
     }
   }
 
-  async approveQa(id: number, user: VerificationUser) {
-    if (!hasQaApprovalPermission(user)) {
-      throw new ForbiddenException('Bạn chưa có quyền ĐBCL ký biên bản xác minh.');
+  async approveWarehouse(id: number, user: VerificationUser) {
+    if (!hasWarehouseApprovalPermission(user)) {
+      throw new ForbiddenException(
+        'Bạn chưa có quyền phê duyệt biên bản xác minh.',
+      );
     }
     const where = { AND: [{ id }, recordScope(user)] };
     try {
@@ -562,21 +572,24 @@ export class WarehouseVerificationRecordsService {
           await tx.warehouseVerificationRecords.updateMany({
             where: {
               ...where,
-              qa_approved_at: null,
+              warehouse_approved_at: null,
               participants: { some: {}, none: { approved_at: null } },
             },
-            data: { qa_approved_by_id: user.id, qa_approved_at: new Date() },
+            data: {
+              warehouse_approved_by_id: user.id,
+              warehouse_approved_at: new Date(),
+            },
           });
           const approval = await tx.warehouseVerificationRecords.findFirst({
             where,
-            select: qaApprovalSelect,
+            select: warehouseApprovalSelect,
           });
           if (!approval) {
             throw new NotFoundException('Không tìm thấy biên bản xác minh.');
           }
-          if (!approval.qa_approved_at) {
+          if (!approval.warehouse_approved_at) {
             throw new ConflictException(
-              'Biên bản cần có người tham gia và tất cả phải ký trước khi ĐBCL xác nhận.',
+              'Biên bản cần có người tham gia và tất cả phải ký trước khi phê duyệt.',
             );
           }
           return approval;
@@ -829,7 +842,7 @@ export class WarehouseVerificationRecordsService {
         const record = await tx.warehouseVerificationRecords.findUnique({
           where,
           select: {
-            qa_approved_at: true,
+            warehouse_approved_at: true,
             participants: {
               where: { approved_at: { not: null } },
               take: 1,
@@ -843,9 +856,9 @@ export class WarehouseVerificationRecordsService {
         if (!record) {
           throw new NotFoundException('Không tìm thấy biên bản xác minh.');
         }
-        if (!record.qa_approved_at && record.participants.length) {
+        if (!record.warehouse_approved_at && record.participants.length) {
           throw new ConflictException(
-            'Biên bản đã có chữ ký của người tham gia. Chờ ĐBCL ký trước khi xóa.',
+            'Biên bản đã có chữ ký của người tham gia. Chờ phê duyệt trước khi xóa.',
           );
         }
         const detailWhere = { verification_record_id: id };

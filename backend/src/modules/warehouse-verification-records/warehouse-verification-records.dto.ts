@@ -76,7 +76,7 @@ export class VerificationRecordFiltersDto extends PickType(RecordListQueryDto, [
 
   @IsOptional()
   @IsIn(['signed', 'unsigned'])
-  qa_status?: 'signed' | 'unsigned';
+  warehouse_approval_status?: 'signed' | 'unsigned';
 
   @IsOptional()
   @IsIn(['sent', 'not_sent'])

@@ -28,8 +28,8 @@ export class VerificationReceiptEmailService {
   async send(id: number, user: VerificationUser) {
     return this.records.withEmailOrDeleteLock(id, async () => {
       const record = await this.records.detailForReceiptPdf(id, user);
-      if (!record.qa_approved_at) {
-        throw new ConflictException('Chỉ gửi email sau khi ĐBCL đã ký biên bản.');
+      if (!record.warehouse_approved_at) {
+        throw new ConflictException('Chỉ gửi email sau khi biên bản đã được phê duyệt.');
       }
       const recipients = await this.emailSettings.resolveRecipients(
         EMAIL_TYPE_CODES.WAREHOUSE_VERIFICATION_RECORD,

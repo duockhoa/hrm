@@ -2029,7 +2029,7 @@ describe('MCP Streamable HTTP endpoint', () => {
           item_code: ' NL001 ',
           from_date: '2026-12-14',
           to_date: '2026-12-14',
-          qa_status: 'unsigned',
+          warehouse_approval_status: 'unsigned',
           defect_type: 'QUALITY',
           page: 2,
           limit: 1,
@@ -2062,7 +2062,7 @@ describe('MCP Streamable HTTP endpoint', () => {
           },
         },
         { details: { some: { defect_type: 'QUALITY' } } },
-        { qa_approved_at: null },
+        { warehouse_approved_at: null },
       ],
     };
     expect(records.findMany).toHaveBeenCalledWith(
@@ -2083,7 +2083,7 @@ describe('MCP Streamable HTTP endpoint', () => {
     const records = prisma.warehouseVerificationRecords;
     const detail = {
       id: 7,
-      qa_approved_at: null,
+      warehouse_approved_at: null,
       email_sent_at: null,
       participants: [{ user: { id: 1 }, approved_at: null }],
       details: [{ id: 4, images: [{ id: 9, original_filename: 'sample.jpg' }] }],
