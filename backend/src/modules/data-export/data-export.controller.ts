@@ -25,6 +25,7 @@ import { ExportVolumeChecksQueryDto } from './dto/export-volume-checks.query.dto
 import { ExportShellWeightChecksQueryDto } from './dto/export-shell-weight-checks.query.dto';
 import { DataExportService } from './data-export.service';
 import { ExportWarehouseReceiptItemsQueryDto } from './dto/export-warehouse-receipt-items.query.dto';
+import { ExportWarehouseVerificationRecordsQueryDto } from './dto/export-warehouse-verification-records.query.dto';
 import { ExportWarehouseTemperatureHumidityChecksQueryDto } from './dto/export-warehouse-temperature-humidity-checks.query.dto';
 import { ExportDensityChecksQueryDto } from './dto/export-density-checks.query.dto';
 import { ExportCylinderCalibrationsQueryDto } from './dto/export-cylinder-calibrations.query.dto';
@@ -51,6 +52,16 @@ export class DataExportController {
     @Query() query: ExportWarehouseReceiptItemsQueryDto,
   ) {
     return this.dataExportService.exportWarehouseReceiptItems(query);
+  }
+
+  @Get('warehouse-verification-records')
+  @ApiOperation({ summary: 'Xuất biên bản xác minh cho Google Sheets' })
+  @ApiOkResponse({ description: 'Biên bản theo trang, kèm chi tiết lỗi' })
+  @ApiUnauthorizedResponse({ description: 'API key không hợp lệ' })
+  exportWarehouseVerificationRecords(
+    @Query() query: ExportWarehouseVerificationRecordsQueryDto,
+  ) {
+    return this.dataExportService.exportWarehouseVerificationRecords(query);
   }
 
   @Get('warehouse-temperature-humidity-checks')

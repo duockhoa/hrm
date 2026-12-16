@@ -102,6 +102,25 @@ Mỗi bản ghi gồm `id`, `location`, `temperature`, `humidity`, `is_passed`, 
 
 Thêm file `apps-script/warehouse_temperature_humidity_checks.gs` vào dự án Apps Script đang dùng `DATA_EXPORT_ENV` trong `apps-script/configs.gs`, rồi chạy `xuatNhietDoDoAmKho()`. Hàm ghi vào tab **NHIỆT ĐỘ ĐỘ ẨM KHO**, giữ dòng tiêu đề và ghi A:F: Thời điểm (`created_at`, múi giờ cấu hình), Vị trí, Nhiệt độ (°C), Độ ẩm (%RH), Kết quả (`Đạt`/`Không đạt`, trống nếu chưa có), Người kiểm tra (tên, dự phòng username). Hàm tải đủ các trang trước khi xóa dữ liệu cũ và tự thêm dòng khi cần. Cấu hình `spreadsheetId` trỏ tới file Google Sheets chứa tab này.
 
+### Biên bản xác minh (WMS)
+
+```http
+GET /data-export/warehouse-verification-records?page=1&limit=500
+```
+
+Dùng header `x-data-export-api-key`. `page` mặc định 1, `limit` mặc định và tối đa 500. `data` chứa một mục cho mỗi biên bản theo ID tăng dần, bao gồm cả biên bản chưa gửi email. `details` chứa các lỗi theo ID tăng dần. `defect_rate` là phần trăm trên thang 0–100. Số lượng lỗi và đơn vị của chi tiết cũ có thể là `null`.
+
+Thêm `apps-script/warehouse_verification_records.gs` vào dự án Apps Script gắn với bảng tính chứa tab **Biên bản xác minh**. Dùng `DATA_EXPORT_ENV` hiện tại hoặc đặt Script Properties `DATA_EXPORT_API_BASE_URL` (URL HTTPS kết thúc bằng `/data-export`) và `DATA_EXPORT_API_KEY`. Chạy `xuatBienBanXacMinh()` để cập nhật vùng A2:R trong tab.
+
+| Cột | Nguồn |
+| --- | --- |
+| A–C | STT, thời điểm gửi email gần nhất, mã biên bản |
+| D–I | Địa điểm xác minh, mã hàng, tên hàng, đơn vị hàng, số lô, nhà cung cấp của phiếu nhập kho |
+| J–Q | Mô tả lỗi, phân loại, số lượng lỗi, số lượng kiểm tra, đơn vị của chi tiết, tỷ lệ, đề nghị xử lý, ghi chú |
+| R | Người gửi email biên bản gần nhất |
+
+Trường ngày gửi và người gửi để trống khi biên bản chưa được gửi. Với nhiều lỗi, script đánh số và xuống dòng trong các ô J–Q theo cùng thứ tự. Biên bản có nội dung vượt giới hạn một ô dùng thêm dòng với cùng mã và STT.
+
 ### Kiểm hàng nhập kho (WMS)
 
 ```http

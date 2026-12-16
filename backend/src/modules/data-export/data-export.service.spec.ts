@@ -7,6 +7,10 @@ describe('DataExportService', () => {
       count: jest.fn(),
       findMany: jest.fn(),
     },
+    warehouseVerificationRecords: {
+      count: jest.fn(),
+      findMany: jest.fn(),
+    },
     warehouseTemperatureHumidityChecks: {
       count: jest.fn(),
       findMany: jest.fn(),
@@ -59,6 +63,128 @@ describe('DataExportService', () => {
     jest.clearAllMocks();
   });
 
+  it('exports each verification with its ordered details and preserves zero and missing quantities', async () => {
+    const sentAt = new Date('2026-12-16T06:00:00Z');
+    const detail = {
+      defect_description: 'Bao bì rách',
+      defect_type: 'QUALITY',
+      defect_quantity: new Prisma.Decimal(0),
+      verified_quantity: new Prisma.Decimal('12.75'),
+      unit: 'Gói',
+      defect_rate: new Prisma.Decimal(0),
+      proposed_action: null,
+      note: 'Theo dõi',
+    };
+    const legacyDetail = {
+      ...detail,
+      defect_quantity: null,
+      unit: null,
+      defect_rate: new Prisma.Decimal('19.6'),
+    };
+    prisma.$transaction.mockResolvedValue([
+      5,
+      [
+        {
+          id: 3,
+          record_code: 'BBXM0003',
+          location: 'Kho A',
+          email_sent_at: sentAt,
+          emailSentBy: { name: '', username: 'sender' },
+          warehouseReceiptItem: {
+            item_code: '0012',
+            lot_number: '0007',
+            unit: null,
+            supplier_name: 'Nhà cung cấp cũ',
+            supplier: { card_name: 'Nhà cung cấp A' },
+            item: { item_name: 'Nguyên liệu A', unit: 'Kg' },
+          },
+          productionOrder: null,
+          details: [detail, legacyDetail],
+        },
+        {
+          id: 4,
+          record_code: 'BBXM0004',
+          location: 'Kho B',
+          email_sent_at: null,
+          emailSentBy: null,
+          warehouseReceiptItem: null,
+          productionOrder: {
+            item_code: '0025',
+            lot_no: '0008',
+            unit: 'Hộp',
+            item: { item_name: 'Thành phẩm B', unit: 'Viên' },
+          },
+          details: [],
+        },
+      ],
+    ]);
+
+    const result = await service.exportWarehouseVerificationRecords({
+      page: 2,
+      limit: 2,
+    });
+
+    expect(prisma.warehouseVerificationRecords.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        orderBy: { id: 'asc' },
+        skip: 2,
+        take: 2,
+        select: expect.objectContaining({
+          details: expect.objectContaining({ orderBy: { id: 'asc' } }),
+        }),
+      }),
+    );
+    expect(result.pagination).toEqual({
+      page: 2,
+      limit: 2,
+      total: 5,
+      total_pages: 3,
+      has_next_page: true,
+    });
+    expect(result.data).toEqual([
+      {
+        id: 3,
+        record_code: 'BBXM0003',
+        location: 'Kho A',
+        email_sent_at: sentAt,
+        sender_name: 'sender',
+        item_code: '0012',
+        item_name: 'Nguyên liệu A',
+        item_unit: 'Kg',
+        lot_number: '0007',
+        supplier_name: 'Nhà cung cấp A',
+        details: [
+          {
+            ...detail,
+            defect_type_label: 'Sai lỗi chất lượng',
+            verified_quantity: 12.75,
+            defect_quantity: 0,
+            defect_rate: 0,
+          },
+          {
+            ...legacyDetail,
+            defect_type_label: 'Sai lỗi chất lượng',
+            verified_quantity: 12.75,
+            defect_rate: 19.6,
+          },
+        ],
+      },
+      {
+        id: 4,
+        record_code: 'BBXM0004',
+        location: 'Kho B',
+        email_sent_at: null,
+        sender_name: null,
+        item_code: '0025',
+        item_name: 'Thành phẩm B',
+        item_unit: 'Hộp',
+        lot_number: '0008',
+        supplier_name: null,
+        details: [],
+      },
+    ]);
+  });
+
   it('exports receipts with decimal quantities and optional sampling/SAP data', async () => {
     const receipt = {
       id: 1,
@@ -76,6 +202,7 @@ describe('DataExportService', () => {
       enteredBy: { name: 'Người thực hiện', username: 'receiver' },
       samplingRequest: {
         sent_at: new Date('2026-11-01T00:00:00Z'),
+        location: 'Kho A',
         sender: { name: 'Người gửi PYCLM', username: 'sender' },
       },
       sapConfirmation: {
@@ -146,6 +273,7 @@ describe('DataExportService', () => {
           samplingRequest: {
             select: {
               sent_at: true,
+              location: true,
               sender: { select: { name: true, username: true } },
             },
           },

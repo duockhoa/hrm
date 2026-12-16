@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { ExportWarehouseReceiptItemsQueryDto } from './dto/export-warehouse-receipt-items.query.dto';
+import { ExportWarehouseVerificationRecordsQueryDto } from './dto/export-warehouse-verification-records.query.dto';
 import { ExportWarehouseTemperatureHumidityChecksQueryDto } from './dto/export-warehouse-temperature-humidity-checks.query.dto';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from 'src/prisma.service';
@@ -13,6 +14,7 @@ import { ExportVolumeChecksQueryDto } from './dto/export-volume-checks.query.dto
 import { ExportShellWeightChecksQueryDto } from './dto/export-shell-weight-checks.query.dto';
 import { ExportDensityChecksQueryDto } from './dto/export-density-checks.query.dto';
 import { ExportCylinderCalibrationsQueryDto } from './dto/export-cylinder-calibrations.query.dto';
+import { receiptDefectLabels } from '../warehouse-verification-records/verification-receipt-format';
 
 const ITEM_EXPORT_SELECT = {
   item_code: true,
@@ -1054,6 +1056,98 @@ export class DataExportService {
         total,
         total_pages: Math.ceil(total / query.limit),
         has_next_page: skip + data.length < total,
+      },
+    };
+  }
+
+  async exportWarehouseVerificationRecords({
+    page,
+    limit,
+  }: ExportWarehouseVerificationRecordsQueryDto) {
+    const skip = (page - 1) * limit;
+    const item = { select: { item_name: true, unit: true } } as const;
+    const [total, records] = await this.prisma.$transaction(
+      [
+        this.prisma.warehouseVerificationRecords.count(),
+        this.prisma.warehouseVerificationRecords.findMany({
+          orderBy: { id: 'asc' },
+          skip,
+          take: limit,
+          select: {
+            id: true,
+            record_code: true,
+            location: true,
+            email_sent_at: true,
+            emailSentBy: { select: { name: true, username: true } },
+            warehouseReceiptItem: {
+              select: {
+                item_code: true,
+                lot_number: true,
+                unit: true,
+                supplier_name: true,
+                supplier: { select: { card_name: true } },
+                item,
+              },
+            },
+            productionOrder: {
+              select: { item_code: true, lot_no: true, unit: true, item },
+            },
+            details: {
+              orderBy: { id: 'asc' },
+              select: {
+                defect_description: true,
+                defect_type: true,
+                defect_quantity: true,
+                verified_quantity: true,
+                unit: true,
+                defect_rate: true,
+                proposed_action: true,
+                note: true,
+              },
+            },
+          },
+        }),
+      ],
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
+
+    return {
+      data: records.map((record) => {
+        const receipt = record.warehouseReceiptItem;
+        const order = record.productionOrder;
+        const subject = receipt ?? order;
+        return {
+          id: record.id,
+          record_code: record.record_code,
+          location: record.location,
+          email_sent_at: record.email_sent_at,
+          sender_name:
+            record.emailSentBy?.name?.trim() ||
+            record.emailSentBy?.username ||
+            null,
+          item_code: subject?.item_code ?? null,
+          item_name: subject?.item.item_name ?? null,
+          item_unit: subject?.unit?.trim() || subject?.item.unit?.trim() || null,
+          lot_number: receipt?.lot_number ?? order?.lot_no ?? null,
+          supplier_name:
+            receipt?.supplier?.card_name?.trim() ||
+            receipt?.supplier_name ||
+            null,
+          details: record.details.map((detail) => ({
+            ...detail,
+            defect_type_label: receiptDefectLabels[detail.defect_type],
+            defect_quantity: detail.defect_quantity?.toNumber() ?? null,
+            verified_quantity: detail.verified_quantity.toNumber(),
+            defect_rate: detail.defect_rate.toNumber(),
+          })),
+        };
+      }),
+      pagination: {
+        page,
+        limit,
+        total,
+        total_pages: Math.ceil(total / limit),
+        has_next_page: skip + records.length < total,
       },
     };
   }
