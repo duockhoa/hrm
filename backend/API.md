@@ -110,7 +110,7 @@ GET /data-export/warehouse-verification-records?page=1&limit=500
 
 Dùng header `x-data-export-api-key`. `page` mặc định 1, `limit` mặc định và tối đa 500. `data` chứa một mục cho mỗi biên bản theo ID tăng dần, bao gồm cả biên bản chưa gửi email. `details` chứa các lỗi theo ID tăng dần. `defect_rate` là phần trăm trên thang 0–100. Số lượng lỗi và đơn vị của chi tiết cũ có thể là `null`.
 
-Thêm `apps-script/warehouse_verification_records.gs` vào dự án Apps Script gắn với bảng tính chứa tab **Biên bản xác minh**. Dùng `DATA_EXPORT_ENV` hiện tại hoặc đặt Script Properties `DATA_EXPORT_API_BASE_URL` (URL HTTPS kết thúc bằng `/data-export`) và `DATA_EXPORT_API_KEY`. Chạy `xuatBienBanXacMinh()` để cập nhật vùng A2:R trong tab.
+Thêm `apps-script/warehouse_verification_records.gs` vào dự án Apps Script có `DATA_EXPORT_ENV` trong `configs.gs`. Hàm dùng `spreadsheetId` để mở bảng tính chứa tab **Biên bản xác minh**, và dùng `apiBaseUrl`, `apiKey`, `timeZone`, `pageSize` từ cấu hình chung. Nếu `pageSize` lớn hơn 500, hàm lấy tối đa 500 biên bản mỗi trang. Chạy `xuatBienBanXacMinh()` để cập nhật vùng A2:R trong tab.
 
 | Cột | Nguồn |
 | --- | --- |

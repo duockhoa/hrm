@@ -1,30 +1,34 @@
-/** Thêm vào dự án Apps Script gắn với bảng tính có tab Biên bản xác minh. */
+/** Dùng cùng file configs.gs chứa DATA_EXPORT_ENV. */
 function xuatBienBanXacMinh() {
-  const sheet = SpreadsheetApp.getActiveSpreadsheet()?.getSheetByName("Biên bản xác minh");
+  if (typeof DATA_EXPORT_ENV === "undefined") {
+    throw new Error("Thêm file configs.gs chứa DATA_EXPORT_ENV.");
+  }
+  const config = DATA_EXPORT_ENV;
+  const spreadsheetId = config.spreadsheetId?.trim();
+  const apiBaseUrl = config.apiBaseUrl?.trim().replace(/\/+$/, "");
+  const apiKey = config.apiKey?.trim();
+  const pageSize = Math.min(config.pageSize ?? 500, 500);
+  if (!spreadsheetId || !/^https:\/\//i.test(apiBaseUrl || "") || !apiKey ||
+      !Number.isInteger(pageSize) || pageSize < 1) {
+    throw new Error("Kiểm tra spreadsheetId, apiBaseUrl (HTTPS), apiKey và pageSize trong DATA_EXPORT_ENV.");
+  }
+
+  const sheet = SpreadsheetApp.openById(spreadsheetId).getSheetByName("Biên bản xác minh");
   if (!sheet || !/^Mã phiếu xác minh$/i.test(
     sheet.getRange("C1").getDisplayValue().replace(/\s+/g, " ").trim(),
   )) {
     throw new Error("Không tìm thấy tab Biên bản xác minh theo mẫu (cột C là Mã phiếu xác minh).");
   }
 
-  const properties = PropertiesService.getScriptProperties();
-  const sharedConfig = typeof DATA_EXPORT_ENV === "undefined" ? {} : DATA_EXPORT_ENV;
-  const apiBaseUrl = (properties.getProperty("DATA_EXPORT_API_BASE_URL") || sharedConfig.apiBaseUrl || "")
-    .trim().replace(/\/+$/, "");
-  const apiKey = (properties.getProperty("DATA_EXPORT_API_KEY") || sharedConfig.apiKey || "").trim();
-  if (!/^https:\/\//i.test(apiBaseUrl) || !apiKey) {
-    throw new Error("Cấu hình DATA_EXPORT_API_BASE_URL (HTTPS, kết thúc bằng /data-export) và DATA_EXPORT_API_KEY.");
-  }
-
   const lock = LockService.getScriptLock();
   lock.waitLock(5000);
   try {
     const rows = [];
-    const timeZone = sharedConfig.timeZone || "Asia/Ho_Chi_Minh";
+    const timeZone = config.timeZone || "Asia/Ho_Chi_Minh";
     let rowNumber = 0;
     let lastId = 0;
     for (let page = 1; ; page++) {
-      const url = `${apiBaseUrl}/warehouse-verification-records?page=${page}&limit=500`;
+      const url = `${apiBaseUrl}/warehouse-verification-records?page=${page}&limit=${pageSize}`;
       const response = UrlFetchApp.fetch(url, {
         headers: { Accept: "application/json", "x-data-export-api-key": apiKey },
         followRedirects: false,
@@ -76,7 +80,10 @@ function xuatBienBanXacMinh() {
       sheet.getRangeList([`B2:C${newLastRow}`, `E2:E${newLastRow}`, `H2:H${newLastRow}`]).setNumberFormat("@");
       sheet.getRange(2, 12, rows.length, 2).setNumberFormat("0.###");
       sheet.getRange(2, 15, rows.length, 1).setNumberFormat("0.00###########%");
-      sheet.getRange(2, 1, rows.length, 18).setValues(rows);
+      sheet.getRange(2, 1, rows.length, 18)
+        .setValues(rows)
+        .setBackground("#ffffff")
+        .setFontWeight("normal");
       sheet.getRange(2, 10, rows.length, 8).setWrap(true);
       sheet.autoResizeRows(2, rows.length);
     }
