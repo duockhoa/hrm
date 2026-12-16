@@ -103,15 +103,16 @@ export default function VerificationDefectFields({
   const [defectQuantity, setDefectQuantity] = useState(
     initialValue?.defect_quantity ?? "",
   );
-  const [unit, setUnit] = useState(initialValue?.unit ?? "");
+  const itemUnit = quantityDefaults?.unit?.trim() ?? "";
+  const [unit, setUnit] = useState(initialValue?.unit ?? itemUnit);
   const rate = previewVerificationDefectRate(verifiedQuantity, defectQuantity);
   const unitOptionsId = useId();
   const unitOptions = new Set([
-    quantityDefaults?.unit?.trim(),
+    itemUnit,
     "Cái", "Viên", "Hộp", "Chai", "Gói", "kg", "g", "L", "mL",
   ]);
   const quantityRowClass =
-    "grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)_minmax(0,2fr)] items-end gap-2 sm:gap-3";
+    "grid grid-cols-[minmax(0,1fr)_minmax(5.75rem,25%)] items-end gap-2 sm:gap-3";
 
   return (
     <fieldset disabled={disabled} className="min-w-0 space-y-4">
@@ -135,7 +136,7 @@ export default function VerificationDefectFields({
             list={unitOptionsId}
             value={unit}
             onChange={(event) => setUnit(event.target.value)}
-            placeholder="Chọn hoặc nhập"
+            placeholder="Chọn"
             maxLength={191}
             required
           />
@@ -144,16 +145,6 @@ export default function VerificationDefectFields({
               unit ? <option key={unit} value={unit} /> : null,
             )}
           </datalist>
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="verification-defect-checked-rate">Tỷ lệ lỗi</Label>
-          <Input
-            id="verification-defect-checked-rate"
-            value={rate}
-            className="bg-muted/30 tabular-nums"
-            readOnly
-            tabIndex={-1}
-          />
         </div>
       </div>
       <div className={quantityRowClass}>
@@ -178,16 +169,16 @@ export default function VerificationDefectFields({
             tabIndex={-1}
           />
         </div>
-        <div className="space-y-2">
-          <Label htmlFor="verification-defect-count-rate">Tỷ lệ lỗi</Label>
-          <Input
-            id="verification-defect-count-rate"
-            value={rate}
-            className="bg-muted/30 tabular-nums"
-            readOnly
-            tabIndex={-1}
-          />
-        </div>
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="verification-defect-rate">Tỷ lệ lỗi</Label>
+        <Input
+          id="verification-defect-rate"
+          value={rate}
+          className="bg-muted/30 tabular-nums"
+          readOnly
+          tabIndex={-1}
+        />
       </div>
       <div className="space-y-2">
         <Label htmlFor="verification-defect-description">Mô tả lỗi</Label>
