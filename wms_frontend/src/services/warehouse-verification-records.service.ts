@@ -77,8 +77,9 @@ export type VerificationRecordListRow = VerificationRecord & {
 
 export type VerificationDefectInput = {
   verified_quantity: string;
+  defect_quantity: string;
+  unit: string;
   defect_description: string;
-  defect_rate: string;
   defect_type: keyof typeof verificationDefectLabels;
   proposed_action: string | null;
   note: string | null;
@@ -89,8 +90,14 @@ export type VerificationDefectDraft = {
   files: File[];
 };
 
-export type VerificationDefect = VerificationDefectInput & {
+export type VerificationDefect = Omit<
+  VerificationDefectInput,
+  "defect_quantity" | "unit"
+> & {
   id: number;
+  defect_quantity: string | null;
+  unit: string | null;
+  defect_rate: string;
   created_at: string;
   createdBy: VerificationParticipant;
   images?: { id: number; original_filename: string }[];

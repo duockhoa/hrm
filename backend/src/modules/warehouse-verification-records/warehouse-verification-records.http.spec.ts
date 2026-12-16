@@ -26,11 +26,13 @@ const activeWms = { some: { application: { key: 'wms', is_active: true } } };
 const payload = { location: 'Kho A' };
 const detailPayload = {
   verified_quantity: '12.75',
+  defect_quantity: '2.499',
+  unit: 'Cái',
   defect_description: 'Seal bị rách',
-  defect_rate: '19.6',
   defect_type: 'QUALITY',
   proposed_action: 'Cách ly',
 };
+const savedDetail = { ...detailPayload, defect_rate: '19.6' };
 const receipt = {
   id: 8,
   item_code: 'NL-01',
@@ -192,7 +194,7 @@ describe('Warehouse verification records HTTP API', () => {
         },
         participants: [],
         details: [
-          { ...detailPayload, images: [] },
+          { ...savedDetail, images: [] },
           {
             ...detailPayload,
             defect_type: 'QUANTITY',
@@ -348,7 +350,7 @@ describe('Warehouse verification records HTTP API', () => {
       participants: [{ user: creator, approved_at: approvedAt }],
       warehouse_approved_at: approvedAt,
       warehouseApprovedBy: { name: 'Người duyệt', username: 'qa' },
-      details: [{ ...detailPayload, note: 'Ghi chú A & B', images: [] }],
+      details: [{ ...savedDetail, note: 'Ghi chú A & B', images: [] }],
     });
     renderPdf.mockResolvedValue(Buffer.from('%PDF-test'));
 
@@ -426,7 +428,7 @@ describe('Warehouse verification records HTTP API', () => {
         },
         participants: [],
         details: [
-          { ...detailPayload, images: [] },
+          { ...savedDetail, images: [] },
           {
             ...detailPayload,
             defect_description: 'Móp nắp',
@@ -1349,6 +1351,7 @@ describe('Warehouse verification records HTTP API', () => {
             details: {
               create: details.map((detail, index) => ({
                 ...detail,
+                defect_rate: '19.6',
                 created_by_id: 5,
                 ...(index !== 1 && {
                   images: {
@@ -1541,7 +1544,7 @@ describe('Warehouse verification records HTTP API', () => {
 
   it('adds details using the parent and signed-in user and includes details in the parent response', async () => {
     const detail = {
-      ...detailPayload,
+      ...savedDetail,
       id: 2,
       verification_record_id: 9,
       created_by_id: 5,
@@ -1558,7 +1561,7 @@ describe('Warehouse verification records HTTP API', () => {
     ).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
-          ...detailPayload,
+          ...savedDetail,
           verification_record_id: 9,
           created_by_id: 5,
         }),
@@ -1596,10 +1599,12 @@ describe('Warehouse verification records HTTP API', () => {
 
   it.each([
     { verified_quantity: '0' },
-    { defect_rate: '-1' },
-    { defect_rate: '100.0000000000001' },
-    { defect_rate: '1.00000000000001' },
-    { defect_quantity: '2.5' },
+    { defect_rate: '19.6' },
+    { defect_quantity: '-1' },
+    { defect_quantity: '12.751' },
+    { defect_quantity: '0.0001' },
+    { defect_quantity: null },
+    { unit: '   ' },
     { defect_type: 'UNKNOWN' },
     { created_by_id: 99 },
   ])('rejects invalid detail inputs %j', async (invalidFields) => {
@@ -1713,32 +1718,37 @@ describe('Warehouse verification records HTTP API', () => {
     ).not.toHaveBeenCalled();
   });
 
-  it('validates quantity and percentage independently and allows clearing a note', async () => {
+  it('recalculates the percentage from the saved count when the checked quantity changes', async () => {
     const detailsRoute = `${route}/9/details/2`;
+    prisma.warehouseVerificationRecordDetails.findUnique.mockResolvedValue({
+      verified_quantity: new Prisma.Decimal(2),
+      defect_quantity: new Prisma.Decimal(1),
+      unit: 'Cái',
+    });
     await request(app.getHttpServer())
       .patch(detailsRoute)
       .send({ verified_quantity: 0 })
       .expect(400);
     await request(app.getHttpServer())
       .patch(detailsRoute)
-      .send({ defect_rate: null })
+      .send({ defect_rate: 50 })
       .expect(400);
     expect(
       prisma.warehouseVerificationRecordDetails.update,
     ).not.toHaveBeenCalled();
 
     const patch = {
-      verified_quantity: '2',
-      defect_rate: '0.0000000000001',
+      verified_quantity: '3',
       note: null,
     };
     prisma.warehouseVerificationRecordDetails.update.mockResolvedValue({
       id: 2,
       ...patch,
+      defect_rate: '33.3333333333333',
     });
     await request(app.getHttpServer())
       .patch(detailsRoute)
-      .send({ ...patch, defect_rate: 1e-13 })
+      .send(patch)
       .expect(200);
     expect(
       prisma.warehouseVerificationRecordDetails.update,
@@ -1753,8 +1763,21 @@ describe('Warehouse verification records HTTP API', () => {
             },
           },
         }),
-        data: expect.objectContaining(patch),
+        data: { ...patch, defect_rate: '33.3333333333333' },
       }),
+    );
+  });
+
+  it('preserves the historical rate when editing a note on a legacy detail', async () => {
+    prisma.warehouseVerificationRecordDetails.update.mockResolvedValue({ id: 2 });
+    await request(app.getHttpServer())
+      .patch(`${route}/9/details/2`)
+      .send({ note: 'Ghi chú cũ' })
+      .expect(200);
+
+    expect(prisma.warehouseVerificationRecordDetails.findUnique).not.toHaveBeenCalled();
+    expect(prisma.warehouseVerificationRecordDetails.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { note: 'Ghi chú cũ' } }),
     );
   });
 

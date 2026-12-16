@@ -33,7 +33,7 @@ const defectRateFormatter = new Intl.NumberFormat("vi-VN", {
   maximumFractionDigits: 2,
 });
 
-export function formatVerificationDefectRate(value: string) {
+export function formatVerificationDefectRate(value: string | number) {
   const percent = Number(value);
   if (!Number.isFinite(percent)) return "—";
   if (percent > 0 && percent < 0.01) {

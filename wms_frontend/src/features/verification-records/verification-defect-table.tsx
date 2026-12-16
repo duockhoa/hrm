@@ -17,8 +17,10 @@ import {
   verificationDefectLabels,
 } from "@/services/warehouse-verification-records.service";
 import VerificationDefectDialog from "./verification-defect-dialog";
-import type { VerificationQuantityDefaults } from "./verification-defect-fields";
-import { formatVerificationDefectRate } from "./verification-record-format";
+import {
+  previewVerificationDefectRate,
+  type VerificationQuantityDefaults,
+} from "./verification-defect-fields";
 
 export type VerificationDefectRow = VerificationDefectDraft & { id: number };
 
@@ -125,7 +127,10 @@ export default function VerificationDefectTable({
                   </span>
                 </TableCell>
                 <TableCell className="whitespace-normal wrap-anywhere">
-                  {formatVerificationDefectRate(row.detail.defect_rate)}
+                  {previewVerificationDefectRate(
+                    row.detail.verified_quantity,
+                    row.detail.defect_quantity,
+                  )}
                 </TableCell>
                 <TableCell className="hidden whitespace-normal sm:table-cell">
                   {verificationDefectLabels[row.detail.defect_type]}

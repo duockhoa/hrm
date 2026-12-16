@@ -501,10 +501,16 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
                         scope="col"
                         className="w-20 text-right whitespace-normal"
                       >
-                        Số lượng xác minh
+                        Số lượng kiểm tra
+                      </TableHead>
+                      <TableHead
+                        scope="col"
+                        className="w-20 text-right whitespace-normal"
+                      >
+                        Số lượng lỗi
                       </TableHead>
                       <TableHead scope="col" className="w-16 whitespace-normal">
-                        Đơn vị
+                        Đơn vị tính
                       </TableHead>
                       <TableHead
                         scope="col"
@@ -529,7 +535,7 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
                     {defects.length === 0 && (
                       <TableRow>
                         <TableCell
-                          colSpan={canEdit ? 9 : 8}
+                          colSpan={canEdit ? 10 : 9}
                           className="text-muted-foreground"
                         >
                           Chưa có chi tiết lỗi.
@@ -547,8 +553,13 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
                           <TableCell className="text-right align-top whitespace-normal wrap-anywhere tabular-nums">
                             {quantityFormatter.format(verified)}
                           </TableCell>
+                          <TableCell className="text-right align-top whitespace-normal wrap-anywhere tabular-nums">
+                            {defect.defect_quantity == null
+                              ? "—"
+                              : quantityFormatter.format(Number(defect.defect_quantity))}
+                          </TableCell>
                           <TableCell className="align-top whitespace-normal wrap-anywhere">
-                            {unit?.trim() || "—"}
+                            {defect.unit ?? (unit?.trim() || "—")}
                           </TableCell>
                           <TableCell className="text-right align-top tabular-nums">
                             {formatVerificationDefectRate(defect.defect_rate)}

@@ -266,10 +266,19 @@ function verificationDetailWhere(
   };
 }
 
-function validateVerifiedQuantity(value: string) {
-  if (new Prisma.Decimal(value).lte(0)) {
-    throw new BadRequestException('Số lượng xác minh phải lớn hơn 0.');
+function calculateDefectRate(
+  verifiedQuantity: string | Prisma.Decimal,
+  defectQuantity: string | Prisma.Decimal,
+) {
+  const checked = new Prisma.Decimal(verifiedQuantity);
+  const defective = new Prisma.Decimal(defectQuantity);
+  if (checked.lte(0)) {
+    throw new BadRequestException('Số lượng kiểm tra phải lớn hơn 0.');
   }
+  if (defective.lt(0) || defective.gt(checked)) {
+    throw new BadRequestException('Số lượng lỗi phải từ 0 đến số lượng kiểm tra.');
+  }
+  return defective.times(100).dividedBy(checked).toDecimalPlaces(13).toFixed();
 }
 
 function isPrismaError(error: unknown, code: string) {
@@ -668,7 +677,10 @@ export class WarehouseVerificationRecordsService {
     user: VerificationUser,
     files: Express.Multer.File[] = [],
   ) {
-    validateVerifiedQuantity(dto.verified_quantity);
+    const defect_rate = calculateDefectRate(
+      dto.verified_quantity,
+      dto.defect_quantity,
+    );
 
     try {
       return await saveVerificationImages(files, user.id, (images) =>
@@ -676,6 +688,7 @@ export class WarehouseVerificationRecordsService {
           tx.warehouseVerificationRecordDetails.create({
             data: {
               ...dto,
+              defect_rate,
               verification_record_id: id,
               created_by_id: user.id,
               ...(images.length && { images: { create: images } }),
@@ -708,9 +721,10 @@ export class WarehouseVerificationRecordsService {
     }
 
     const where = verificationDetailWhere(id, detailId, user);
-    if (dto.verified_quantity !== undefined) {
-      validateVerifiedQuantity(dto.verified_quantity);
-    }
+    const measurementsChanged =
+      dto.verified_quantity !== undefined ||
+      dto.defect_quantity !== undefined ||
+      dto.unit !== undefined;
     const removeIds = remove_image_ids?.split(',').map(Number) ?? [];
     if (removeIds.some((id) => id > 2147483647)) {
       throw new BadRequestException('Mã ảnh không hợp lệ.');
@@ -719,12 +733,16 @@ export class WarehouseVerificationRecordsService {
     try {
       const saved = await saveVerificationImages(files, user.id, (images) =>
         this.editUnconfirmedRecord(id, user, async (tx) => {
-          if (removeIds.length) {
+          let defect_rate: string | undefined;
+          if (measurementsChanged || removeIds.length) {
             const current =
               await tx.warehouseVerificationRecordDetails.findUnique({
                 where,
                 select: {
-                  images: {
+                  verified_quantity: true,
+                  defect_quantity: true,
+                  unit: true,
+                  images: removeIds.length > 0 && {
                     where: { id: { in: removeIds } },
                     select: { id: true, storage_key: true },
                   },
@@ -732,12 +750,25 @@ export class WarehouseVerificationRecordsService {
               });
             if (!current)
               throw new NotFoundException('Không tìm thấy chi tiết biên bản.');
-            removed = current.images;
+            removed = current.images ?? [];
+            if (measurementsChanged) {
+              const defective = dto.defect_quantity ?? current.defect_quantity;
+              if (defective == null || !(dto.unit ?? current.unit)) {
+                throw new BadRequestException(
+                  'Nhập số lượng lỗi và đơn vị tính cho chi tiết này.',
+                );
+              }
+              defect_rate = calculateDefectRate(
+                dto.verified_quantity ?? current.verified_quantity,
+                defective,
+              );
+            }
           }
           return tx.warehouseVerificationRecordDetails.update({
             where,
             data: {
               ...dto,
+              ...(defect_rate !== undefined && { defect_rate }),
               ...((images.length || removed.length) && {
                 images: {
                   create: images,
@@ -993,12 +1024,16 @@ export class WarehouseVerificationRecordsService {
     if (dto.defect && dto.defects !== undefined) {
       throw new BadRequestException('Chỉ gửi một định dạng chi tiết lỗi.');
     }
-    const defects = dto.defect
+    const submittedDefects = dto.defect
       ? [{ ...dto.defect, image_count: files.length }]
       : (dto.defects ?? []);
-    for (const defect of defects) {
-      validateVerifiedQuantity(defect.verified_quantity);
-    }
+    const defects = submittedDefects.map((defect) => ({
+      ...defect,
+      defect_rate: calculateDefectRate(
+        defect.verified_quantity,
+        defect.defect_quantity,
+      ),
+    }));
     const imageCount = defects.reduce(
       (total, defect) => total + (defect.image_count ?? 0),
       0,

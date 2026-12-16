@@ -1,17 +1,49 @@
 "use client";
 
-import type { ComponentProps } from "react";
+import { type ComponentProps, useId, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import ReceiptImagePicker from "@/features/warehouse-receipt-items/receipt-image-picker";
 import {
   MAX_VERIFICATION_IMAGES_PER_UPLOAD,
+  type VerificationDefect,
   type VerificationDefectInput,
   verificationDefectLabels,
 } from "@/services/warehouse-verification-records.service";
+import { formatVerificationDefectRate } from "./verification-record-format";
 
-const verifiedQuantityPattern = /^\d{1,9}(?:\.\d{1,3})?$/;
+const quantityPattern = /^\d{1,9}(?:\.\d{1,3})?$/;
+
+function normalizeQuantity(value: string) {
+  return value.trim().replace(",", ".");
+}
+
+function validCheckedQuantity(value: string) {
+  return quantityPattern.test(value) && Number(value) > 0;
+}
+
+function validDefectQuantity(value: string, checked: string) {
+  return quantityPattern.test(value) && Number(value) <= Number(checked);
+}
+
+export function previewVerificationDefectRate(
+  checked: string,
+  defective: string,
+) {
+  const verifiedQuantity = normalizeQuantity(checked);
+  const defectQuantity = normalizeQuantity(defective);
+  if (
+    !validCheckedQuantity(verifiedQuantity) ||
+    !validDefectQuantity(defectQuantity, verifiedQuantity)
+  ) {
+    return "—";
+  }
+
+  return formatVerificationDefectRate(
+    (Number(defectQuantity) * 100) / Number(verifiedQuantity),
+  );
+}
 
 export type VerificationQuantityDefaults = {
   unit?: string | null;
@@ -21,8 +53,9 @@ export type VerificationQuantityDefaults = {
 export function readVerificationDefect(form: FormData): VerificationDefectInput {
   const readText = (name: string) => String(form.get(name) ?? "").trim();
   return {
-    verified_quantity: readText("verified_quantity").replace(",", "."),
-    defect_rate: readText("defect_rate").replace(",", "."),
+    verified_quantity: normalizeQuantity(readText("verified_quantity")),
+    defect_quantity: normalizeQuantity(readText("defect_quantity")),
+    unit: readText("unit"),
     defect_description: readText("defect_description"),
     defect_type: readText("defect_type") as VerificationDefectInput["defect_type"],
     proposed_action: readText("proposed_action") || null,
@@ -31,16 +64,13 @@ export function readVerificationDefect(form: FormData): VerificationDefectInput 
 }
 
 export function validateVerificationDefect(payload: VerificationDefectInput) {
-  const validRate = /^(?:100(?:\.0{1,13})?|\d{1,2}(?:\.\d{1,13})?)$/;
-  if (
-    !verifiedQuantityPattern.test(payload.verified_quantity) ||
-    Number(payload.verified_quantity) <= 0
-  ) {
-    return "Số lượng xác minh phải lớn hơn 0 và có tối đa 3 chữ số thập phân.";
+  if (!validCheckedQuantity(payload.verified_quantity)) {
+    return "Số lượng kiểm tra phải lớn hơn 0 và có tối đa 3 chữ số thập phân.";
   }
-  if (!validRate.test(payload.defect_rate)) {
-    return "Tỉ lệ lỗi phải từ 0 đến 100% và có tối đa 13 chữ số thập phân.";
+  if (!validDefectQuantity(payload.defect_quantity, payload.verified_quantity)) {
+    return "Số lượng lỗi phải từ 0 đến số lượng kiểm tra và có tối đa 3 chữ số thập phân.";
   }
+  if (!payload.unit) return "Chọn hoặc nhập đơn vị tính.";
   if (!payload.defect_description) return "Nhập mô tả lỗi.";
   if (!Object.hasOwn(verificationDefectLabels, payload.defect_type)) {
     return "Chọn loại sai lỗi.";
@@ -57,7 +87,7 @@ export default function VerificationDefectFields({
   onFilesChange,
   onRemoveImage,
 }: {
-  initialValue?: VerificationDefectInput;
+  initialValue?: VerificationDefectInput | VerificationDefect;
   quantityDefaults?: VerificationQuantityDefaults;
   files: File[];
   images?: ComponentProps<typeof ReceiptImagePicker>["images"];
@@ -66,53 +96,98 @@ export default function VerificationDefectFields({
   onRemoveImage?: (id: number) => void;
 }) {
   const suggestion = String(quantityDefaults?.suggestedQuantity ?? "");
-  const initialQuantity =
+  const [verifiedQuantity, setVerifiedQuantity] = useState(
     initialValue?.verified_quantity ??
-    (verifiedQuantityPattern.test(suggestion) && Number(suggestion) > 0
-      ? suggestion
-      : "");
-  const savedRate = initialValue?.defect_rate;
-  // Prisma may serialize very small decimal percentages in scientific notation.
-  const initialRate =
-    savedRate && /e/i.test(savedRate)
-      ? Number(savedRate).toFixed(13).replace(/\.?0+$/, "")
-      : savedRate;
+      (validCheckedQuantity(suggestion) ? suggestion : ""),
+  );
+  const [defectQuantity, setDefectQuantity] = useState(
+    initialValue?.defect_quantity ?? "",
+  );
+  const [unit, setUnit] = useState(initialValue?.unit ?? "");
+  const rate = previewVerificationDefectRate(verifiedQuantity, defectQuantity);
+  const unitOptionsId = useId();
+  const unitOptions = new Set([
+    quantityDefaults?.unit?.trim(),
+    "Cái", "Viên", "Hộp", "Chai", "Gói", "kg", "g", "L", "mL",
+  ]);
+  const quantityRowClass =
+    "grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)_minmax(0,2fr)] items-end gap-2 sm:gap-3";
+
   return (
     <fieldset disabled={disabled} className="min-w-0 space-y-4">
-      <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-3">
+      <div className={quantityRowClass}>
         <div className="space-y-2">
-          <Label htmlFor="verification-defect-verified">Số lượng xác minh</Label>
+          <Label htmlFor="verification-defect-verified">Số lượng kiểm tra</Label>
           <Input
             id="verification-defect-verified"
             name="verified_quantity"
             inputMode="decimal"
-            defaultValue={initialQuantity}
+            value={verifiedQuantity}
+            onChange={(event) => setVerifiedQuantity(event.target.value)}
             required
           />
         </div>
         <div className="space-y-2">
-          <Label htmlFor="verification-defect-unit">Đơn vị</Label>
+          <Label htmlFor="verification-defect-unit">Đơn vị tính</Label>
           <Input
             id="verification-defect-unit"
-            value={quantityDefaults?.unit?.trim() || "—"}
-            className="bg-muted/30"
+            name="unit"
+            list={unitOptionsId}
+            value={unit}
+            onChange={(event) => setUnit(event.target.value)}
+            placeholder="Chọn hoặc nhập"
+            maxLength={191}
+            required
+          />
+          <datalist id={unitOptionsId}>
+            {Array.from(unitOptions, (unit) =>
+              unit ? <option key={unit} value={unit} /> : null,
+            )}
+          </datalist>
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="verification-defect-checked-rate">Tỷ lệ lỗi</Label>
+          <Input
+            id="verification-defect-checked-rate"
+            value={rate}
+            className="bg-muted/30 tabular-nums"
             readOnly
+            tabIndex={-1}
           />
         </div>
       </div>
-      <div className="space-y-2">
-        <Label htmlFor="verification-defect-rate">Tỉ lệ lỗi (%)</Label>
-        <Input
-          id="verification-defect-rate"
-          name="defect_rate"
-          inputMode="decimal"
-          defaultValue={initialRate}
-          onChange={({ currentTarget }) => {
-            const rate = currentTarget.value.replace(/%/g, "");
-            if (rate !== currentTarget.value) currentTarget.value = rate;
-          }}
-          required
-        />
+      <div className={quantityRowClass}>
+        <div className="space-y-2">
+          <Label htmlFor="verification-defect-count">Số lượng lỗi</Label>
+          <Input
+            id="verification-defect-count"
+            name="defect_quantity"
+            inputMode="decimal"
+            value={defectQuantity}
+            onChange={(event) => setDefectQuantity(event.target.value)}
+            required
+          />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="verification-defect-count-unit">Đơn vị tính</Label>
+          <Input
+            id="verification-defect-count-unit"
+            value={unit.trim() || "—"}
+            className="bg-muted/30"
+            readOnly
+            tabIndex={-1}
+          />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="verification-defect-count-rate">Tỷ lệ lỗi</Label>
+          <Input
+            id="verification-defect-count-rate"
+            value={rate}
+            className="bg-muted/30 tabular-nums"
+            readOnly
+            tabIndex={-1}
+          />
+        </div>
       </div>
       <div className="space-y-2">
         <Label htmlFor="verification-defect-description">Mô tả lỗi</Label>

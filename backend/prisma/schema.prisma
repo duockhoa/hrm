@@ -926,6 +926,8 @@ model WarehouseVerificationRecordDetails {
   id                     Int                             @id @default(autoincrement())
   verification_record_id Int
   verified_quantity      Decimal                         @db.Decimal(12, 3)
+  defect_quantity        Decimal?                        @db.Decimal(12, 3)
+  unit                   String?                         @db.VarChar(191)
   defect_description     String                          @db.Text
   defect_rate            Decimal                         @db.Decimal(16, 13)
   defect_type            WarehouseVerificationDefectType
