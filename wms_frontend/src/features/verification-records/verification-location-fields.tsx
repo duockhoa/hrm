@@ -11,6 +11,7 @@ const locationOptions = [
   "Kho III -Nhà máy Cty CP Dược Khoa",
   "Kho TP -Nhà máy Cty CP Dược Khoa",
   "Kho BBC1 -Nhà máy Cty CP Dược Khoa",
+  "Kho BBC2 Nhà máy Cty Cổ phần Dược Khoa",
   "Phòng ĐBCL - Cty CP Dược Khoa",
 ];
 const customLocationOption = "other";
