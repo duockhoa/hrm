@@ -35,7 +35,11 @@ describe('Warehouse receipt sampling sends', () => {
     lot_number: `LOT${id}`,
     expiry_date: new Date('2027-12-31T00:00:00Z'),
     location: `Warehouse ${id}`,
-    receipt: { samplingRequest: null },
+    receipt: {
+      samplingRequest: null,
+      manufacturer_name: 'Legacy manufacturer',
+      manufacturer: id === 1 ? { manufacturer_name: 'Manufacturer 1' } : null,
+    },
   }));
   const batches = new Map<string, WarehouseReceiptSamplingSendBatches>();
   const prisma = {
@@ -161,7 +165,7 @@ describe('Warehouse receipt sampling sends', () => {
           materialCode: draft.item_code,
           sampleName: draft.item_name,
           quantity: '125.125 kg',
-          supplier: 'Supplier',
+          supplier: draft.id === 1 ? 'Manufacturer 1' : 'Legacy manufacturer',
           lotNumber: draft.lot_number,
           expiryDate: '31/12/2027',
           samplingLocation: draft.location,

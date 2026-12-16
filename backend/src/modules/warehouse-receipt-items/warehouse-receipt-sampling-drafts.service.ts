@@ -11,12 +11,17 @@ import { PrismaService } from 'src/prisma.service';
 import { RecordListQueryDto } from '../../common/dto/record-list-query.dto';
 import {
   literalContains,
+  normalizeRecordSearch,
   recordPagination,
   recordSearchTerms,
 } from '../../common/utils/record-list-query';
 import { SaveReceiptSamplingDraftDto } from './dto/save-receipt-sampling-draft.dto';
 import { receiptSamplingSendActiveKey } from './warehouse-receipt-sampling-send.service';
-import { FINISHED_PRODUCT_SAMPLING_SUPPLIER } from './sampling-request.constants';
+import {
+  FINISHED_PRODUCT_SAMPLING_MANUFACTURER,
+  samplingManufacturerName,
+  samplingReceiptManufacturer,
+} from './sampling-request.constants';
 
 @Injectable()
 export class WarehouseReceiptSamplingDraftsService {
@@ -46,28 +51,48 @@ export class WarehouseReceiptSamplingDraftsService {
       created_by_id: userId,
       ...(requestType === 'ALL' ? {} : { request_type: requestType }),
       ...(query.item_code ? { item_code: query.item_code } : {}),
-      AND: recordSearchTerms(query.search).map((term) => ({
-        OR: [
-          'item_code',
-          'item_name',
-          'supplier_name',
-          'lot_number',
-          'location',
-          'unit',
-        ].map((field) => ({ [field]: literalContains(term) })),
-      })),
+      AND: recordSearchTerms(query.search).map((term) => {
+        const contains = literalContains(term);
+        const matchesFinishedManufacturer = normalizeRecordSearch(
+          FINISHED_PRODUCT_SAMPLING_MANUFACTURER,
+        ).includes(normalizeRecordSearch(term));
+        return {
+          OR: [
+            { item_code: contains },
+            { item_name: contains },
+            { lot_number: contains },
+            { location: contains },
+            { unit: contains },
+            {
+              receipt: {
+                is: {
+                  OR: [
+                    { manufacturer: { is: { manufacturer_name: contains } } },
+                    { manufacturer: null, manufacturer_name: contains },
+                  ],
+                },
+              },
+            },
+            ...(matchesFinishedManufacturer ? [{ request_type: 'TP' }] : []),
+          ],
+        };
+      }),
     };
     const data =
       await this.prisma.warehouseReceiptItemSamplingRequestDrafts.findMany({
         where,
         ...pagination.args,
         orderBy: [{ updated_at: 'desc' }, { id: 'desc' }],
+        include: { receipt: samplingReceiptManufacturer },
       });
-    const records = data.map((draft) =>
-      draft.request_type === 'TP'
-        ? { ...draft, supplier_name: FINISHED_PRODUCT_SAMPLING_SUPPLIER }
-        : draft,
-    );
+    const records = data.map(({ receipt, ...draft }) => ({
+      ...draft,
+      supplier_name:
+        draft.request_type === 'TP'
+          ? FINISHED_PRODUCT_SAMPLING_MANUFACTURER
+          : draft.supplier_name,
+      manufacturer_name: samplingManufacturerName(draft.request_type, receipt),
+    }));
     if (!pagination.enabled) return records;
     const total =
       await this.prisma.warehouseReceiptItemSamplingRequestDrafts.count({
@@ -279,7 +304,7 @@ export class WarehouseReceiptSamplingDraftsService {
           item_name: order.item?.item_name ?? order.description,
           quantity: new Prisma.Decimal(order.planned_quatity),
           unit: order.unit,
-          supplier_name: FINISHED_PRODUCT_SAMPLING_SUPPLIER,
+          supplier_name: FINISHED_PRODUCT_SAMPLING_MANUFACTURER,
           lot_number: order.lot_no,
           expiry_date:
             parsedExpiry && !Number.isNaN(parsedExpiry.getTime())

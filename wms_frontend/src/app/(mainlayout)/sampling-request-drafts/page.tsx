@@ -50,7 +50,7 @@ const rawColumns = [
   "Tên hàng",
   "Số lượng",
   "Đơn vị tính",
-  "Nhà cung cấp",
+  "Nhà sản xuất",
   "Số lô",
   "Hạn dùng",
   "Vị trí lấy mẫu",
@@ -82,7 +82,9 @@ export default function SamplingRequestDraftsPage() {
     loadMore,
     retry,
     mutate,
-  } = useInfiniteRecordList<ReceiptSamplingDraft>({
+  } = useInfiniteRecordList<
+    ReceiptSamplingDraft & { manufacturer_name: string | null }
+  >({
     url: COMBINED_SAMPLING_DRAFTS_URL,
     filters: { search: search || undefined },
     storageKey: "receiptSamplingDraftListScroll",
@@ -200,9 +202,7 @@ export default function SamplingRequestDraftsPage() {
                   </TableCell>
                   <TableCell className="border-r px-3">{draft.unit}</TableCell>
                   <TableCell className="max-w-80 whitespace-pre-wrap border-r px-3">
-                    {draft.request_type === "TP"
-                      ? "Cty CP Dược Khoa"
-                      : draft.supplier_name}
+                    {draft.manufacturer_name}
                   </TableCell>
                   <TableCell className="border-r px-3">
                     {draft.request_type === "TP" ? (

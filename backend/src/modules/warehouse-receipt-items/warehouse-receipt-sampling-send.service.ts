@@ -15,7 +15,10 @@ import { EmailSettingsService } from '../email-settings/email-settings.service';
 import { EMAIL_TYPE_CODES } from '../email-settings/constants/email-settings.constants';
 import { FeaturesService } from '../features/features.service';
 import { persistProductionOrderSamplingRequest } from '../production-orders/production-order-sampling-request-persistence';
-import { FINISHED_PRODUCT_SAMPLING_SUPPLIER } from './sampling-request.constants';
+import {
+  samplingManufacturerName,
+  samplingReceiptManufacturer,
+} from './sampling-request.constants';
 
 export const RECEIPT_SAMPLING_SEND_ACTIVE_KEY = 'warehouse-receipt-sampling';
 export const receiptSamplingSendActiveKey = (
@@ -99,6 +102,7 @@ export class WarehouseReceiptSamplingSendService {
             await tx.warehouseReceiptItemSamplingRequestDrafts.findMany({
               where: { created_by_id: userId, request_type: requestType },
               orderBy: { id: 'asc' },
+              include: { receipt: samplingReceiptManufacturer },
             });
           if (!drafts.length)
             throw new BadRequestException('Không có bản nháp PYCLM để gửi.');
@@ -136,10 +140,9 @@ export class WarehouseReceiptSamplingSendService {
               quantity: [draft.quantity!.toString(), draft.unit]
                 .filter(Boolean)
                 .join(' '),
+              // The Apps Script endpoint expects this field under the supplier key.
               supplier:
-                requestType === 'TP'
-                  ? FINISHED_PRODUCT_SAMPLING_SUPPLIER
-                  : (draft.supplier_name ?? ''),
+                samplingManufacturerName(requestType, draft.receipt) ?? '',
               lotNumber: draft.lot_number!,
               expiryDate: draft.expiry_date
                 ? draft.expiry_date

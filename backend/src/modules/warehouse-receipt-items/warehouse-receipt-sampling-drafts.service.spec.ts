@@ -330,7 +330,7 @@ describe('WarehouseReceiptSamplingDraftsService', () => {
 
   it('scopes both paginated rows and total to the same creator and search', async () => {
     prisma.warehouseReceiptItemSamplingRequestDrafts.findMany.mockResolvedValue(
-      [{ id: 7 }],
+      [{ id: 7, request_type: 'NL', supplier_name: null, receipt: null }],
     );
     prisma.warehouseReceiptItemSamplingRequestDrafts.count.mockResolvedValue(
       301,
@@ -340,7 +340,12 @@ describe('WarehouseReceiptSamplingDraftsService', () => {
         { search: 'Kho_A%', item_code: 'NL001', page: 2, limit: 300 },
         5,
       ),
-    ).resolves.toEqual({ data: [{ id: 7 }], total: 301, page: 2, limit: 300 });
+    ).resolves.toEqual({
+      data: [{ id: 7, request_type: 'NL', supplier_name: null, manufacturer_name: null }],
+      total: 301,
+      page: 2,
+      limit: 300,
+    });
     const query =
       prisma.warehouseReceiptItemSamplingRequestDrafts.findMany.mock
         .calls[0][0];
@@ -354,10 +359,18 @@ describe('WarehouseReceiptSamplingDraftsService', () => {
     ).toHaveBeenCalledWith({ where: query.where });
   });
 
-  it('combines both request types in one owner-scoped paginated query and normalizes the finished supplier', async () => {
+  it('lists manufacturer names for both draft types in the same owner-scoped page', async () => {
     prisma.warehouseReceiptItemSamplingRequestDrafts.findMany.mockResolvedValue(
       [
-        { id: 1, request_type: 'NL', supplier_name: 'Material supplier' },
+        {
+          id: 1,
+          request_type: 'NL',
+          supplier_name: 'Material supplier',
+          receipt: {
+            manufacturer_name: 'Legacy manufacturer',
+            manufacturer: { manufacturer_name: 'Material manufacturer' },
+          },
+        },
         { id: 2, request_type: 'TP', supplier_name: 'Old supplier' },
       ],
     );
@@ -365,8 +378,8 @@ describe('WarehouseReceiptSamplingDraftsService', () => {
     const result = await service.findAll({ page: 1, limit: 20 }, 5, 'ALL');
     expect(result).toMatchObject({
       data: [
-        { id: 1, supplier_name: 'Material supplier' },
-        { id: 2, supplier_name: 'Cty CP Dược Khoa' },
+        { id: 1, manufacturer_name: 'Material manufacturer' },
+        { id: 2, manufacturer_name: 'Cty CP Dược Khoa' },
       ],
       total: 2,
     });
