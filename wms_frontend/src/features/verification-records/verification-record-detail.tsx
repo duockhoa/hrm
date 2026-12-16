@@ -681,7 +681,7 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
               <h2 id="verification-signatures-heading" className="font-semibold">
                 Ký biên bản xác minh
               </h2>
-              <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))] items-start gap-4 md:gap-6">
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))] items-start gap-4 text-center md:gap-6">
                 <section
                   aria-labelledby="verification-participant-signatures-heading"
                   className="min-w-0 space-y-2"
