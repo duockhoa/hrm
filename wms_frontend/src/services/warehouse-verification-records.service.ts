@@ -36,6 +36,7 @@ export type VerificationRecord = {
   location: string;
   created_at: string;
   updated_at: string;
+  warehouse_approved_at: string | null;
   email_sent_at: string | null;
   createdBy: { name: string | null; username: string };
   warehouseReceiptItem: {
@@ -95,17 +96,18 @@ export type VerificationDefect = VerificationDefectInput & {
   images?: { id: number; original_filename: string }[];
 };
 
-type VerificationWarehouseApproval = {
-  warehouse_approved_at: string | null;
+export type VerificationRecordDetail = VerificationRecord & {
   warehouseApprovedBy: VerificationParticipant | null;
-};
-
-export type VerificationRecordDetail = VerificationRecord & VerificationWarehouseApproval & {
   can_approve_warehouse: boolean;
   can_manage: boolean;
   participants: { user: VerificationParticipant; approved_at: string | null }[];
   details: VerificationDefect[];
 };
+
+type VerificationWarehouseApproval = Pick<
+  VerificationRecordDetail,
+  "warehouse_approved_at" | "warehouseApprovedBy"
+>;
 
 function defectRequest(
   payload: Partial<VerificationDefectInput> & { remove_image_ids?: string },

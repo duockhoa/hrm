@@ -173,7 +173,11 @@ export default function VerificationRecordForm({
         },
         defectRows,
       );
-      toast.success(`Đã tạo biên bản ${record.record_code}.`);
+      toast.success(
+        record.warehouse_approved_at
+          ? `Đã tạo và phê duyệt biên bản ${record.record_code}.`
+          : `Đã tạo biên bản ${record.record_code}.`,
+      );
       onSaved();
       router.push(`/verification-records/${record.id}`);
     } catch (error) {

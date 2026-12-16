@@ -527,10 +527,44 @@ describe('Warehouse verification records HTTP API', () => {
     },
   );
 
+  it('signs warehouse approval at creation for an authorized creator and leaves participant signatures pending', async () => {
+    prisma.users.count.mockResolvedValue(1);
+    prisma.warehouseVerificationRecords.create.mockImplementation(({ data }) => ({
+      id: 1,
+      record_code: data.record_code,
+      created_at: data.created_at,
+      warehouse_approved_at: data.warehouse_approved_at,
+    }));
+
+    const response = await request(app.getHttpServer())
+      .post(route)
+      .set('x-test-warehouse-approver', 'true')
+      .send({
+        ...payload,
+        warehouse_receipt_item_id: receipt.id,
+        participant_user_ids: [7],
+      })
+      .expect(201);
+
+    const { data } = prisma.warehouseVerificationRecords.create.mock.calls[0][0];
+    expect(data).toMatchObject({
+      created_by_id: 5,
+      warehouse_approved_by_id: 5,
+      warehouse_approved_at: expect.any(Date),
+    });
+    expect(data.participants).toEqual({ createMany: { data: [{ user_id: 7 }] } });
+    expect(response.body.created_at).toBe(
+      data.warehouse_approved_at.toISOString(),
+    );
+    expect(response.body.warehouse_approved_at).toBe(response.body.created_at);
+    expect(prisma.notifications.createMany).toHaveBeenCalledTimes(1);
+  });
+
   it.each([
     payload,
     { ...payload, warehouse_receipt_item_id: 8, production_order_id: 7 },
     { ...payload, warehouse_receipt_item_id: 8, created_by_id: 99 },
+    { ...payload, warehouse_receipt_item_id: 8, warehouse_approved_by_id: 99 },
     { ...payload, warehouse_receipt_item_id: 8, record_code: 'BMXM00300' },
   ])('rejects invalid create payload %#', async (body) => {
     await request(app.getHttpServer()).post(route).send(body).expect(400);

@@ -1050,6 +1050,9 @@ export class WarehouseVerificationRecordsService {
             await validateParticipantIds(tx, participantIds);
             // Keep the sequence locked until the new record is committed.
             const number = await nextVerificationNumber(tx);
+            const approvalTime = hasWarehouseApprovalPermission(user)
+              ? new Date()
+              : null;
             const record = await tx.warehouseVerificationRecords.create({
               data: {
                 record_code: `BBXM${String(number).padStart(4, '0')}`,
@@ -1057,6 +1060,11 @@ export class WarehouseVerificationRecordsService {
                 warehouse_receipt_item_id: receiptId,
                 production_order_id: orderId,
                 created_by_id: user.id,
+                ...(approvalTime && {
+                  created_at: approvalTime,
+                  warehouse_approved_at: approvalTime,
+                  warehouse_approved_by_id: user.id,
+                }),
                 ...(details.length && { details: { create: details } }),
                 ...(participantIds.length && {
                   participants: {
