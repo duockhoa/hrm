@@ -1,5 +1,6 @@
 "use client";
 
+import { subMonths } from "date-fns";
 import { useMemo } from "react";
 import useSWR from "swr";
 import {
@@ -18,7 +19,6 @@ type ProductionOrderLot = {
   lot_no?: string | number | null;
   production_order_code?: string | null;
   creation_date?: string | null;
-  created_at?: string | null;
   start_date?: string | null;
   date_manufacture?: string | null;
   item?: { item_name?: string | null } | null;
@@ -31,10 +31,7 @@ type LotOption = {
 };
 
 const getOrderDate = (order: ProductionOrderLot) =>
-  order.creation_date ??
-  order.created_at ??
-  order.start_date ??
-  order.date_manufacture;
+  order.creation_date ?? order.start_date ?? order.date_manufacture;
 
 const formatDate = (value: string) =>
   new Intl.DateTimeFormat("vi-VN").format(new Date(value));
@@ -51,14 +48,13 @@ export default function RecentProductionOrderSelect({
   onChange: (value: string) => void;
 }) {
   const { data = [], isLoading, error } = useSWR<ProductionOrderLot[]>(
-    API_ROUTES.productionOrders.base,
-    productionOrdersService.fetchProductionOrders,
+    API_ROUTES.productionOrders.finishedProducts,
+    productionOrdersService.fetchFinishedProducts,
   );
 
   const options = useMemo<LotOption[]>(() => {
     const now = new Date();
-    const oneMonthAgo = new Date(now);
-    oneMonthAgo.setMonth(oneMonthAgo.getMonth() - 1);
+    const threeMonthsAgo = subMonths(now, 3);
 
     return data
       .filter((order) => {
@@ -78,7 +74,7 @@ export default function RecentProductionOrderSelect({
         const orderDate = new Date(rawDate);
         return (
           !Number.isNaN(orderDate.getTime()) &&
-          orderDate >= oneMonthAgo &&
+          orderDate >= threeMonthsAgo &&
           orderDate <= now
         );
       })
@@ -125,7 +121,9 @@ export default function RecentProductionOrderSelect({
           showClear
         />
         <ComboboxContent>
-          <ComboboxEmpty>Không có lô nào trong 1 tháng gần nhất.</ComboboxEmpty>
+          <ComboboxEmpty>
+            Không tìm thấy lô thành phẩm trong 3 tháng gần nhất.
+          </ComboboxEmpty>
           <ComboboxList>
             {(option) => (
               <ComboboxItem key={option.value} value={option}>
