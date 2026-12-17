@@ -1,4 +1,7 @@
-import type { SemiFinishedProductSummaryUser } from "./types";
+import type {
+  ProductionOrderSemiFinishedProductSummary,
+  SemiFinishedProductSummaryUser,
+} from "./types";
 
 const formatDateTime = (value: string | null | undefined) => {
   if (!value) {
@@ -50,10 +53,24 @@ const getUserLabel = (
   user: SemiFinishedProductSummaryUser | null | undefined,
 ) => user?.name ?? user?.username ?? user?.email ?? "";
 
+const getInputLotLabel = (summary: ProductionOrderSemiFinishedProductSummary) => {
+  if (summary.input_production_order_id == null) return "—";
+  const lot = summary.inputProductionOrder;
+  const isCurrent =
+    String(summary.input_production_order_id) === String(summary.production_order_id);
+  const label = [
+    isCurrent && "Lô hiện tại",
+    lot?.lot_no,
+    lot?.production_order_code,
+  ].filter(Boolean).join(" · ");
+  return label || "Lô đã chọn";
+};
+
 export {
   formatDateTime,
   formatNumber,
   formatQuantityWithUnit,
   formatText,
   getUserLabel,
+  getInputLotLabel,
 };

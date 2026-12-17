@@ -5,6 +5,7 @@ import {
 } from "@/lib/authenticated-image";
 import type { FiltrationCheck } from "@/features/production-order-filtration-checks";
 import type { PostSecondaryPackagingSummary } from "@/features/production-order-post-secondary-packaging-summaries/types";
+import type { SemiFinishedProductSummaryPayload } from "@/features/production-order-semi-finished-product-summaries/types";
 import type { LineClearanceCheckPayload } from "@/features/production-order-line-clearance-checks";
 import type { SecondaryPackagingCheckPayload } from "@/features/production-order-secondary-packaging-checks";
 import type { PreSecondaryPackagingCheckPayload } from "@/features/production-order-pre-secondary-packaging-checks";
@@ -368,20 +369,6 @@ type CreateFinishedProductSummaryPayload = {
 
 type UpdateFinishedProductSummaryPayload =
   Partial<CreateFinishedProductSummaryPayload> & { reason?: string | null };
-
-type SemiFinishedProductSummaryPayload = {
-  stage?: string | null;
-  input_quantity?: string | number | null;
-  input_unit?: string | null;
-  load_quantity?: string | number | null;
-  load_unit?: string | null;
-  packed_quantity?: string | number | null;
-  packed_unit?: string | null;
-  leftover_quantity?: string | number | null;
-  leftover_unit?: string | null;
-  waste_quantity?: string | number | null;
-  waste_unit?: string | null;
-};
 
 type PostSecondaryPackagingSummaryPayload = {
   semi_finished_product_order_id: string | number;

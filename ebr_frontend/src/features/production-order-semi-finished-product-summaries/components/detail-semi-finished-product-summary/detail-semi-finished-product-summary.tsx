@@ -23,6 +23,7 @@ import {
   formatDateTime,
   formatQuantityWithUnit,
   formatText,
+  getInputLotLabel,
   getUserLabel,
 } from "../../utils";
 
@@ -345,6 +346,7 @@ export default function SemiFinishedProductSummaryDetail({
           value={formatText(data.production_order_id)}
         />
         <FieldDisplay lable="Giai đoạn" value={formatText(data.stage)} />
+        <FieldDisplay lable="Đầu vào lấy từ" value={getInputLotLabel(data)} />
         <FieldDisplay
           lable={formConfig.inputQuantityLabel}
           value={formatQuantityWithUnit(data.input_quantity, data.input_unit)}

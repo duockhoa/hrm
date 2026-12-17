@@ -12,6 +12,7 @@ import {
   formatDateTime,
   formatQuantityWithUnit,
   formatText,
+  getInputLotLabel,
   getUserLabel,
 } from "../../utils";
 
@@ -91,6 +92,7 @@ export default function InlineProductionOrderSemiFinishedProductSummaries({
             <TableRow className="hover:bg-transparent">
               <TableHead className="border-r">Thời điểm</TableHead>
               <TableHead className="border-r">Giai đoạn</TableHead>
+              <TableHead className="border-r">Đầu vào lấy từ</TableHead>
               <TableHead className="border-r text-right">Đầu vào</TableHead>
               <TableHead className="border-r text-right">Đã đóng</TableHead>
               <TableHead className="border-r text-right">Tổng SL</TableHead>
@@ -139,6 +141,9 @@ export default function InlineProductionOrderSemiFinishedProductSummaries({
                     </TableCell>
                     <TableCell className="max-w-36 border-r whitespace-normal break-words">
                       {formatText(summary.stage)}
+                    </TableCell>
+                    <TableCell className="max-w-36 border-r whitespace-normal break-words">
+                      {getInputLotLabel(summary)}
                     </TableCell>
                     <TableCell className="border-r text-right">
                       {formatQuantityWithUnit(summary.input_quantity, summary.input_unit)}

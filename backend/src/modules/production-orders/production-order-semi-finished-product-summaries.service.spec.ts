@@ -159,6 +159,45 @@ describe('ProductionOrderSemiFinishedProductSummariesService', () => {
     );
   });
 
+  it.each([2031, 2030])('can save lot %i as the input lot', async (inputId) => {
+    prismaService.productionOrders.findUnique.mockResolvedValueOnce({ id: 2031 });
+    if (inputId !== 2031) {
+      prismaService.productionOrders.findUnique.mockResolvedValueOnce({ id: inputId });
+    }
+
+    await service.create(2031, { input_production_order_id: String(inputId) }, { id: 7 });
+
+    expect(prismaService.productionOrders.findUnique).toHaveBeenCalledTimes(inputId === 2031 ? 1 : 2);
+    if (inputId !== 2031) {
+      expect(prismaService.productionOrders.findUnique).toHaveBeenLastCalledWith({
+        where: { id: inputId, item_code: { not: { startsWith: 'TP' } } },
+        select: { id: true },
+      });
+    }
+    expect(prismaService.productionOrderSemiFinishedProductSummaries.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ production_order_id: 2031, input_production_order_id: inputId }),
+        include: expect.objectContaining({ inputProductionOrder: expect.any(Object) }),
+      }),
+    );
+  });
+
+  it('rejects an unavailable source and allows clearing the selected lot', async () => {
+    prismaService.productionOrderSemiFinishedProductSummaries.findUnique.mockResolvedValue({
+      id: 1,
+      production_order_id: 2031,
+    });
+    prismaService.productionOrders.findUnique.mockResolvedValue(null);
+
+    await expect(service.update(1, { input_production_order_id: 2030 })).rejects.toBeInstanceOf(NotFoundException);
+    expect(prismaService.productionOrderSemiFinishedProductSummaries.update).not.toHaveBeenCalled();
+
+    await service.update(1, { input_production_order_id: null });
+    expect(prismaService.productionOrderSemiFinishedProductSummaries.update).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 1 }, data: { input_production_order_id: null } }),
+    );
+  });
+
   it('updates only provided fields including frontend units', async () => {
     const updatedSummary = { id: 1, input_unit: 'g', waste_quantity: '1.25' };
     prismaService.productionOrderSemiFinishedProductSummaries.findUnique.mockResolvedValue(

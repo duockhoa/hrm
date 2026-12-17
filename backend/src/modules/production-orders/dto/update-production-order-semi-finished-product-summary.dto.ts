@@ -1,5 +1,6 @@
 export class UpdateProductionOrderSemiFinishedProductSummaryDto {
   stage?: string | null;
+  input_production_order_id?: number | string | null;
   input_quantity?: number | string | null;
   input_unit?: string | null;
   load_quantity?: number | string | null;

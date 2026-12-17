@@ -7,9 +7,19 @@ type SemiFinishedProductSummaryUser = {
   position?: string | null;
 };
 
+type SemiFinishedInputOrder = {
+  id: string | number;
+  lot_no?: string | null;
+  production_order_code?: string | null;
+  item_code?: string | null;
+  item?: { item_name: string } | null;
+};
+
 type ProductionOrderSemiFinishedProductSummary = {
   id?: number | string;
   production_order_id?: number | string | null;
+  input_production_order_id?: number | string | null;
+  inputProductionOrder?: SemiFinishedInputOrder | null;
   stage?: string | null;
   input_quantity?: string | number | null;
   input_unit?: string | null;
@@ -30,6 +40,7 @@ type ProductionOrderSemiFinishedProductSummary = {
 
 type SemiFinishedProductSummaryPayload = {
   stage?: string | null;
+  input_production_order_id?: string | number | null;
   input_quantity?: string | number | null;
   input_unit?: string | null;
   load_quantity?: string | number | null;
@@ -47,4 +58,5 @@ export type {
   ProductionOrderSemiFinishedProductSummary,
   SemiFinishedProductSummaryPayload,
   SemiFinishedProductSummaryUser,
+  SemiFinishedInputOrder,
 };

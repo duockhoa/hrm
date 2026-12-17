@@ -8,6 +8,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from 'src/prisma.service';
 import { CreateProductionOrderSemiFinishedProductSummaryDto } from './dto/create-production-order-semi-finished-product-summary.dto';
 import { UpdateProductionOrderSemiFinishedProductSummaryDto } from './dto/update-production-order-semi-finished-product-summary.dto';
+import { productionOrderListWhere } from './production-order-list-query';
 
 type AuthenticatedUser = {
   id?: number | string | null;
@@ -47,6 +48,15 @@ const creatorSelect = {
 const semiFinishedProductSummaryInclude = {
   createdBy: {
     select: creatorSelect,
+  },
+  inputProductionOrder: {
+    select: {
+      id: true,
+      lot_no: true,
+      production_order_code: true,
+      item_code: true,
+      item: { select: { item_name: true } },
+    },
   },
 } satisfies Prisma.ProductionOrderSemiFinishedProductSummariesInclude;
 
@@ -88,11 +98,16 @@ export class ProductionOrderSemiFinishedProductSummariesService {
     user?: AuthenticatedUser,
   ) {
     await this.ensureProductionOrderExists(productionOrderId);
+    const inputOrderId = await this.resolveInputOrderId(
+      dto?.input_production_order_id,
+      productionOrderId,
+    );
 
     return this.prismaService.productionOrderSemiFinishedProductSummaries.create(
       {
         data: {
           production_order_id: productionOrderId,
+          ...(inputOrderId !== null && { input_production_order_id: inputOrderId }),
           ...this.normalizeCreateData(dto),
           created_by_id: this.normalizeUserId(user),
         },
@@ -105,12 +120,22 @@ export class ProductionOrderSemiFinishedProductSummariesService {
     summaryId: number,
     dto: UpdateProductionOrderSemiFinishedProductSummaryDto,
   ) {
-    await this.ensureSummaryExists(summaryId);
+    const summary = await this.ensureSummaryExists(summaryId);
+    const data = this.normalizeUpdateData(dto);
+    if (dto?.input_production_order_id !== undefined) {
+      data.input_production_order_id = await this.resolveInputOrderId(
+        dto.input_production_order_id,
+        summary.production_order_id,
+      );
+    }
+    if (Object.keys(data).length === 0) {
+      throw new BadRequestException('At least one field is required');
+    }
 
     return this.prismaService.productionOrderSemiFinishedProductSummaries.update(
       {
         where: { id: summaryId },
-        data: this.normalizeUpdateData(dto),
+        data,
         include: semiFinishedProductSummaryInclude,
       },
     );
@@ -168,8 +193,7 @@ export class ProductionOrderSemiFinishedProductSummariesService {
     dto: UpdateProductionOrderSemiFinishedProductSummaryDto,
   ) {
     const updateDto = dto ?? {};
-    const data: Prisma.ProductionOrderSemiFinishedProductSummariesUpdateInput =
-      {};
+    const data: Prisma.ProductionOrderSemiFinishedProductSummariesUncheckedUpdateInput = {};
 
     if ('stage' in updateDto) {
       data.stage = this.normalizeOptionalText(
@@ -195,11 +219,29 @@ export class ProductionOrderSemiFinishedProductSummariesService {
       }
     }
 
-    if (Object.keys(data).length === 0) {
-      throw new BadRequestException('At least one field is required');
-    }
-
     return data;
+  }
+
+  private async resolveInputOrderId(value: unknown, productionOrderId: number) {
+    if (this.isEmptyValue(value)) return null;
+    const id = typeof value === 'number'
+      ? value
+      : typeof value === 'string' && /^\d+$/.test(value.trim())
+        ? Number(value)
+        : NaN;
+    if (!Number.isInteger(id) || id <= 0 || id > 2147483647) {
+      throw new BadRequestException('Lô bán thành phẩm đầu vào không hợp lệ.');
+    }
+    if (id !== productionOrderId) {
+      const inputOrder = await this.prismaService.productionOrders.findUnique({
+        where: { ...productionOrderListWhere(false, {}), id },
+        select: { id: true },
+      });
+      if (!inputOrder) {
+        throw new NotFoundException('Không tìm thấy lô bán thành phẩm đầu vào.');
+      }
+    }
+    return id;
   }
 
   private normalizeOptionalText(
@@ -306,13 +348,14 @@ export class ProductionOrderSemiFinishedProductSummariesService {
       await this.prismaService.productionOrderSemiFinishedProductSummaries.findUnique(
         {
           where: { id: summaryId },
-          select: { id: true },
+          select: { id: true, production_order_id: true },
         },
       );
 
     if (!summary) {
       throw new NotFoundException('Semi-finished product summary not found');
     }
+    return summary;
   }
 
   private normalizeUserId(user?: AuthenticatedUser) {
