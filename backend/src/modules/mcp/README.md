@@ -47,6 +47,12 @@ vào client MCP. Không cần API key của nhà cung cấp AI để chạy modu
 - `get_verification_record` đọc theo `id`, trả chi tiết sai lỗi, tỉ lệ phần trăm, đề nghị xử lý, chữ ký, trạng thái gửi email và tham chiếu ảnh minh chứng.
 - Cả hai tool chỉ đọc và yêu cầu OAuth `mcp:read`, quyền truy cập ứng dụng WMS và đúng chính sách mạng của tài khoản. Danh sách áp dụng phạm vi xem phiếu nhập hoặc lệnh sản xuất của người dùng. Người được giao ký có thể mở biên bản được giao theo `id` như trên WMS.
 
+## Danh sách nhân sự HRM
+
+`search_users` tra cứu tài khoản HRM chưa xóa, yêu cầu OAuth `mcp:read` và quyền `users.list`. Gọi với `{}` để lấy danh sách. Có thể kết hợp `user_id` (ID chính xác), `keyword` (họ tên, tài khoản hoặc email), `department`, `position` và `status` (trạng thái tài khoản chính xác, ví dụ `active`).
+
+Kết quả gồm `id`, `name`, `username`, `email`, `department`, `position`, `status` theo thứ tự họ tên và ID. `page` mặc định 1, `limit` mặc định 20 và tối đa 100. `pagination.total` là tổng số tài khoản khớp bộ lọc. `pagination.has_more` cho biết còn trang tiếp theo.
+
 ## Phân tích lịch sử kết nối bằng AI
 
 Hai tool kết nối dùng OAuth `mcp:read` và quyền **`users.list`**, cùng quyền xem
@@ -169,6 +175,7 @@ Sau khi triển khai backend, làm mới danh sách tool MCP trên client để 
 | `get_mixing_records`                 | `ids`, `view?`                                                                                                                                | Nội dung nhiều phiếu đã chọn, tối đa 10 ID mỗi lần           |
 | `analyze_production_parameters`      | `source`, `parameter`, bộ lọc lệnh/ngày/công đoạn/đơn vị, `group_by?`, `sort_by?`, `page?`, `limit?`                                          | Thống kê số học trên nhiều lô, phân biệt phép đo và lô       |
 | `get_production_statistics`          | `metrics?`, bộ lọc lệnh/ngày, `group_by?`, `category?`, `page?`, `limit?`                                                                     | Tổng hợp số lô, hồ sơ, PYCLM, sản lượng và các nhóm đã chọn  |
+| `search_users` | `user_id?`, `keyword?`, `department?`, `position?`, `status?`, `page?`, `limit?` | Danh sách tài khoản nhân sự HRM chưa xóa |
 | `search_connection_sessions` | `application_key?`, bộ lọc người dùng/ngày/trạng thái/thời lượng, `sort_by?`, `include_ip?`, `page?`, `limit?` | Phiên kết nối EBR/WMS và số lần nối lại |
 | `get_connection_statistics` | Cùng bộ lọc kết nối, `group_by?`, `sort_by?`, `page?`, `limit?` | Thống kê toàn bộ dữ liệu phù hợp, phân trang các nhóm |
 

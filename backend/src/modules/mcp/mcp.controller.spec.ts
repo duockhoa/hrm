@@ -93,6 +93,7 @@ describe('MCP Streamable HTTP endpoint', () => {
       findFirst: jest.fn(),
     },
     userApplications: { findFirst: jest.fn() },
+    users: { count: jest.fn(), findMany: jest.fn() },
     networkPolicyRanges: { findMany: jest.fn() },
     userRoles: { findMany: jest.fn() },
     $queryRaw: jest.fn(),
@@ -169,6 +170,8 @@ describe('MCP Streamable HTTP endpoint', () => {
       user: { network_policy_code: 'OPEN' },
     });
     prisma.networkPolicyRanges.findMany.mockReset().mockResolvedValue([]);
+    prisma.users.count.mockReset().mockResolvedValue(0);
+    prisma.users.findMany.mockReset().mockResolvedValue([]);
     prisma.warehouseVerificationRecords.count.mockReset().mockResolvedValue(0);
     prisma.warehouseVerificationRecords.findMany.mockReset().mockResolvedValue([]);
     prisma.warehouseVerificationRecords.findFirst.mockReset().mockResolvedValue(null);
@@ -1761,7 +1764,7 @@ describe('MCP Streamable HTTP endpoint', () => {
     );
   });
 
-  it('exposes exactly twenty-two read-only tools', async () => {
+  it('exposes exactly twenty-three read-only tools', async () => {
     const response = await rpc('tools/list').expect(200);
     expect(body(response).result.tools.map((tool) => tool.name)).toEqual([
       'get_server_info',
@@ -1781,6 +1784,7 @@ describe('MCP Streamable HTTP endpoint', () => {
       'get_mixing_records',
       'analyze_production_parameters',
       'get_production_statistics',
+      'search_users',
       'search_connection_sessions',
       'get_connection_statistics',
       'search_audit_logs',
@@ -2226,7 +2230,7 @@ describe('MCP Streamable HTTP endpoint', () => {
     );
   });
 
-  it.each(['search_connection_sessions', 'get_connection_statistics'])(
+  it.each(['search_users', 'search_connection_sessions', 'get_connection_statistics'])(
     'requires users.list for %s before touching the database',
     async (name) => {
       const denied = await rpc('tools/call', { name, arguments: {} }).expect(
@@ -2234,9 +2238,94 @@ describe('MCP Streamable HTTP endpoint', () => {
       );
       expect(body(denied).result.isError).toBe(true);
       expect(prisma.$queryRaw).not.toHaveBeenCalled();
+      expect(prisma.users.findMany).not.toHaveBeenCalled();
+      expect(prisma.users.count).not.toHaveBeenCalled();
       expect(prisma.$transaction).not.toHaveBeenCalled();
     },
   );
+
+  it('searches the HRM directory with users.list, explicit fields and stable pagination', async () => {
+    const identity = authenticated();
+    identity.auth.extra.permissions = ['users.list'];
+    oauth.resolveMcpToken.mockResolvedValue(identity);
+    const person = {
+      id: 7,
+      name: 'Nguyễn Văn An',
+      username: 'an_7',
+      email: 'an@example.com',
+      department: 'Kho',
+      position: 'Thủ kho',
+      status: 'active',
+    };
+    prisma.users.findMany.mockResolvedValue([person]);
+    prisma.users.count.mockResolvedValue(4);
+
+    const response = await rpc('tools/call', {
+      name: 'search_users',
+      arguments: {
+        keyword: '  an_  ',
+        department: 'Kho',
+        position: 'Thủ kho',
+        status: 'active',
+        page: 2,
+        limit: 1,
+      },
+    }).expect(200);
+
+    const where = {
+      deleted_at: null,
+      OR: [
+        { name: { contains: 'an\\_' } },
+        { username: { contains: 'an\\_' } },
+        { email: { contains: 'an\\_' } },
+      ],
+      department: { contains: 'Kho' },
+      position: { contains: 'Thủ kho' },
+      status: 'active',
+    };
+    expect(prisma.users.findMany).toHaveBeenCalledWith({
+      where,
+      select: {
+        id: true,
+        username: true,
+        name: true,
+        email: true,
+        department: true,
+        position: true,
+        status: true,
+      },
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+      skip: 1,
+      take: 1,
+    });
+    expect(prisma.users.count).toHaveBeenCalledWith({ where });
+    expect(body(response).result.structuredContent).toEqual({
+      data: [person],
+      pagination: { page: 2, limit: 1, total: 4, has_more: true },
+    });
+  });
+
+  it('can list HRM users without filters and rejects oversized pages', async () => {
+    const identity = authenticated();
+    identity.auth.extra.permissions = ['users.list'];
+    oauth.resolveMcpToken.mockResolvedValue(identity);
+    const invalid = await rpc('tools/call', {
+      name: 'search_users', arguments: { limit: 101 },
+    }).expect(200);
+    expect(body(invalid).result.isError).toBe(true);
+    expect(prisma.users.findMany).not.toHaveBeenCalled();
+
+    const response = await rpc('tools/call', {
+      name: 'search_users', arguments: {},
+    }).expect(200);
+    expect(prisma.users.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { deleted_at: null }, skip: 0, take: 20 }),
+    );
+    expect(body(response).result.structuredContent).toEqual({
+      data: [],
+      pagination: { page: 1, limit: 20, total: 0, has_more: false },
+    });
+  });
 
   it('allows connection analytics with users.list without production-order permissions', async () => {
     const identity = authenticated();

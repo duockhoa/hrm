@@ -68,6 +68,7 @@ import {
   type ConnectionStatisticsInput,
   type ConnectionSearchInput,
 } from './mcp-connection-history';
+import { searchUsers, type UserSearchInput } from './mcp-user-search';
 
 const orderSelect = {
   id: true,
@@ -198,6 +199,10 @@ export class McpToolsService {
 
   getWarehouseReceiptItem(id: number, user: ReceiptScopeUser) {
     return getWarehouseReceiptItem(this.prisma, id, user);
+  }
+
+  searchUsers(input: UserSearchInput) {
+    return searchUsers(this.prisma, input);
   }
 
   searchConnectionSessions(input: ConnectionSearchInput) {

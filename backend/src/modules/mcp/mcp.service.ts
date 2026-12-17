@@ -45,6 +45,7 @@ import {
   connectionStatisticsSchema,
 } from './mcp-connection-history';
 import { USER_PERMISSIONS } from '../users/users.permissions';
+import { userSearchSchema } from './mcp-user-search';
 import { PERMISSION_MANAGEMENT_PERMISSIONS } from '../permissions/permissions.permissions';
 import {
   McpAuditHistoryService,
@@ -116,6 +117,7 @@ export class McpService implements OnModuleDestroy {
     const ip = typeof clientIp === 'string' ? clientIp : undefined;
     const server = new McpServer(this.serverInfo, {
       instructions:
+        'Danh sách nhân sự HRM: dùng search_users để tra cứu tài khoản chưa xóa theo tên, email, phòng ban, chức vụ hoặc trạng thái tài khoản. Cần users.list. ' +
         'Lịch sử chỉnh sửa: dùng get_item_edit_history theo item_code cho danh mục sản phẩm (items.read), get_production_order_edit_history theo resource/record_id cho lệnh hoặc phiếu (quyền đọc đúng loại phiếu, giữ phạm vi lô). scope=production-order lấy lịch sử một nhóm phiếu trong lệnh, record_id là ID lệnh; scope=record lấy một phiếu. search_audit_logs tra cứu toàn bộ audit khi có permissions.list. Kết quả có người sửa, thời điểm, giá trị trước/sau, lý do và phân trang; dữ liệu không ghi audit trước đây không thể khôi phục, lịch sử rỗng không chứng minh chưa từng sửa. ' +
         'Kiểm hàng nhập kho WMS: dùng search_warehouse_receipt_items để tìm dòng theo mã hàng, số lô hoặc ngày nhập giờ Việt Nam; dùng get_warehouse_receipt_item theo id để xem chi tiết, PYCLM, xác nhận SAP và tham chiếu ảnh. Quyền đọc có thể giới hạn theo người nhập. ' +
         'Biên bản xác minh WMS: dùng search_verification_records để tìm theo mã biên bản, mã/tên hàng, số lô, ngày xác minh, người lập, loại lỗi, phê duyệt của thủ kho hoặc TP KHKV hoặc gửi email. Dùng get_verification_record theo id để xem chi tiết lỗi, chữ ký và tham chiếu ảnh. Phạm vi xem và chính sách mạng theo WMS. ' +
@@ -452,6 +454,19 @@ export class McpService implements OnModuleDestroy {
         ),
     );
 
+    server.registerTool(
+      'search_users',
+      {
+        description:
+          'Tra cứu danh sách tài khoản nhân sự HRM chưa xóa. Lọc theo user_id, keyword (họ tên, tài khoản hoặc email), phòng ban, chức vụ và trạng thái tài khoản. Các bộ lọc kết hợp AND. Trả ID, tên, tài khoản, email, phòng ban, chức vụ và trạng thái tài khoản. Kết quả theo thứ tự họ tên, có pagination.total và pagination.has_more. Cần users.list.',
+        inputSchema: userSearchSchema,
+        annotations: readOnlyAnnotations,
+      },
+      (input) =>
+        this.executeTool('search_users', auth, USER_PERMISSIONS.LIST, () =>
+          this.tools.searchUsers(input),
+        ),
+    );
     server.registerTool(
       'search_connection_sessions',
       {
