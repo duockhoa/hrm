@@ -16,31 +16,26 @@ import {
   DialogFooter,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import {
-  formatExpiryDate,
-  formatReceiptQuantity,
-} from "@/features/warehouse-receipt-items/receipt-formatters";
+import PurchaseSapFields from "./purchase-sap-fields";
+import { formatExpiryDate } from "@/features/warehouse-receipt-items/receipt-formatters";
 import {
   purchaseSap,
   purchaseGoodsReceiptsPath,
   type PurchasePreview,
+  type PurchaseLineEdit,
   type PurchaseGoodsReceiptDraftDetail,
 } from "@/services/purchase-goods-receipts.service";
 
 export default function PurchaseSapDialog({
   draft,
+  lines,
+  disabled,
   cacheScope,
   refresh,
 }: {
   draft: PurchaseGoodsReceiptDraftDetail;
+  lines: PurchaseLineEdit[];
+  disabled: boolean;
   cacheScope: string;
   refresh: () => void;
 }) {
@@ -52,18 +47,10 @@ export default function PurchaseSapDialog({
   const [error, setError] = useState("");
   const [preview, setPreview] = useState<PurchasePreview>();
   const pending = Boolean(draft.sapState);
-  const ready =
-    draft.lines.length > 0 &&
-    draft.lines.every((line) => {
-      const sum = draft.receiptSelection.items
-        .filter((item) => item.lineNumber === line.lineNumber)
-        .reduce(
-          (total, item) =>
-            total + Math.round((item.allocatedQuantity ?? 0) * 1000),
-          0,
-        );
-      return sum > 0 && sum === Math.round((line.quantity ?? 0) * 1000);
-    });
+  const missing = draft.lines.filter((_, index) =>
+    lines[index].lots.some((lot) => !lot.receiptId),
+  );
+  const needsSelection = !pending && (!lines.length || missing.length > 0);
 
   async function run(label: string, action: () => Promise<void>) {
     setBusy(label);
@@ -78,6 +65,12 @@ export default function PurchaseSapDialog({
         setError("Vui lòng đăng nhập lại SAP.");
       } else {
         const message = response?.data?.message;
+        if (Array.isArray(message)) {
+          setError(
+            "Hãy kiểm tra lại số lượng, số lô, hạn dùng và các ghi chú.",
+          );
+          return;
+        }
         setError(
           typeof message === "string"
             ? message
@@ -93,8 +86,8 @@ export default function PurchaseSapDialog({
   async function prepare(account: { active: boolean; username?: string }) {
     setUsername(account.username ?? "");
     setLogin(!account.active);
-    if (!account.active || pending) return;
-    const data = await purchaseSap.preview(draft.docEntry);
+    if (!account.active || pending || needsSelection) return;
+    const data = await purchaseSap.preview(draft.docEntry, lines, draft.etag);
     if (data.revision !== draft.receiptSelection.revision) {
       refresh();
       setError("Phân bổ đã thay đổi. Hãy mở lại phiếu để kiểm tra.");
@@ -124,6 +117,7 @@ export default function PurchaseSapDialog({
           const result = await purchaseSap.submit(
             draft.docEntry,
             pending ? undefined : preview?.token,
+            lines,
           );
           if (result.state === "posted")
             toast.success(
@@ -152,27 +146,21 @@ export default function PurchaseSapDialog({
         setPreview(undefined);
         setLogin(false);
         setUsername("");
-        if (next)
+        setError("");
+        if (next && !needsSelection)
           void run("Đang kiểm tra SAP…", async () =>
             prepare(await purchaseSap.session()),
           );
       }}
     >
       <DialogTrigger asChild>
-        <Button
-          size="sm"
-          className="text-xs"
-          disabled={!pending && !ready}
-          title={
-            !pending && !ready ? "Cần lưu đủ phân bổ trên từng dòng" : undefined
-          }
-        >
+        <Button size="sm" className="text-xs" disabled={disabled}>
           <PackageCheck className="size-4" />
-          {pending ? "Đối soát SAP" : "Ghi nhận nhập kho SAP"}
+          {pending ? "Đối soát SAP" : "Nhập SAP"}
         </Button>
       </DialogTrigger>
       <DialogContent
-        className="flex max-h-[90dvh] flex-col sm:max-w-3xl"
+        className="flex max-h-[90dvh] flex-col sm:max-w-4xl"
         showCloseButton={!busy}
       >
         <DialogHeader>
@@ -230,63 +218,14 @@ export default function PurchaseSapDialog({
             </div>
           )
         )}
-        {preview && (
-          <div className="min-h-0 overflow-auto rounded-md border">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  {[
-                    "Dòng / Hàng",
-                    "Đơn mua (ID)",
-                    "Kho",
-                    "Lô",
-                    "Hạn dùng",
-                    "SL phân bổ",
-                  ].map((title) => (
-                    <TableHead key={title}>{title}</TableHead>
-                  ))}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {preview.lines.flatMap((line) =>
-                  line.batches.map((batch) => (
-                    <TableRow key={line.lineNumber + ":" + batch.number}>
-                      <TableCell>
-                        {line.lineNumber + 1} · {line.itemCode}
-                      </TableCell>
-                      <TableCell>{line.baseEntry ?? "—"}</TableCell>
-                      <TableCell>{line.warehouse}</TableCell>
-                      <TableCell>
-                        {batch.number}
-                        <div className="text-xs text-muted-foreground">
-                          {line.tracked
-                            ? batch.existing
-                              ? "Đã có trên SAP"
-                              : "Tạo mới"
-                            : "SAP không quản lý lô"}
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        {formatExpiryDate(batch.expiryDate) || "—"}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        {formatReceiptQuantity(batch.allocated)} {line.unit}
-                        {batch.quantity !== batch.allocated && (
-                          <div className="text-xs">
-                            SL tồn kho{" "}
-                            {batch.quantity.toLocaleString("vi-VN", {
-                              maximumFractionDigits: 6,
-                            })}
-                          </div>
-                        )}
-                      </TableCell>
-                    </TableRow>
-                  )),
-                )}
-              </TableBody>
-            </Table>
-          </div>
+        {needsSelection && (
+          <p role="status" className="text-sm">
+            Hãy bấm “Chọn hàng” để phân bổ cho{" "}
+            {missing.map((line) => line.itemCode).join(", ")} trước khi ghi
+            nhận.
+          </p>
         )}
+        {preview && <PurchaseSapFields lines={lines} preview={preview} />}
         {preview && (
           <p className="text-sm text-muted-foreground">
             Khi xác nhận, WMS sẽ lưu mã đối soát vào Reference2, cập nhật lô
@@ -311,6 +250,17 @@ export default function PurchaseSapDialog({
           >
             Đóng
           </Button>
+          {!login && !pending && !needsSelection && !preview && !busy && (
+            <Button
+              onClick={() =>
+                void run("Đang kiểm tra SAP…", async () =>
+                  prepare(await purchaseSap.session()),
+                )
+              }
+            >
+              Kiểm tra lại
+            </Button>
+          )}
           {!login && (pending || preview) && (
             <Button disabled={!!busy} onClick={confirm}>
               {pending ? "Kiểm tra kết quả" : "Xác nhận nhập kho SAP"}

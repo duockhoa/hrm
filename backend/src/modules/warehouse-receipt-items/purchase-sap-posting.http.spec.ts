@@ -27,6 +27,10 @@ describe('Purchase goods receipt posting', () => {
   const post = jest.fn();
   const selections = { findUnique: jest.fn(), updateMany: jest.fn() };
   const db = {
+    purchaseGoodsReceiptDraftAllocations: {
+      groupBy: jest.fn(),
+      update: jest.fn(),
+    },
     purchaseGoodsReceiptDraftSelections: selections,
     warehouseReceiptItems: { findMany: jest.fn() },
     $transaction: jest.fn(),
@@ -109,6 +113,7 @@ describe('Purchase goods receipt posting', () => {
 
   beforeEach(async () => {
     jest.clearAllMocks();
+    db.purchaseGoodsReceiptDraftAllocations.groupBy.mockResolvedValue([]);
     permissions = [
       'warehouse-receipt-items.read-all',
       'purchase-goods-receipts.post-sap',
@@ -328,6 +333,110 @@ describe('Purchase goods receipt posting', () => {
     selections.updateMany.mockResolvedValueOnce({ count: 0 });
     await submit(body.token).expect(409);
     expect(patch).not.toHaveBeenCalled();
+    expect(post).not.toHaveBeenCalled();
+  });
+  const edited = [
+    {
+      lineNumber: 0,
+      lots: [
+        {
+          receiptId: 2,
+          quantity: 4200.25,
+          lotNumber: 'SAP-NEW',
+          expiryDate: '2027-01-03',
+        },
+      ],
+      lotDescription: 'Lô đã kiểm',
+      note: 'Ghi chú nhập',
+      lotNote: 'Lô NSX 02',
+      productionDateNote: 'NSX 10/2026',
+    },
+  ];
+
+  it('checks and posts the edited quantity, lot, expiry and four texts, then releases the unused quantity', async () => {
+    row.allocations = [
+      { receipt_id: 2, line_number: 0, quantity: new Prisma.Decimal(5000) },
+    ];
+    const body = (await preview().send({ lines: edited }).expect(201))
+      .body as Preview;
+    expect(body.lines[0].patch).toMatchObject({
+      Quantity: 4200.25,
+      U_SL: 'SAP-NEW',
+      U_HSD: '2027-01-03',
+      U_DGL: 'Lô đã kiểm',
+      U_GC: 'Ghi chú nhập',
+      U_GC4: 'Lô NSX 02',
+      U_GC5: 'NSX 10/2026',
+      BatchNumbers: [
+        { BatchNumber: 'SAP-NEW', Quantity: 4200.25, ExpiryDate: '2027-01-03' },
+      ],
+    });
+    await submit(body.token)
+      .send({ lines: [{ ...edited[0], note: 'Đã thay đổi' }] })
+      .expect(409);
+    expect(patch).not.toHaveBeenCalled();
+    patch.mockImplementationOnce((_, payload) => {
+      draft = {
+        ...source,
+        Reference2: payload.Reference2,
+        DocTotal: 544352.4,
+        DocumentLines: [
+          { ...line, ...payload.DocumentLines[0], InventoryQuantity: 4200.25 },
+        ],
+      } as unknown as typeof source;
+    });
+    await submit(body.token)
+      .send({ lines: edited })
+      .expect(201, { state: 'posted', docNum: 5700, docEntry: 7567 });
+    expect(db.purchaseGoodsReceiptDraftAllocations.update).toHaveBeenCalledWith(
+      {
+        where: { doc_entry_receipt_id: { doc_entry: 10866, receipt_id: 2 } },
+        data: { quantity: 4200.25 },
+      },
+    );
+  });
+  it('rejects invalid edits, foreign receipts and quantities held by other drafts', async () => {
+    row.allocations = [
+      { receipt_id: 2, line_number: 0, quantity: new Prisma.Decimal(3000) },
+    ];
+    const change = (fields: Record<string, unknown>) =>
+      preview().send({
+        lines: [{ ...edited[0], lots: [{ ...edited[0].lots[0], ...fields }] }],
+      });
+    await change({ quantity: 0 }).expect(400);
+    await change({ expiryDate: '2027-02-30' }).expect(400);
+    await change({ lotNumber: '  ' }).expect(400);
+    await change({ receiptId: 123 }).expect(409);
+    await preview().send({ lines: edited, etag: 'W/"outdated"' }).expect(409);
+    db.purchaseGoodsReceiptDraftAllocations.groupBy.mockResolvedValue([
+      { receipt_id: 2, _sum: { quantity: new Prisma.Decimal(1000) } },
+    ]);
+    await change({ quantity: 4200 }).expect(409);
+    expect(patch).not.toHaveBeenCalled();
+  });
+  it('reserves an increase and restores it if SAP rejects the draft update', async () => {
+    row.allocations = [
+      { receipt_id: 2, line_number: 0, quantity: new Prisma.Decimal(3000) },
+    ];
+    const body = (await preview().send({ lines: edited }).expect(201))
+      .body as Preview;
+    patch.mockImplementationOnce(() => {
+      throw Object.assign(new Error('Rejected'), {
+        isAxiosError: true,
+        response: { status: 400 },
+      });
+    });
+    await submit(body.token).send({ lines: edited }).expect(422);
+    const update = db.purchaseGoodsReceiptDraftAllocations.update;
+    expect(update).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ data: { quantity: 4200.25 } }),
+    );
+    expect(update).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ data: { quantity: 3000 } }),
+    );
+    expect(row.sap_state).toBeNull();
     expect(post).not.toHaveBeenCalled();
   });
   it('stops on an expiry mismatch, missing allocation or stale confirmation', async () => {

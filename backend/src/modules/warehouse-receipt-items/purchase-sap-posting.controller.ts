@@ -30,6 +30,7 @@ import {
   SapReceiptSessionRequired,
 } from '../production-orders/sap-receipt-session';
 import { PurchaseSapPostingService } from './purchase-sap-posting.service';
+import { PurchasePreviewDto } from './dto/purchase-sap-edits.dto';
 
 type UserRequest = Request & { user: ReceiptScopeUser };
 const validation = new ValidationPipe({
@@ -37,7 +38,7 @@ const validation = new ValidationPipe({
   whitelist: true,
   forbidNonWhitelisted: true,
 });
-class ConfirmPurchaseDto {
+class ConfirmPurchaseDto extends PurchasePreviewDto {
   @IsHash('sha256')
   token!: string;
 }
@@ -107,9 +108,10 @@ export class PurchaseSapPostingController {
     @Req() req: UserRequest,
     @Res({ passthrough: true }) res: Response,
     @Param('docEntry', ParseIntPipe) entry: number,
+    @Body(validation) dto: PurchasePreviewDto,
   ) {
     return this.execute(req, res, (session) =>
-      this.service.preview(entry, session),
+      this.service.preview(entry, session, dto.lines, dto.etag),
     );
   }
 
@@ -121,7 +123,13 @@ export class PurchaseSapPostingController {
     @Body(validation) dto: ConfirmPurchaseDto,
   ) {
     return this.execute(req, res, (session) =>
-      this.service.post(entry, dto.token, Number(req.user.id), session),
+      this.service.post(
+        entry,
+        dto.token,
+        Number(req.user.id),
+        session,
+        dto.lines,
+      ),
     );
   }
 

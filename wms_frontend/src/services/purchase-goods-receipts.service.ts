@@ -24,6 +24,7 @@ export type PurchaseGoodsReceiptDraft = {
 };
 
 export type PurchaseGoodsReceiptDraftDetail = PurchaseGoodsReceiptDraft & {
+  etag?: string;
   documentDate: string | null;
   note: string | null;
   journalMemo: string | null;
@@ -38,6 +39,7 @@ export type PurchaseGoodsReceiptDraftDetail = PurchaseGoodsReceiptDraft & {
     unit: string | null;
     warehouse: string | null;
     registrationCode: string | null;
+    lotDescription: string | null;
     lotNumber: string | null;
     expiryDate: string | null;
     note: string | null;
@@ -78,6 +80,20 @@ export type PurchaseGoodsReceiptSelection = {
 export const purchaseGoodsReceiptItemsUrl = (docEntry: number) =>
   `${draftsUrl}/${docEntry}/receipt-items`;
 
+export type PurchaseLineEdit = {
+  lineNumber: number;
+  lots: {
+    receiptId: number;
+    quantity: number;
+    lotNumber: string;
+    expiryDate: string | null;
+  }[];
+  lotDescription: string;
+  note: string;
+  lotNote: string;
+  productionDateNote: string;
+};
+
 export type PurchasePreview = {
   token: string;
   revision: number;
@@ -116,15 +132,15 @@ export const purchaseSap = {
         credentials,
       )
     ).data,
-  preview: async (entry: number) =>
+  preview: async (entry: number, lines: PurchaseLineEdit[], etag?: string) =>
     (
       await axiosClient.post<PurchasePreview>(
         `${draftsUrl}/${entry}/sap-preview`,
-        {},
+        { lines, etag },
         credentials,
       )
     ).data,
-  submit: async (entry: number, token?: string) =>
+  submit: async (entry: number, token?: string, lines?: PurchaseLineEdit[]) =>
     (
       await axiosClient.post<{
         state: "patching" | "posting" | "posted" | "reset";
@@ -133,7 +149,7 @@ export const purchaseSap = {
         docEntry?: number;
       }>(
         `${draftsUrl}/${entry}/sap-${token ? "post" : "reconcile"}`,
-        token ? { token } : {},
+        token ? { token, lines } : {},
         credentials,
       )
     ).data,

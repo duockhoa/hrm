@@ -464,7 +464,7 @@ export class PurchaseGoodsReceiptsService {
     });
   }
 
-  private async getUsedAmounts(
+  async getUsedAmounts(
     db: Prisma.TransactionClient,
     receiptIds: number[],
     exceptDocEntry?: number,

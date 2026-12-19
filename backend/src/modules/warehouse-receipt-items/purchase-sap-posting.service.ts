@@ -19,7 +19,9 @@ import {
   type SapUserSession,
 } from '../sap-b1-connector/sap-b1-service-layer.client';
 import { PurchaseGoodsReceiptsService } from './purchase-goods-receipts.service';
+import type { PurchaseLineDto } from './dto/purchase-sap-edits.dto';
 import {
+  applyPurchaseEdits,
   checkOpen,
   matchesDocument,
   prepareLines,
@@ -28,7 +30,11 @@ import {
 } from './purchase-sap-plan';
 
 type Session = SapUserSession & { username: string };
-type StoredPlan = PurchaseSnapshot & { plan: PlanLines };
+type QuantityChange = { receiptId: number; before: number; after: number };
+type StoredPlan = PurchaseSnapshot & {
+  plan: PlanLines;
+  changes?: QuantityChange[];
+};
 
 function fingerprint(data: unknown) {
   return createHash('sha256').update(JSON.stringify(data)).digest('hex');
@@ -99,6 +105,7 @@ export class PurchaseSapPostingService {
   private async prepare(
     row: PurchaseGoodsReceiptDraftSelections,
     session: Session,
+    edits?: PurchaseLineDto[],
   ) {
     const draft = await this.sap.getPurchaseGoodsReceiptDraft(
       row.doc_entry,
@@ -113,26 +120,117 @@ export class PurchaseSapPostingService {
       throw new ConflictException(
         'Reference2 đã được sử dụng. Hãy kiểm tra mã đối soát trên SAP.',
       );
-    const snapshot = await this.receipts.withSelection(draft);
+    const original = await this.receipts.withSelection(draft);
+    const snapshot = edits ? applyPurchaseEdits(original, edits) : original;
     if (snapshot.receiptSelection.revision !== row.revision)
       throw new ConflictException('Phân bổ đã thay đổi. Hãy tải lại phiếu.');
-    const plan = await prepareLines(snapshot, this.sap, session);
+    const changes: QuantityChange[] = [];
+    for (const item of snapshot.receiptSelection.items) {
+      const before = original.receiptSelection.items.find(
+        (entry) => entry.receiptId === item.receiptId,
+      )?.allocatedQuantity;
+      if (before && item.allocatedQuantity && before !== item.allocatedQuantity)
+        changes.push({
+          receiptId: item.receiptId,
+          before,
+          after: item.allocatedQuantity,
+        });
+    }
+    await this.checkAvailability(this.prisma, snapshot, changes);
+    const plan = await prepareLines(snapshot, this.sap, session, !!edits);
     return {
       draft,
+      original,
+      changes,
       snapshot,
       plan,
-      token: fingerprint([session.username, snapshot, plan]),
+      token: fingerprint([session.username, original, snapshot, plan]),
     };
   }
 
-  async preview(docEntry: number, session: Session) {
+  private async checkAvailability(
+    db: Prisma.TransactionClient,
+    snapshot: PurchaseSnapshot,
+    changes: QuantityChange[],
+  ) {
+    const increases = changes.filter((change) => change.after > change.before);
+    if (!increases.length) return;
+    const used = await this.receipts.getUsedAmounts(
+      db,
+      increases.map((change) => change.receiptId),
+      snapshot.docEntry,
+    );
+    for (const change of increases) {
+      const item = snapshot.receiptSelection.items.find(
+        (item) => item.receiptId === change.receiptId,
+      )!;
+      const available = new Prisma.Decimal(item.quantity ?? 0).minus(
+        used.get(item.receiptId) ?? 0,
+      );
+      if (available.lt(change.after))
+        throw new ConflictException(
+          `Lô ${item.lotNumber} chỉ còn ${available.toString()} ${item.unit} để nhập.`,
+        );
+    }
+  }
+
+  private async setQuantities(
+    db: Prisma.TransactionClient,
+    docEntry: number,
+    changes: QuantityChange[],
+    stage: 'reserve' | 'restore' | 'posted',
+  ) {
+    for (const change of changes) {
+      // Keep the larger reservation until SAP confirms or rejects the posting.
+      const reducing = change.after < change.before;
+      if (stage === 'posted' ? !reducing : reducing) continue;
+      await db.purchaseGoodsReceiptDraftAllocations.update({
+        where: {
+          doc_entry_receipt_id: {
+            doc_entry: docEntry,
+            receipt_id: change.receiptId,
+          },
+        },
+        data: { quantity: stage === 'restore' ? change.before : change.after },
+      });
+    }
+  }
+
+  private async release(
+    where: Prisma.PurchaseGoodsReceiptDraftSelectionsWhereInput & {
+      doc_entry: number;
+    },
+    changes: QuantityChange[],
+    reset = false,
+  ) {
+    return this.prisma.$transaction(async (tx) => {
+      const result = await tx.purchaseGoodsReceiptDraftSelections.updateMany({
+        where,
+        data: { sap_state: null, ...(reset && { revision: { increment: 1 } }) },
+      });
+      if (result.count)
+        await this.setQuantities(tx, where.doc_entry, changes, 'restore');
+      return result;
+    });
+  }
+
+  async preview(
+    docEntry: number,
+    session: Session,
+    edits?: PurchaseLineDto[],
+    etag?: string,
+  ) {
     const row = await this.selection(docEntry);
     if (row.sap_state)
       throw new ConflictException(
         'Phiếu đã được gửi. Hãy tải lại để xem trạng thái.',
       );
     try {
-      const { snapshot, plan, token } = await this.prepare(row, session);
+      const { snapshot, plan, token } = await this.prepare(row, session, edits);
+      if (etag && snapshot.etag !== etag)
+        throw new ConflictException(
+          'Phiếu nháp trên SAP vừa thay đổi. Hãy mở lại phiếu và kiểm tra trước khi nhập.',
+        );
       return {
         token,
         revision: row.revision,
@@ -151,15 +249,18 @@ export class PurchaseSapPostingService {
     token: string,
     userId: number,
     session: Session,
+    edits?: PurchaseLineDto[],
   ) {
     const row = await this.selection(docEntry);
     if (row.sap_state) return this.reconcile(docEntry, session);
     const {
       draft,
+      original,
+      changes,
       snapshot,
       plan,
       token: current,
-    } = await this.prepare(row, session).catch(fail);
+    } = await this.prepare(row, session, edits).catch(fail);
     if (token !== current)
       throw new ConflictException(
         'Dữ liệu đã thay đổi. Hãy xem lại lô trước khi xác nhận.',
@@ -168,7 +269,7 @@ export class PurchaseSapPostingService {
       row.sap_reference ?? 'P' + randomBytes(5).toString('hex').toUpperCase();
     const where = { doc_entry: docEntry, revision: row.revision };
     const stored = JSON.parse(
-      JSON.stringify({ ...snapshot, plan }),
+      JSON.stringify({ ...snapshot, plan, changes }),
     ) as Prisma.InputJsonValue;
     await this.prisma.$transaction(
       async (tx) => {
@@ -192,17 +293,20 @@ export class PurchaseSapPostingService {
         await tx.$queryRaw`SELECT id FROM warehouse_receipt_items WHERE id IN (${Prisma.join(ids)}) ORDER BY id FOR UPDATE`;
         if (
           fingerprint(await this.receipts.withSelection(draft, tx)) !==
-          fingerprint(snapshot)
+          fingerprint(original)
         )
           throw new ConflictException(
             'Dữ liệu lô vừa thay đổi. Hãy tải lại phiếu.',
           );
+        await this.checkAvailability(tx, snapshot, changes);
+        await this.setQuantities(tx, docEntry, changes, 'reserve');
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
     );
 
     const selections = this.prisma.purchaseGoodsReceiptDraftSelections;
     const locked = { ...where, sap_reference: reference };
+    let verified: Prisma.InputJsonValue = stored;
     try {
       // Check the lookup before changing the draft, including retries after a rejected conversion.
       const existing = await this.sap.findPurchaseReceiptEntries(
@@ -221,28 +325,43 @@ export class PurchaseSapPostingService {
         },
         session,
         draft.etag!,
+        plan.some(
+          (line, index) =>
+            !!line.patch.BatchNumbers && draft.lines[index].batches.length > 0,
+        ),
       );
       const updated = await this.sap.getPurchaseGoodsReceiptDraft(
         docEntry,
         session,
       );
-      if (!updated || !matchesDocument(snapshot, plan, updated, reference))
+      const changedQuantity = draft.lines.some(
+        (line, index) => line.quantity !== snapshot.lines[index].quantity,
+      );
+      if (
+        !updated ||
+        !matchesDocument(snapshot, plan, updated, reference, changedQuantity)
+      )
         throw new ConflictException(
           'Lô, số lượng hoặc thông tin phiếu sau cập nhật trên SAP chưa khớp. Hãy kiểm tra lại phiếu nháp.',
         );
       checkOpen(updated);
+      verified = JSON.parse(
+        JSON.stringify({
+          ...updated,
+          receiptSelection: snapshot.receiptSelection,
+          plan,
+          changes,
+        }),
+      ) as Prisma.InputJsonValue;
     } catch (error) {
-      await selections.updateMany({
-        where: { ...locked, sap_state: 'patching' },
-        data: { sap_state: null },
-      });
+      await this.release({ ...locked, sap_state: 'patching' }, changes);
       fail(error);
     }
 
     // Commit the barrier before the irreversible call. Uncertain outcomes can only be reconciled.
     const claimed = await selections.updateMany({
       where: { ...locked, sap_state: 'patching' },
-      data: { sap_state: 'posting' },
+      data: { sap_state: 'posting', sap_snapshot: verified },
     });
     if (!claimed.count)
       throw new ConflictException('Phiếu đã chuyển trạng thái. Hãy tải lại.');
@@ -250,10 +369,7 @@ export class PurchaseSapPostingService {
       await this.sap.convertPurchaseDraft(docEntry, session);
     } catch (error) {
       if ([400, 401, 403, 422].includes(status(error) ?? 0)) {
-        await selections.updateMany({
-          where: { ...locked, sap_state: 'posting' },
-          data: { sap_state: null },
-        });
+        await this.release({ ...locked, sap_state: 'posting' }, changes);
         fail(error);
       }
     }
@@ -271,19 +387,20 @@ export class PurchaseSapPostingService {
     if (!row.sap_state || !row.sap_reference)
       throw new ConflictException('Phiếu chưa được gửi. Hãy tải lại phân bổ.');
     const reference = row.sap_reference;
+    const snapshot = row.sap_snapshot as unknown as StoredPlan;
     const pending = { state: row.sap_state, reference };
     if (row.sap_state === 'patching') {
       // A crashed worker cannot submit after this compare-and-set releases its claim.
       if (Date.now() - row.updated_at.getTime() > 5 * 60_000) {
-        const reset =
-          await this.prisma.purchaseGoodsReceiptDraftSelections.updateMany({
-            where: {
-              doc_entry: docEntry,
-              sap_state: 'patching',
-              updated_at: row.updated_at,
-            },
-            data: { sap_state: null, revision: { increment: 1 } },
-          });
+        const reset = await this.release(
+          {
+            doc_entry: docEntry,
+            sap_state: 'patching',
+            updated_at: row.updated_at,
+          },
+          snapshot.changes ?? [],
+          true,
+        );
         if (reset.count) return { state: 'reset' };
       }
       return pending;
@@ -291,7 +408,6 @@ export class PurchaseSapPostingService {
     const matches = await this.sap
       .findPurchaseReceiptEntries(reference, session)
       .catch(fail);
-    const snapshot = row.sap_snapshot as unknown as StoredPlan;
     if (
       matches.length !== 1 ||
       !Number.isSafeInteger(matches[0].DocEntry) ||
@@ -308,18 +424,27 @@ export class PurchaseSapPostingService {
       !matchesDocument(snapshot, snapshot.plan, result, reference)
     )
       return pending;
-    await this.prisma.purchaseGoodsReceiptDraftSelections.updateMany({
-      where: {
-        doc_entry: docEntry,
-        sap_state: 'posting',
-        sap_reference: reference,
-      },
-      data: {
-        sap_state: 'posted',
-        sap_doc_entry: result.docEntry,
-        sap_doc_num: result.docNum,
-        posted_at: new Date(),
-      },
+    await this.prisma.$transaction(async (tx) => {
+      const saved = await tx.purchaseGoodsReceiptDraftSelections.updateMany({
+        where: {
+          doc_entry: docEntry,
+          sap_state: 'posting',
+          sap_reference: reference,
+        },
+        data: {
+          sap_state: 'posted',
+          sap_doc_entry: result.docEntry,
+          sap_doc_num: result.docNum,
+          posted_at: new Date(),
+        },
+      });
+      if (saved.count)
+        await this.setQuantities(
+          tx,
+          docEntry,
+          snapshot.changes ?? [],
+          'posted',
+        );
     });
     return {
       state: 'posted',

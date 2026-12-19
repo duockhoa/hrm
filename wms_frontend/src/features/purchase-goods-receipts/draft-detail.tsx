@@ -10,18 +10,23 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { WarehouseDetailPanel } from "@/components/warehouse-list/warehouse-list-detail";
-import {
-  formatExpiryDate,
-  formatReceiptQuantity,
-} from "@/features/warehouse-receipt-items/receipt-formatters";
+import { formatExpiryDate } from "@/features/warehouse-receipt-items/receipt-formatters";
 import { useWarehouseReceiptAccess } from "@/hooks/use-warehouse-receipt-access";
 import {
   type PurchaseGoodsReceiptDraftDetail,
+  type PurchaseLineEdit,
   purchaseGoodsReceiptsPath,
   purchaseGoodsReceiptsService,
 } from "@/services/purchase-goods-receipts.service";
 import { isAxiosError } from "axios";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { toast } from "sonner";
+import DraftItemRow from "./draft-item-row";
+import {
+  draftLines,
+  initialLines,
+  type SavedLine,
+} from "./purchase-sap-fields";
 import useSWR from "swr";
 import { DraftLoadError } from "./draft-presentation";
 import ReceiptSelectionDialog from "./receipt-selection-dialog";
@@ -43,10 +48,6 @@ const lineColumns = [
 ];
 const infoSectionClassName =
   "grid gap-4 border-b border-gray-200 pb-4 @2xl:grid-cols-2";
-const lotQuantityFormatter = new Intl.NumberFormat("vi-VN", {
-  useGrouping: false,
-  maximumFractionDigits: 3,
-});
 
 export default function PurchaseGoodsReceiptDetail({
   docEntry,
@@ -54,6 +55,32 @@ export default function PurchaseGoodsReceiptDetail({
   docEntry: number;
 }) {
   const access = useWarehouseReceiptAccess();
+  return (
+    <PurchaseDraftPanel
+      key={`${access.cacheScope}:${docEntry}`}
+      docEntry={docEntry}
+      access={access}
+    />
+  );
+}
+
+function PurchaseDraftPanel({
+  docEntry,
+  access,
+}: {
+  docEntry: number;
+  access: ReturnType<typeof useWarehouseReceiptAccess>;
+}) {
+  const storageKey = `wms:purchase-edits:${access.cacheScope}:${docEntry}`;
+  const [saved, setSaved] = useState<SavedLine[]>(() => {
+    try {
+      const data = JSON.parse(sessionStorage.getItem(storageKey) ?? "[]");
+      return Array.isArray(data) ? data : [];
+    } catch {
+      return [];
+    }
+  });
+  const [editing, setEditing] = useState<string | null>(null);
   const canRead = access.scope === "all";
   const canPost = access.permissions?.permissionKeys.includes(
     "purchase-goods-receipts.post-sap",
@@ -66,10 +93,39 @@ export default function PurchaseGoodsReceiptDetail({
   } = useSWR(
     canRead ? [purchaseGoodsReceiptsPath, docEntry, access.cacheScope] : null,
     () => purchaseGoodsReceiptsService.detail(docEntry),
-    { shouldRetryOnError: false },
+    {
+      shouldRetryOnError: false,
+      revalidateOnFocus: !editing,
+      revalidateOnReconnect: !editing,
+    },
   );
   const missing = isAxiosError(error) && error.response?.status === 404;
 
+  const editable =
+    !!canPost && !draft?.sapState && draft?.documentStatus === "bost_Open";
+  const lines = draft ? draftLines(draft, editable ? saved : []) : [];
+  function saveLine(edited: PurchaseLineEdit) {
+    if (!draft || !editable) return;
+    const index = draft.lines.findIndex(
+      (item) => item.lineNumber === edited.lineNumber,
+    );
+    const updated = [
+      ...saved.filter((row) => row.edited.lineNumber !== edited.lineNumber),
+      {
+        itemCode: draft.lines[index].itemCode,
+        original: initialLines(draft)[index],
+        edited,
+        etag: draft.etag,
+      },
+    ];
+    setSaved(updated);
+    setEditing(null);
+    try {
+      sessionStorage.setItem(storageKey, JSON.stringify(updated));
+    } catch {
+      toast.info("Bản sửa chỉ được giữ đến khi rời trang.");
+    }
+  }
   return (
     <WarehouseDetailPanel
       listHref={purchaseGoodsReceiptsPath}
@@ -83,6 +139,7 @@ export default function PurchaseGoodsReceiptDetail({
             {!draft.sapState && (
               <ReceiptSelectionDialog
                 key={docEntry}
+                disabled={!!editing}
                 draft={draft}
                 cacheScope={access.cacheScope}
                 onSaved={(receiptSelection) => {
@@ -96,7 +153,9 @@ export default function PurchaseGoodsReceiptDetail({
             )}
             {canPost && draft.sapState !== "posted" && (
               <PurchaseSapDialog
-                key={`sap-${docEntry}`}
+                key={`sap-${docEntry}-${draft.etag}-${draft.receiptSelection.revision}`}
+                lines={lines}
+                disabled={!!editing}
                 draft={draft}
                 cacheScope={access.cacheScope}
                 refresh={() => void mutate().catch(() => {})}
@@ -136,7 +195,23 @@ export default function PurchaseGoodsReceiptDetail({
                     : "Chờ đối soát phiếu nhập kho SAP. Phân bổ đã được khóa."}
               </div>
             )}
-            <DraftContent draft={draft} />
+            {editable && saved.some((row) => row.etag === draft.etag) && (
+              <p
+                role="status"
+                className="mx-4 mt-2 text-xs text-muted-foreground"
+              >
+                Bản sửa được lưu tạm trong tab này. Chỉ khi xác nhận nhập kho,
+                WMS mới cập nhật SAP.
+              </p>
+            )}
+            <DraftContent
+              draft={draft}
+              lines={lines}
+              editable={editable}
+              editing={editing}
+              setEditing={setEditing}
+              onSave={saveLine}
+            />
           </>
         )
       )}
@@ -187,9 +262,11 @@ function DraftDetailSkeleton() {
 
 function DraftItemsTable({
   count,
+  editable,
   children,
 }: {
   count?: number;
+  editable?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -213,6 +290,11 @@ function DraftItemsTable({
                 {label}
               </TableHead>
             ))}
+            {editable && (
+              <TableHead scope="col" className="sticky right-0 w-px bg-white">
+                <span className="sr-only">Thao tác</span>
+              </TableHead>
+            )}
           </TableRow>
         </TableHeader>
         <TableBody>{children}</TableBody>
@@ -221,8 +303,28 @@ function DraftItemsTable({
   );
 }
 
-function DraftContent({ draft }: { draft: PurchaseGoodsReceiptDraftDetail }) {
-  const rows = getDisplayRows(draft);
+function DraftContent({
+  draft,
+  lines,
+  editable,
+  editing,
+  setEditing,
+  onSave,
+}: {
+  draft: PurchaseGoodsReceiptDraftDetail;
+  lines: PurchaseLineEdit[];
+  editable: boolean;
+  editing: string | null;
+  setEditing: (key: string | null) => void;
+  onSave: (line: PurchaseLineEdit) => void;
+}) {
+  const rows = lines.flatMap((line) =>
+    line.lots.map((lot, lotIndex) => ({
+      line,
+      lotIndex,
+      key: `${line.lineNumber}:${lot.receiptId}`,
+    })),
+  );
   return (
     <div className="space-y-4">
       <section className={infoSectionClassName} aria-label="Thông tin phiếu">
@@ -251,64 +353,24 @@ function DraftContent({ draft }: { draft: PurchaseGoodsReceiptDraftDetail }) {
         </dl>
       </section>
 
-      <DraftItemsTable count={rows.length}>
-        {rows.map(
-          (
-            { key, line, allocatedQuantity, showLineQuantity, lotDescription },
-            index,
-          ) => {
-            const batchNumbers = line.batches
-              .map((batch) => batch.number)
-              .filter(Boolean)
-              .join(", ");
-            const expiryDates = line.batches
-              .map((batch) => formatExpiryDate(batch.expiryDate))
-              .filter(Boolean)
-              .join(", ");
-            const batchNotes = line.batches
-              .map((batch) => batch.note)
-              .filter(Boolean)
-              .join(" · ");
-            return (
-              <TableRow key={key}>
-                <TableCell>{index + 1}</TableCell>
-                <TableCell className="font-medium">
-                  {line.itemCode || "—"}
-                </TableCell>
-                <TableCell className="min-w-48 whitespace-normal">
-                  {line.description || "—"}
-                </TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {showLineQuantity &&
-                    (formatReceiptQuantity(line.quantity) || "—")}
-                  {allocatedQuantity != null && (
-                    <div className="text-xs text-muted-foreground">
-                      Phân bổ: {formatReceiptQuantity(allocatedQuantity)}
-                    </div>
-                  )}
-                </TableCell>
-                <TableCell>{line.unit || "—"}</TableCell>
-                <TableCell>{line.warehouse || "—"}</TableCell>
-                <TableCell>{line.lotNumber || batchNumbers || "—"}</TableCell>
-                <TableCell>
-                  {formatExpiryDate(line.expiryDate) || expiryDates || "—"}
-                </TableCell>
-                <TableCell className="max-w-64 whitespace-normal">
-                  {lotDescription || batchNotes || "—"}
-                </TableCell>
-                <TableCell className="max-w-64 whitespace-normal">
-                  {line.note || "—"}
-                </TableCell>
-                <TableCell>{line.lotNote || "—"}</TableCell>
-                <TableCell>{line.productionDateNote || "—"}</TableCell>
-              </TableRow>
-            );
-          },
-        )}
+      <DraftItemsTable count={rows.length} editable={editable}>
+        {rows.map(({ line, lotIndex, key }, index) => (
+          <DraftItemRow
+            key={key}
+            draft={draft}
+            line={line}
+            lotIndex={lotIndex}
+            index={index}
+            editable={editable}
+            editing={editing}
+            setEditing={setEditing}
+            onSave={onSave}
+          />
+        ))}
         {rows.length === 0 && (
           <TableRow>
             <TableCell
-              colSpan={lineColumns.length}
+              colSpan={lineColumns.length + Number(editable)}
               className="px-4 py-6 text-center text-muted-foreground"
             >
               Phiếu chưa có dòng hàng.
@@ -318,45 +380,6 @@ function DraftContent({ draft }: { draft: PurchaseGoodsReceiptDraftDetail }) {
       </DraftItemsTable>
     </div>
   );
-}
-
-function getDisplayRows(draft: PurchaseGoodsReceiptDraftDetail) {
-  return draft.lines.flatMap((line) => {
-    const selected = (draft.receiptSelection?.items ?? []).filter(
-      (receipt) => receipt.lineNumber === line.lineNumber,
-    );
-    if (!selected.length)
-      return [
-        {
-          key: String(line.lineNumber),
-          line,
-          allocatedQuantity: null,
-          showLineQuantity: true,
-          lotDescription: "",
-        },
-      ];
-    return selected.map((receipt, index) => {
-      const manufacturerLot = receipt.manufacturerLot?.trim();
-      const quantity = receipt.allocatedQuantity;
-      return {
-        key: `${line.lineNumber}:${receipt.receiptId}`,
-        allocatedQuantity: quantity,
-        showLineQuantity: index === 0,
-        lotDescription: [
-          manufacturerLot ? `Lô NSX${manufacturerLot}` : "",
-          quantity == null ? "" : `SL ${lotQuantityFormatter.format(quantity)}`,
-        ]
-          .filter(Boolean)
-          .join(" - "),
-        line: {
-          ...line,
-          description: receipt.description || line.description,
-          lotNumber: receipt.lotNumber || line.lotNumber,
-          expiryDate: receipt.expiryDate || line.expiryDate,
-        },
-      };
-    });
-  });
 }
 
 function Field({

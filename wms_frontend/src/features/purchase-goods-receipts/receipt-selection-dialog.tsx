@@ -50,11 +50,13 @@ const columns = [
 
 export default function ReceiptSelectionDialog({
   draft,
+  disabled,
   cacheScope,
   onSaved,
   onConflict,
 }: {
   draft: PurchaseGoodsReceiptDraftDetail;
+  disabled?: boolean;
   cacheScope: string;
   onSaved: (selection: PurchaseGoodsReceiptSelection) => void;
   onConflict: () => void;
@@ -70,7 +72,12 @@ export default function ReceiptSelectionDialog({
       }}
     >
       <DialogTrigger asChild>
-        <Button variant="outline" size="sm" className="text-xs">
+        <Button
+          variant="outline"
+          size="sm"
+          className="text-xs"
+          disabled={disabled}
+        >
           <ListChecks className="size-4" aria-hidden="true" /> Chọn hàng
         </Button>
       </DialogTrigger>

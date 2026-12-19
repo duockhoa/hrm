@@ -151,12 +151,14 @@ export class SapB1ServiceLayerClient {
     body: Record<string, unknown>,
     session: SapUserSession,
     etag: string,
+    replaceBatches = false,
   ) {
     await this.sapApi.patch(`Drafts(${docEntry})`, body, {
       ...this.personalRequestOptions(),
       headers: {
         ...this.buildSessionHeaders(session.sessionId, session.routeId),
         'If-Match': etag,
+        ...(replaceBatches && { 'B1S-ReplaceCollectionsOnPatch': 'true' }),
       },
     });
   }
