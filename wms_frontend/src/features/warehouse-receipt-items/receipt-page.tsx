@@ -56,6 +56,7 @@ const columns = [
   "Số lô",
   "SL Chứng từ",
   "SL Thực tế",
+  "SL đã nhập SAP",
   "Đơn vị tính",
   "Hạn dùng",
   "Ảnh PXK",
@@ -92,6 +93,7 @@ function rowValues(receipt: WarehouseReceiptItem) {
     receipt.lot_number,
     formatReceiptQuantity(receipt.quantity),
     formatReceiptQuantity(receipt.actual_quantity),
+    formatReceiptQuantity(receipt.sap_received_quantity ?? null),
     receipt.unit,
     formatExpiryDate(receipt.expiry_date),
     ...(["dispatch_note", "coa"] as const).map((type) => (

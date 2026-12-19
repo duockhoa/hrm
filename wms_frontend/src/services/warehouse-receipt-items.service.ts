@@ -34,6 +34,8 @@ export type WarehouseReceiptItem = {
   item_code: string;
   quantity: string | number | null;
   actual_quantity: string | number | null;
+  allocated_quantity?: string;
+  sap_received_quantity?: string;
   counting_method: ReceiptCountingMethod | null;
   sensory_passed: boolean | null;
   unit: string | null;

@@ -8,6 +8,7 @@ import {
 import { Prisma } from '@prisma/client';
 import { isAxiosError } from 'axios';
 import { PrismaService } from 'src/prisma.service';
+import { getPurchaseReceiptAllocationTotals } from './purchase-receipt-allocation-totals';
 import { RecordListQueryDto } from '../../common/dto/record-list-query.dto';
 import {
   literalContains,
@@ -469,23 +470,9 @@ export class PurchaseGoodsReceiptsService {
     receiptIds: number[],
     exceptDocEntry?: number,
   ) {
-    if (!receiptIds.length) return new Map<number, Prisma.Decimal>();
-    const totals = await db.purchaseGoodsReceiptDraftAllocations.groupBy({
-      by: ['receipt_id'],
-      where: {
-        receipt_id: { in: receiptIds },
-        ...(exceptDocEntry === undefined
-          ? {}
-          : { doc_entry: { not: exceptDocEntry } }),
-      },
-      _sum: { quantity: true },
+    return getPurchaseReceiptAllocationTotals(db, receiptIds, {
+      exceptDocEntry,
     });
-    return new Map(
-      totals.map((row) => [
-        row.receipt_id,
-        row._sum.quantity ?? new Prisma.Decimal(0),
-      ]),
-    );
   }
 
   private linkReceipts(

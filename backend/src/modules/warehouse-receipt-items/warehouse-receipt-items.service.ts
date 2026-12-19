@@ -13,6 +13,7 @@ import { isISO8601 } from 'class-validator';
 import { PrismaService } from 'src/prisma.service';
 import { WarehouseReceiptListQueryDto } from './dto/warehouse-receipt-list-query.dto';
 import { warehouseReceiptFilters } from './warehouse-receipt-filters';
+import { getPurchaseReceiptAllocationTotals } from './purchase-receipt-allocation-totals';
 import {
   literalContains,
   recordPagination,
@@ -115,8 +116,24 @@ export class WarehouseReceiptItemsService {
       orderBy: [{ received_at: 'desc' }, { id: 'desc' }],
     });
     if (!pagination.enabled) return data;
-    const total = await this.prisma.warehouseReceiptItems.count({ where });
-    return { data, total, page: pagination.page, limit: pagination.limit };
+    const [total, postedQuantities] = await Promise.all([
+      this.prisma.warehouseReceiptItems.count({ where }),
+      getPurchaseReceiptAllocationTotals(
+        this.prisma,
+        data.map(({ id }) => id),
+        { postedOnly: true },
+      ),
+    ]);
+    return {
+      data: data.map((receipt) => ({
+        ...receipt,
+        sap_received_quantity:
+          postedQuantities.get(receipt.id)?.toString() ?? '0',
+      })),
+      total,
+      page: pagination.page,
+      limit: pagination.limit,
+    };
   }
 
   async findById(id: number) {
@@ -128,6 +145,38 @@ export class WarehouseReceiptItemsService {
     if (!receipt)
       throw new NotFoundException('Warehouse receipt item not found');
     return receipt;
+  }
+
+  async findDetailById(id: number) {
+    this.validateId(id);
+    const receipt = await this.prisma.warehouseReceiptItems.findUnique({
+      where: { id },
+      include: {
+        ...receiptInclude,
+        purchaseReceiptAllocations: {
+          select: {
+            quantity: true,
+            selection: { select: { sap_state: true } },
+          },
+        },
+      },
+    });
+    if (!receipt)
+      throw new NotFoundException('Warehouse receipt item not found');
+    const { purchaseReceiptAllocations, ...detail } = receipt;
+    let allocatedQuantity = new Prisma.Decimal(0);
+    let sapReceivedQuantity = new Prisma.Decimal(0);
+    for (const allocation of purchaseReceiptAllocations) {
+      allocatedQuantity = allocatedQuantity.plus(allocation.quantity);
+      if (allocation.selection.sap_state === 'posted') {
+        sapReceivedQuantity = sapReceivedQuantity.plus(allocation.quantity);
+      }
+    }
+    return {
+      ...detail,
+      allocated_quantity: allocatedQuantity.toString(),
+      sap_received_quantity: sapReceivedQuantity.toString(),
+    };
   }
 
   async confirmSap(id: number, userId: number) {

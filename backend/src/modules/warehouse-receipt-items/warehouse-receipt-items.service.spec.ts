@@ -26,6 +26,7 @@ describe('WarehouseReceiptItemsService', () => {
     purchaseGoodsReceiptDraftAllocations: {
       aggregate: jest.fn(),
       findFirst: jest.fn(),
+      groupBy: jest.fn(),
     },
     warehouseReceiptItems: {
       findMany: jest.fn(),
@@ -130,16 +131,37 @@ describe('WarehouseReceiptItemsService', () => {
     });
   });
 
-  it('pages and counts the same server search before returning results', async () => {
-    const rows = [{ id: 301 }];
+  it('pages and counts the same search and totals only SAP-posted allocations for that page', async () => {
+    const rows = [{ id: 302 }, { id: 301 }];
     prisma.warehouseReceiptItems.findMany.mockResolvedValue(rows);
-    prisma.warehouseReceiptItems.count.mockResolvedValue(301);
+    prisma.warehouseReceiptItems.count.mockResolvedValue(302);
+    prisma.purchaseGoodsReceiptDraftAllocations.groupBy.mockResolvedValue([
+      { receipt_id: 301, _sum: { quantity: new Prisma.Decimal('12.345') } },
+    ]);
     const result = await service.findAll({
       search: 'Kho_A%',
       page: 2,
       limit: 300,
     });
-    expect(result).toEqual({ data: rows, total: 301, page: 2, limit: 300 });
+    expect(result).toEqual({
+      data: [
+        { id: 302, sap_received_quantity: '0' },
+        { id: 301, sap_received_quantity: '12.345' },
+      ],
+      total: 302,
+      page: 2,
+      limit: 300,
+    });
+    const groupAllocations = prisma.purchaseGoodsReceiptDraftAllocations.groupBy;
+    expect(groupAllocations).toHaveBeenCalledTimes(1);
+    expect(groupAllocations).toHaveBeenCalledWith({
+      by: ['receipt_id'],
+      where: {
+        receipt_id: { in: [302, 301] },
+        selection: { sap_state: 'posted' },
+      },
+      _sum: { quantity: true },
+    });
     const query = prisma.warehouseReceiptItems.findMany.mock.calls[0][0];
     expect(query).toMatchObject({
       skip: 300,
@@ -209,6 +231,9 @@ describe('WarehouseReceiptItemsService', () => {
       prisma.warehouseReceiptItems.findMany.mock.calls[0][0],
     ).not.toHaveProperty('take');
     expect(prisma.warehouseReceiptItems.count).not.toHaveBeenCalled();
+    expect(
+      prisma.purchaseGoodsReceiptDraftAllocations.groupBy,
+    ).not.toHaveBeenCalled();
   });
 
   it('returns an empty final page', async () => {
@@ -220,6 +245,9 @@ describe('WarehouseReceiptItemsService', () => {
       page: 2,
       limit: 300,
     });
+    expect(
+      prisma.purchaseGoodsReceiptDraftAllocations.groupBy,
+    ).not.toHaveBeenCalled();
   });
 
   beforeEach(() => {
@@ -231,6 +259,7 @@ describe('WarehouseReceiptItemsService', () => {
     prisma.purchaseGoodsReceiptDraftAllocations.aggregate.mockResolvedValue({
       _sum: { quantity: null },
     });
+    prisma.purchaseGoodsReceiptDraftAllocations.groupBy.mockResolvedValue([]);
     prisma.items.findFirst.mockResolvedValue({
       item_code: 'NL001',
       unit: 'kg',
@@ -548,6 +577,28 @@ describe('WarehouseReceiptItemsService', () => {
       service.update(1, { lot_number: 'x'.repeat(101) }),
     ).rejects.toThrow(BadRequestException);
     expect(prisma.warehouseReceiptItems.update).not.toHaveBeenCalled();
+  });
+
+  it('returns total allocated quantity and the SAP-posted portion in receipt detail', async () => {
+    prisma.warehouseReceiptItems.findUnique.mockResolvedValue({
+      id: 1,
+      purchaseReceiptAllocations: [
+        {
+          quantity: new Prisma.Decimal('10.125'),
+          selection: { sap_state: 'posted' },
+        },
+        {
+          quantity: new Prisma.Decimal('5.25'),
+          selection: { sap_state: 'posting' },
+        },
+        { quantity: new Prisma.Decimal('2.5'), selection: { sap_state: null } },
+      ],
+    });
+    await expect(service.findDetailById(1)).resolves.toEqual({
+      id: 1,
+      allocated_quantity: '17.875',
+      sap_received_quantity: '10.125',
+    });
   });
 
   it('returns 404 for reads, updates and deletes of missing receipts', async () => {

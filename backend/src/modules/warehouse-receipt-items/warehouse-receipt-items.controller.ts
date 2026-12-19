@@ -36,7 +36,7 @@ export class WarehouseReceiptItemsController {
 
   @Get(':id')
   findById(@Param('id', ParseIntPipe) id: number) {
-    return this.service.findById(id);
+    return this.service.findDetailById(id);
   }
 
   @Post()
