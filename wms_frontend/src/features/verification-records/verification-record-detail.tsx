@@ -501,13 +501,13 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
                         scope="col"
                         className="w-20 text-right whitespace-normal"
                       >
-                        Số lượng kiểm tra
+                        SL kiểm tra
                       </TableHead>
                       <TableHead
                         scope="col"
                         className="w-20 text-right whitespace-normal"
                       >
-                        Số lượng lỗi
+                        SL lỗi
                       </TableHead>
                       <TableHead scope="col" className="w-16 whitespace-normal">
                         Đơn vị tính
