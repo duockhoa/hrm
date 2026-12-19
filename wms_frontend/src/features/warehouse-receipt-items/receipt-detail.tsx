@@ -271,13 +271,6 @@ export default function ReceiptDetail({
         actions={!externalActionsContainer ? actions : undefined}
       />
       <div className="flex flex-wrap items-start justify-center gap-x-3 gap-y-2 border-b border-gray-200 py-3">
-        {access.scope === "all" && (
-          <OpenPurchaseDraftDialog
-            key={data.item_code}
-            itemCode={data.item_code}
-            cacheScope={access.cacheScope}
-          />
-        )}
         <button
           type="button"
           onClick={() => setDraftOpen(true)}
@@ -309,31 +302,40 @@ export default function ReceiptDetail({
             {labelSaving ? "Đang tạo..." : "Tạo Nhãn BT"}
           </span>
         </button>
-        <button
-          type="button"
-          role="checkbox"
-          aria-checked={Boolean(data.sapConfirmation)}
-          aria-label="nhập SAP"
-          disabled={sapSaving || Boolean(data.sapConfirmation)}
-          onClick={() => {
-            setSapError("");
-            setSapConfirmOpen(true);
-          }}
-          className="inline-flex cursor-pointer flex-col items-center p-0.5 disabled:cursor-default md:p-1"
-        >
-          <span
-            className={`flex h-9 w-9 items-center justify-center rounded-full text-white md:h-10 md:w-10 ${data.sapConfirmation ? "bg-green-600" : "bg-blue-500 hover:bg-blue-600"}`}
+        <div className="flex items-start gap-3">
+          <button
+            type="button"
+            role="checkbox"
+            aria-checked={Boolean(data.sapConfirmation)}
+            aria-label="nhập SAP"
+            disabled={sapSaving || Boolean(data.sapConfirmation)}
+            onClick={() => {
+              setSapError("");
+              setSapConfirmOpen(true);
+            }}
+            className="inline-flex cursor-pointer flex-col items-center p-0.5 disabled:cursor-default md:p-1"
           >
-            {sapSaving ? (
-              <Loader2 className="size-5 animate-spin" />
-            ) : (
-              <Check className="size-5" />
-            )}
-          </span>
-          <span className="mt-1 w-[90px] text-center text-[12px] font-semibold leading-tight text-gray-700 md:text-[14px]">
-            {sapSaving ? "Đang lưu..." : "nhập SAP"}
-          </span>
-        </button>
+            <span
+              className={`flex h-9 w-9 items-center justify-center rounded-full text-white md:h-10 md:w-10 ${data.sapConfirmation ? "bg-green-600" : "bg-blue-500 hover:bg-blue-600"}`}
+            >
+              {sapSaving ? (
+                <Loader2 className="size-5 animate-spin" />
+              ) : (
+                <Check className="size-5" />
+              )}
+            </span>
+            <span className="mt-1 w-[90px] text-center text-[12px] font-semibold leading-tight text-gray-700 md:text-[14px]">
+              {sapSaving ? "Đang lưu..." : "nhập SAP"}
+            </span>
+          </button>
+          {access.scope === "all" && (
+            <OpenPurchaseDraftDialog
+              key={data.item_code}
+              itemCode={data.item_code}
+              cacheScope={access.cacheScope}
+            />
+          )}
+        </div>
         <Dialog open={verificationOpen} onOpenChange={setVerificationOpen}>
           <DialogTrigger asChild>
             <button

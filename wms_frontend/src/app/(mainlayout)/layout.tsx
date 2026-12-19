@@ -89,7 +89,8 @@ export default function MainLayout({
   children: React.ReactNode;
 }>) {
   const pathname = usePathname();
-  const isConnectionHistoryPage = pathname === "/connection-history";
+  const isReceiptPage = pathname === "/home" || pathname.startsWith("/home/");
+  const hasInternalScroll = isReceiptPage || pathname === "/connection-history";
   const { isOpen, toggleSidebar } = useSidebarStore();
   const isMobile = useMobile();
   useEffect(() => {
@@ -100,12 +101,14 @@ export default function MainLayout({
 
   return (
     <ApplicationAccessGuard>
-      <div className="flex h-dvh flex-col overflow-hidden">
+      <div
+        className={`flex h-dvh flex-col overflow-hidden ${isReceiptPage ? "fixed inset-0" : ""}`}
+      >
         <Header />
         <div className="flex min-h-0 flex-1 overflow-hidden">
           <Sidebar isOpen={isOpen} data={menuItems} isMobile={isMobile} />
           <div
-            className={`min-h-0 min-w-0 flex-1 bg-blue-50 p-2 ${isConnectionHistoryPage ? "overflow-hidden" : "overflow-auto"}`}
+            className={`min-h-0 min-w-0 flex-1 bg-blue-50 p-2 ${hasInternalScroll ? "overflow-hidden" : "overflow-auto"}`}
           >
             {children}
           </div>

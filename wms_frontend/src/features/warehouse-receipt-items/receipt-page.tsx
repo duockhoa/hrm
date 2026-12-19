@@ -315,7 +315,7 @@ export default function ReceiptPage({
       </WarehouseListHeader>
       <div
         ref={containerRef}
-        className="min-h-0 flex-1 overflow-x-auto overflow-y-auto"
+        className="relative min-h-0 flex-1 overflow-auto overscroll-contain"
       >
         {!showSkeleton && error && data.length === 0 ? (
           <div
