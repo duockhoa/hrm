@@ -87,13 +87,39 @@ function ReceiptStatus({
 }
 
 function rowValues(receipt: WarehouseReceiptItem) {
+  const sapQuantity = formatReceiptQuantity(receipt.sap_received_quantity ?? null);
+  const difference =
+    receipt.sap_received_quantity != null && receipt.quantity != null
+      ? Number(receipt.sap_received_quantity) - Number(receipt.quantity)
+      : null;
+  const sapQuantityStatus =
+    difference === 0
+      ? { label: "Bằng số lượng chứng từ", color: "bg-green-600" }
+      : difference != null && difference < 0
+        ? { label: "Chưa đủ số lượng chứng từ", color: "bg-amber-500" }
+        : null;
   return [
     receipt.item_code,
     receipt.item?.item_name,
     receipt.lot_number,
     formatReceiptQuantity(receipt.quantity),
     formatReceiptQuantity(receipt.actual_quantity),
-    formatReceiptQuantity(receipt.sap_received_quantity ?? null),
+    sapQuantityStatus ? (
+      <span
+        key="sap-quantity"
+        className="inline-flex items-center gap-1.5"
+        title={sapQuantityStatus.label}
+      >
+        <span
+          aria-hidden="true"
+          className={`size-2 shrink-0 rounded-full ${sapQuantityStatus.color}`}
+        />
+        {sapQuantity}
+        <span className="sr-only">{sapQuantityStatus.label}</span>
+      </span>
+    ) : (
+      sapQuantity
+    ),
     receipt.unit,
     formatExpiryDate(receipt.expiry_date),
     ...(["dispatch_note", "coa"] as const).map((type) => (

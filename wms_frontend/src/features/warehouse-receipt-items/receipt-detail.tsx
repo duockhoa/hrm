@@ -197,17 +197,6 @@ export default function ReceiptDetail({
       </Button>
     </>
   );
-  const sapQuantityDifference =
-    data.sap_received_quantity != null &&
-    data.quantity != null
-      ? Number(data.sap_received_quantity) - Number(data.quantity)
-      : null;
-  const sapQuantityStatus =
-    sapQuantityDifference === 0
-      ? { label: "Bằng số lượng chứng từ", color: "bg-green-600" }
-      : sapQuantityDifference != null && sapQuantityDifference < 0
-        ? { label: "Chưa đủ số lượng chứng từ", color: "bg-amber-500" }
-        : null;
   const fields: [string, ReactNode][] = [
     [
       "Mã hàng",
@@ -241,21 +230,7 @@ export default function ReceiptDetail({
     ["SL đã phân bổ", formatReceiptQuantity(data.allocated_quantity ?? null)],
     [
       "SL đã nhập SAP",
-      sapQuantityStatus ? (
-        <span
-          className="inline-flex items-center gap-1.5"
-          title={sapQuantityStatus.label}
-        >
-          {formatReceiptQuantity(data.sap_received_quantity ?? null)}
-          <span
-            aria-hidden="true"
-            className={`size-2 rounded-full ${sapQuantityStatus.color}`}
-          />
-          <span className="sr-only">{sapQuantityStatus.label}</span>
-        </span>
-      ) : (
-        formatReceiptQuantity(data.sap_received_quantity ?? null)
-      ),
+      formatReceiptQuantity(data.sap_received_quantity ?? null),
     ],
     ["Đơn vị tính", data.unit],
     [
