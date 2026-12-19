@@ -150,14 +150,13 @@ export default function MixingRecordParameterImageCell({
           <Button
             type="button"
             variant="ghost"
-            size="sm"
+            size="icon-sm"
             className="text-blue-700 hover:bg-blue-50"
             onClick={() => setSelectedImagePath(images[0].path)}
-            title={`Xem ảnh (${images.length})`}
-            aria-label={`Xem ${images.length} ảnh kết quả ${parameter.parameter_name}`}
+            title="Xem ảnh"
+            aria-label={`Xem ảnh kết quả ${parameter.parameter_name}`}
           >
             <Eye className="size-4" />
-            <span>{images.length}</span>
           </Button>
         ) : readOnly ? (
           <span className="text-sm text-slate-400">—</span>
