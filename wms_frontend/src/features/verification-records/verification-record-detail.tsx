@@ -4,6 +4,7 @@ import {
   Check,
   ChevronRight,
   Download,
+  Ellipsis,
   Loader2,
   Pencil,
   Plus,
@@ -21,6 +22,12 @@ import EditHistoryButton from "@/features/edit-history/edit-history-button";
 import { VERIFICATION_HISTORY_FIELDS } from "@/features/edit-history/warehouse-history-fields";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogTrigger } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -491,7 +498,7 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
                 <Table
                   aria-labelledby="verification-defects-heading"
                   className={
-                    canEdit ? "min-w-[800px] table-fixed" : "min-w-[724px] table-fixed"
+                    canEdit ? "min-w-[764px] table-fixed" : "min-w-[724px] table-fixed"
                   }
                 >
                   <TableHeader>
@@ -525,7 +532,7 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
                         Ảnh minh chứng
                       </TableHead>
                       {canEdit && (
-                        <TableHead scope="col" className="w-[76px]">
+                        <TableHead scope="col" className="w-10">
                           <span className="sr-only">Thao tác</span>
                         </TableHead>
                       )}
@@ -547,7 +554,7 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
                       const images = verificationImageGallery(id, defect);
                       return (
                         <TableRow key={defect.id}>
-                          <TableCell className="align-top font-medium whitespace-pre-wrap wrap-anywhere">
+                          <TableCell className="align-top whitespace-pre-wrap wrap-anywhere">
                             {defect.defect_description}
                           </TableCell>
                           <TableCell className="text-right align-top whitespace-normal wrap-anywhere tabular-nums">
@@ -593,27 +600,34 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
                           </TableCell>
                           {canEdit && (
                             <TableCell className="px-1 text-right align-top">
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon-sm"
-                                aria-label={`Sửa lỗi ${defect.defect_description}`}
-                                title="Sửa chi tiết lỗi"
-                                onClick={() => setAction({ type: "edit", defect })}
-                              >
-                                <Pencil className="size-4" />
-                              </Button>
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon-sm"
-                                className="text-red-600"
-                                aria-label={`Xóa lỗi ${defect.defect_description}`}
-                                title="Xóa chi tiết lỗi"
-                                onClick={() => setAction({ type: "delete", defect })}
-                              >
-                                <Trash2 className="size-4" />
-                              </Button>
+                              <DropdownMenu modal={false}>
+                                <DropdownMenuTrigger asChild>
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    aria-label={`Thao tác lỗi ${defect.defect_description}`}
+                                    title="Thao tác chi tiết lỗi"
+                                  >
+                                    <Ellipsis aria-hidden="true" />
+                                  </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end">
+                                  <DropdownMenuItem
+                                    onSelect={() => setAction({ type: "edit", defect })}
+                                  >
+                                    <Pencil aria-hidden="true" />
+                                    Sửa
+                                  </DropdownMenuItem>
+                                  <DropdownMenuItem
+                                    variant="destructive"
+                                    onSelect={() => setAction({ type: "delete", defect })}
+                                  >
+                                    <Trash2 aria-hidden="true" />
+                                    Xóa
+                                  </DropdownMenuItem>
+                                </DropdownMenuContent>
+                              </DropdownMenu>
                             </TableCell>
                           )}
                         </TableRow>
