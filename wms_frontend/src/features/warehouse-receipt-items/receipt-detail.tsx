@@ -41,6 +41,7 @@ import ReceiptForm, { receiptError } from "./receipt-form";
 import { RECEIPT_ATTACHMENT_GROUPS } from "./receipt-attachments";
 import { ReceiptImageGallery } from "./receipt-image-picker";
 import ReceiptSamplingDraftForm from "./receipt-sampling-draft-form";
+import OpenPurchaseDraftDialog from "./open-purchase-draft-dialog";
 import {
   formatExpiryDate,
   formatReceiptDateTime,
@@ -265,6 +266,13 @@ export default function ReceiptDetail({
         actions={!externalActionsContainer ? actions : undefined}
       />
       <div className="flex flex-wrap items-start justify-center gap-x-3 gap-y-2 border-b border-gray-200 py-3">
+        {access.scope === "all" && (
+          <OpenPurchaseDraftDialog
+            key={data.item_code}
+            itemCode={data.item_code}
+            cacheScope={access.cacheScope}
+          />
+        )}
         <button
           type="button"
           onClick={() => setDraftOpen(true)}

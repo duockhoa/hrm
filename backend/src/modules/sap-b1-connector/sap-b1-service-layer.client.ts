@@ -99,11 +99,19 @@ export class SapB1ServiceLayerClient {
     return this.get<T>(`ProductionOrders(${id})`);
   }
 
-  async getPurchaseGoodsReceiptDrafts() {
+  async getPurchaseGoodsReceiptDrafts(itemCode?: string) {
     const drafts = await this.fetchAllPages<SapPurchaseGoodsReceiptDraft>(
       SAP_PURCHASE_GOODS_RECEIPT_DRAFTS_QUERY,
     );
-    return drafts.map(toPurchaseGoodsReceiptDraftSummary);
+    return drafts
+      .filter(
+        (draft) =>
+          !itemCode ||
+          draft.DocumentLines?.some(
+            (line) => line.ItemCode?.trim().toUpperCase() === itemCode,
+          ),
+      )
+      .map(toPurchaseGoodsReceiptDraftSummary);
   }
 
   async getPurchaseGoodsReceiptDraft(

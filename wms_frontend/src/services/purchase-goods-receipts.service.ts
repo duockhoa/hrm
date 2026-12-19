@@ -142,6 +142,12 @@ export const purchaseSap = {
 export const purchaseGoodsReceiptsService = {
   list: async () =>
     (await axiosClient.get<PurchaseGoodsReceiptDraft[]>(draftsUrl)).data,
+  listByItemCode: async (itemCode: string) =>
+    (
+      await axiosClient.get<PurchaseGoodsReceiptDraft[]>(draftsUrl, {
+        params: { itemCode },
+      })
+    ).data,
   detail: async (docEntry: number) =>
     (
       await axiosClient.get<PurchaseGoodsReceiptDraftDetail>(

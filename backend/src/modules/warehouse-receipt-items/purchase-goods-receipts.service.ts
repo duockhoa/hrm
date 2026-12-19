@@ -87,9 +87,9 @@ export class PurchaseGoodsReceiptsService {
     private readonly prisma: PrismaService,
   ) {}
 
-  async list() {
+  async list(itemCode?: string) {
     try {
-      const drafts = await this.sap.getPurchaseGoodsReceiptDrafts();
+      const drafts = await this.sap.getPurchaseGoodsReceiptDrafts(itemCode);
       const active =
         await this.prisma.purchaseGoodsReceiptDraftSelections.findMany({
           where: {
@@ -108,6 +108,13 @@ export class PurchaseGoodsReceiptsService {
         ...active.flatMap((row) => {
           if (row.sap_state === 'posted') return [];
           const draft = row.sap_snapshot as unknown as Draft;
+          if (
+            itemCode &&
+            !draft.lines.some(
+              (line) => line.itemCode?.trim().toUpperCase() === itemCode,
+            )
+          )
+            return [];
           return [
             {
               docEntry: draft.docEntry,

@@ -145,6 +145,26 @@ describe('SAP Service Layer pagination', () => {
     expect(get.mock.calls[1][0]).toBe('https://sap.test/b1s/v2/Drafts?$skip=1');
   });
 
+  it('matches the exact item code on any line of a receipt draft', async () => {
+    process.env.SAP_SERVICE_LAYER_URL = 'https://sap.test/b1s/v2/';
+    get.mockResolvedValue({
+      data: {
+        value: [
+          { DocEntry: 1, DocumentLines: [{ ItemCode: 'NL0010' }] },
+          {
+            DocEntry: 2,
+            DocumentLines: [{ ItemCode: 'OTHER' }, { ItemCode: ' nl001 ' }],
+          },
+          { DocEntry: 3, DocumentLines: [] },
+        ],
+      },
+    });
+
+    await expect(
+      new SapB1ServiceLayerClient().getPurchaseGoodsReceiptDrafts('NL001'),
+    ).resolves.toMatchObject([{ docEntry: 2 }]);
+  });
+
   it('loads a receipt draft by DocEntry and rejects other draft object types', async () => {
     process.env.SAP_SERVICE_LAYER_URL = 'https://sap.test/b1s/v2/';
     get

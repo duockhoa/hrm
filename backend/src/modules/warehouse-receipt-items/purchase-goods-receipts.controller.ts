@@ -1,5 +1,6 @@
 import {
   Body,
+  BadRequestException,
   Controller,
   Get,
   Param,
@@ -28,8 +29,13 @@ export class PurchaseGoodsReceiptsController {
   constructor(private readonly service: PurchaseGoodsReceiptsService) {}
 
   @Get()
-  list() {
-    return this.service.list();
+  list(@Query('itemCode') itemCode?: string) {
+    if (
+      itemCode !== undefined &&
+      (typeof itemCode !== 'string' || !itemCode.trim())
+    )
+      throw new BadRequestException('Mã hàng không hợp lệ.');
+    return this.service.list(itemCode?.trim().toUpperCase());
   }
 
   @Get(':docEntry')
