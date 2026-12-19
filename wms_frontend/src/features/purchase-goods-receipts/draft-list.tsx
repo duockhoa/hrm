@@ -182,6 +182,13 @@ function DraftTable({
                       <div className="text-xs text-muted-foreground">
                         SAP #{draft.docEntry}
                       </div>
+                      {draft.sapState && (
+                        <div className="text-xs text-amber-700">
+                          {draft.sapState === "patching"
+                            ? "Đang cập nhật lô"
+                            : "Chờ đối soát SAP"}
+                        </div>
+                      )}
                     </TableCell>
                     <TableCell className="border-r px-3">
                       {draft.supplierCode || "—"}

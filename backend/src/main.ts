@@ -24,6 +24,9 @@ const sapReceiptOrigins = new Set(
 const corsOptions: CorsOptionsDelegate<Request> = (request, callback) => {
   const path = request.path.replace(/\/$/, '');
   const credentialed =
+    /^\/purchase-goods-receipts\/drafts\/(sap-session|\d+\/sap-(preview|post|reconcile))$/.test(
+      path,
+    ) ||
     path === '/production-orders/finished-product-summaries/sap-session' ||
     (/^\/production-orders\/finished-product-summaries\/\d+\/sap-production-receipts$/.test(
       path,

@@ -208,7 +208,7 @@ describe(PurchaseGoodsReceiptsService.name, () => {
       service.saveReceiptItems(draft.docEntry, { revision: 1, items: [] }),
     ).rejects.toBeInstanceOf(ConflictException);
     expect(selections.updateMany).toHaveBeenCalledWith({
-      where: { doc_entry: draft.docEntry, revision: 1 },
+      where: { doc_entry: draft.docEntry, revision: 1, sap_state: null },
       data: { revision: 2, items: [] },
     });
   });

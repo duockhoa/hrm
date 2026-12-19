@@ -25,6 +25,7 @@ import type { ReactNode } from "react";
 import useSWR from "swr";
 import { DraftLoadError } from "./draft-presentation";
 import ReceiptSelectionDialog from "./receipt-selection-dialog";
+import PurchaseSapDialog from "./purchase-sap-dialog";
 
 const lineColumns = [
   "STT",
@@ -54,6 +55,9 @@ export default function PurchaseGoodsReceiptDetail({
 }) {
   const access = useWarehouseReceiptAccess();
   const canRead = access.scope === "all";
+  const canPost = access.permissions?.permissionKeys.includes(
+    "purchase-goods-receipts.post-sap",
+  );
   const {
     data: draft,
     error,
@@ -75,18 +79,30 @@ export default function PurchaseGoodsReceiptDetail({
         canRead &&
         !error &&
         draft?.documentStatus === "bost_Open" && (
-          <ReceiptSelectionDialog
-            key={docEntry}
-            draft={draft}
-            cacheScope={access.cacheScope}
-            onSaved={(receiptSelection) => {
-              void mutate(
-                (current) => ({ ...(current ?? draft), receiptSelection }),
-                { revalidate: false },
-              );
-            }}
-            onConflict={() => void mutate().catch(() => {})}
-          />
+          <>
+            {!draft.sapState && (
+              <ReceiptSelectionDialog
+                key={docEntry}
+                draft={draft}
+                cacheScope={access.cacheScope}
+                onSaved={(receiptSelection) => {
+                  void mutate(
+                    (current) => ({ ...(current ?? draft), receiptSelection }),
+                    { revalidate: false },
+                  );
+                }}
+                onConflict={() => void mutate().catch(() => {})}
+              />
+            )}
+            {canPost && draft.sapState !== "posted" && (
+              <PurchaseSapDialog
+                key={`sap-${docEntry}`}
+                draft={draft}
+                cacheScope={access.cacheScope}
+                refresh={() => void mutate().catch(() => {})}
+              />
+            )}
+          </>
         )
       }
     >
@@ -106,7 +122,23 @@ export default function PurchaseGoodsReceiptDetail({
           retry={missing ? undefined : () => void mutate().catch(() => {})}
         />
       ) : (
-        draft && <DraftContent draft={draft} />
+        draft && (
+          <>
+            {draft.sapState && (
+              <div
+                role="status"
+                className="mx-4 mt-2 rounded-md border bg-muted p-3 text-sm"
+              >
+                {draft.sapState === "posted"
+                  ? `Đã nhập kho trên SAP · Phiếu #${draft.sapDocNum} · DocEntry ${draft.sapDocEntry}`
+                  : draft.sapState === "patching"
+                    ? "Đang cập nhật lô trên phiếu nháp SAP."
+                    : "Chờ đối soát phiếu nhập kho SAP. Phân bổ đã được khóa."}
+              </div>
+            )}
+            <DraftContent draft={draft} />
+          </>
+        )
       )}
     </WarehouseDetailPanel>
   );

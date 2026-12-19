@@ -61,7 +61,7 @@ function toReceiptItem(receipt: Receipt) {
   };
 }
 
-function unitKey(unit: string | null) {
+export function unitKey(unit: string | null) {
   const key = unit
     ?.trim()
     .normalize('NFD')
@@ -89,7 +89,38 @@ export class PurchaseGoodsReceiptsService {
 
   async list() {
     try {
-      return await this.sap.getPurchaseGoodsReceiptDrafts();
+      const drafts = await this.sap.getPurchaseGoodsReceiptDrafts();
+      const active =
+        await this.prisma.purchaseGoodsReceiptDraftSelections.findMany({
+          where: {
+            OR: [
+              { sap_state: { in: ['patching', 'posting'] } },
+              {
+                sap_state: 'posted',
+                doc_entry: { in: drafts.map((d) => d.docEntry) },
+              },
+            ],
+          },
+          select: { doc_entry: true, sap_state: true, sap_snapshot: true },
+        });
+      const locked = new Set(active.map((row) => row.doc_entry));
+      return [
+        ...active.flatMap((row) => {
+          if (row.sap_state === 'posted') return [];
+          const draft = row.sap_snapshot as unknown as Draft;
+          return [
+            {
+              docEntry: draft.docEntry,
+              docNum: draft.docNum,
+              supplierCode: draft.supplierCode,
+              supplierName: draft.supplierName,
+              purchaseRequestCode: draft.purchaseRequestCode,
+              sapState: row.sap_state,
+            },
+          ];
+        }),
+        ...drafts.filter((draft) => !locked.has(draft.docEntry)),
+      ];
     } catch {
       throw new BadGatewayException(
         'Không thể tải danh sách phiếu nháp từ SAP.',
@@ -98,16 +129,40 @@ export class PurchaseGoodsReceiptsService {
   }
 
   async detail(docEntry: number) {
-    const draft = await this.readDraft(docEntry);
+    this.validateEntry(docEntry);
     const selection =
       await this.prisma.purchaseGoodsReceiptDraftSelections.findUnique({
         where: { doc_entry: docEntry },
-        include: {
-          allocations: {
-            orderBy: [{ line_number: 'asc' }, { receipt_id: 'asc' }],
-          },
-        },
       });
+    if (selection?.sap_state && selection.sap_snapshot) {
+      return {
+        ...(selection.sap_snapshot as unknown as Draft),
+        sapState: selection.sap_state,
+        sapDocEntry: selection.sap_doc_entry,
+        sapDocNum: selection.sap_doc_num,
+      };
+    }
+    return this.withSelection(
+      await this.readDraft(docEntry),
+      this.prisma,
+      false,
+    );
+  }
+
+  async withSelection(
+    draft: Draft,
+    db: Prisma.TransactionClient = this.prisma,
+    requireComplete = true,
+  ) {
+    const docEntry = draft.docEntry;
+    const selection = await db.purchaseGoodsReceiptDraftSelections.findUnique({
+      where: { doc_entry: docEntry },
+      include: {
+        allocations: {
+          orderBy: [{ line_number: 'asc' }, { receipt_id: 'asc' }],
+        },
+      },
+    });
     const saved = selection?.items;
     const legacyItems = Array.isArray(saved)
       ? saved.flatMap((item) =>
@@ -130,15 +185,20 @@ export class PurchaseGoodsReceiptsService {
           lineNumber: row.line_number,
         }))
       : legacyItems;
+    const linked = this.linkReceipts(
+      draft,
+      items,
+      await this.findSelectedReceipts(draft, items, db),
+    );
+    if (requireComplete && linked.length !== items.length)
+      throw new ConflictException(
+        'Có lô đã phân bổ không còn khớp với phiếu SAP. Hãy chọn hàng lại.',
+      );
     return {
       ...draft,
       receiptSelection: {
         revision: selection?.revision ?? 0,
-        items: this.linkReceipts(
-          draft,
-          items,
-          await this.findSelectedReceipts(draft, items),
-        ).map((item) => ({
+        items: linked.map((item) => ({
           ...item,
           allocatedQuantity: quantities.get(item.receiptId) ?? null,
         })),
@@ -215,7 +275,11 @@ export class PurchaseGoodsReceiptsService {
                 skipDuplicates: true,
               })
             : await tx.purchaseGoodsReceiptDraftSelections.updateMany({
-                where: { doc_entry: docEntry, revision: dto.revision },
+                where: {
+                  doc_entry: docEntry,
+                  revision: dto.revision,
+                  sap_state: null,
+                },
                 data,
               });
         if (!result.count)
@@ -335,7 +399,7 @@ export class PurchaseGoodsReceiptsService {
     );
   }
 
-  private async readDraft(docEntry: number) {
+  private validateEntry(docEntry: number) {
     if (
       !Number.isSafeInteger(docEntry) ||
       docEntry <= 0 ||
@@ -343,6 +407,10 @@ export class PurchaseGoodsReceiptsService {
     ) {
       throw new BadRequestException('DocEntry không hợp lệ.');
     }
+  }
+
+  private async readDraft(docEntry: number) {
+    this.validateEntry(docEntry);
     const draft = await this.sap
       .getPurchaseGoodsReceiptDraft(docEntry)
       .catch((error: unknown) => {

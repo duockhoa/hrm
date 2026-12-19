@@ -8,6 +8,14 @@ export const SAP_PURCHASE_GOODS_RECEIPT_DRAFTS_QUERY =
 
 type SapPurchaseGoodsReceiptDraftLine = {
   LineNum: number;
+  BaseType: number;
+  BaseEntry: number | null;
+  BaseLine: number | null;
+  InventoryQuantity: number;
+  UnitPrice: number;
+  VatGroup: string | null;
+  U_DGL: string | null;
+  DocumentLinesBinAllocations?: unknown[];
   ItemCode: string | null;
   ItemDescription: string | null;
   Quantity: number | null;
@@ -22,6 +30,7 @@ type SapPurchaseGoodsReceiptDraftLine = {
   U_GC5: string | null;
   U_TGTX: number | null;
   BatchNumbers?: Array<{
+    Quantity: number;
     BatchNumber: string | null;
     ExpiryDate: string | null;
     Notes: string | null;
@@ -29,6 +38,10 @@ type SapPurchaseGoodsReceiptDraftLine = {
 };
 
 export type SapPurchaseGoodsReceiptDraft = {
+  '@odata.etag'?: string;
+  AuthorizationStatus: string;
+  Cancelled: string;
+  Reference2: string | null;
   DocEntry: number;
   DocNum: number;
   DocObjectCode?: string;
@@ -77,6 +90,10 @@ export function toPurchaseGoodsReceiptDraftDetail(
 ) {
   return {
     ...toPurchaseGoodsReceiptDraftSummary(draft),
+    etag: draft['@odata.etag'],
+    authorization: draft.AuthorizationStatus,
+    cancelled: draft.Cancelled,
+    reference: draft.Reference2,
     documentDate: draft.TaxDate,
     note: draft.Comments,
     journalMemo: draft.JournalMemo,
@@ -84,6 +101,14 @@ export function toPurchaseGoodsReceiptDraftDetail(
     foreignVat: draft.VatSumFc,
     lines: (draft.DocumentLines ?? []).map((line) => ({
       lineNumber: line.LineNum,
+      baseType: line.BaseType,
+      baseEntry: line.BaseEntry,
+      baseLine: line.BaseLine,
+      inventoryQuantity: line.InventoryQuantity,
+      price: line.UnitPrice,
+      vatGroup: line.VatGroup,
+      lotDescription: line.U_DGL,
+      hasBins: Boolean(line.DocumentLinesBinAllocations?.length),
       itemCode: line.ItemCode,
       description: line.ItemDescription,
       quantity: line.Quantity,
@@ -98,6 +123,7 @@ export function toPurchaseGoodsReceiptDraftDetail(
       issueValue: line.U_TGTX,
       batches: (line.BatchNumbers ?? []).map((batch) => ({
         number: batch.BatchNumber,
+        quantity: batch.Quantity,
         expiryDate: batch.ExpiryDate,
         note: batch.Notes,
       })),

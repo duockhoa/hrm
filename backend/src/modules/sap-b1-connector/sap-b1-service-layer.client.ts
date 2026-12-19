@@ -106,9 +106,13 @@ export class SapB1ServiceLayerClient {
     return drafts.map(toPurchaseGoodsReceiptDraftSummary);
   }
 
-  async getPurchaseGoodsReceiptDraft(docEntry: number) {
+  async getPurchaseGoodsReceiptDraft(
+    docEntry: number,
+    session?: SapUserSession,
+  ) {
     const draft = await this.get<SapPurchaseGoodsReceiptDraft>(
       `Drafts(${docEntry})`,
+      session,
     );
     if (
       draft.DocEntry !== docEntry ||
@@ -117,6 +121,61 @@ export class SapB1ServiceLayerClient {
       return null;
     }
     return toPurchaseGoodsReceiptDraftDetail(draft);
+  }
+
+  async getReceiptBatch(item: string, lot: string, session: SapUserSession) {
+    const literal = (value: string) =>
+      encodeURIComponent(value.replaceAll("'", "''"));
+    const batches = await this.fetchAllPages<{
+      Batch: string;
+      ExpirationDate: string | null;
+    }>(
+      'BatchNumberDetails?$select=Batch,ExpirationDate&$filter=' +
+        `ItemCode eq '${literal(item)}' and Batch eq '${literal(lot)}'`,
+      session,
+    );
+    if (batches.length > 1) throw new Error('Ambiguous SAP batch');
+    return batches[0] ?? null;
+  }
+
+  async patchPurchaseDraft(
+    docEntry: number,
+    body: Record<string, unknown>,
+    session: SapUserSession,
+    etag: string,
+  ) {
+    await this.sapApi.patch(`Drafts(${docEntry})`, body, {
+      ...this.personalRequestOptions(),
+      headers: {
+        ...this.buildSessionHeaders(session.sessionId, session.routeId),
+        'If-Match': etag,
+      },
+    });
+  }
+
+  convertPurchaseDraft(docEntry: number, session: SapUserSession) {
+    return this.post<void>(
+      'DraftsService_SaveDraftToDocument',
+      {
+        Document: { DocEntry: docEntry },
+      },
+      session,
+    );
+  }
+
+  async findPurchaseReceiptEntries(reference: string, session: SapUserSession) {
+    return this.fetchAllPages<{ DocEntry: number }>(
+      `PurchaseDeliveryNotes?$select=DocEntry&$filter=Reference2 eq '${reference}'&$top=2`,
+      session,
+    );
+  }
+
+  async getPurchaseReceipt(entry: number, session: SapUserSession) {
+    const document = await this.get<SapPurchaseGoodsReceiptDraft>(
+      `PurchaseDeliveryNotes(${entry})`,
+      session,
+    );
+    return toPurchaseGoodsReceiptDraftDetail(document);
   }
 
   async resolveProductionOrderEntry(
@@ -283,13 +342,13 @@ export class SapB1ServiceLayerClient {
     let nextEndpoint: string | null = endpoint;
 
     while (nextEndpoint) {
-      const data = await this.get<SapPagedResponse<T>>(nextEndpoint, session);
+      const data: SapPagedResponse<T> = await this.get(nextEndpoint, session);
       results.push(...(data.value ?? []));
       const nextLink = data['@odata.nextLink'] ?? data['odata.nextLink'];
       if (!nextLink) break;
 
       const currentUrl = new URL(this.sapApi.getUri({ url: nextEndpoint }));
-      const nextUrl = new URL(nextLink, currentUrl);
+      const nextUrl: URL = new URL(nextLink, currentUrl);
       if (nextUrl.origin !== currentUrl.origin) {
         throw new Error('SAP pagination returned a link to a different origin');
       }

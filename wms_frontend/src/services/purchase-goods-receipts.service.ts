@@ -4,6 +4,9 @@ const draftsUrl = "/purchase-goods-receipts/drafts";
 export const purchaseGoodsReceiptsPath = "/purchase-goods-receipts";
 
 export type PurchaseGoodsReceiptDraft = {
+  sapState?: "patching" | "posting" | "posted";
+  sapDocEntry?: number;
+  sapDocNum?: number;
   docEntry: number;
   docNum: number;
   supplierCode: string | null;
@@ -74,6 +77,67 @@ export type PurchaseGoodsReceiptSelection = {
 
 export const purchaseGoodsReceiptItemsUrl = (docEntry: number) =>
   `${draftsUrl}/${docEntry}/receipt-items`;
+
+export type PurchasePreview = {
+  token: string;
+  revision: number;
+  docNum: number;
+  supplierCode: string;
+  postingDate: string;
+  lines: {
+    lineNumber: number;
+    itemCode: string;
+    baseEntry: number | null;
+    warehouse: string;
+    unit: string;
+    tracked: boolean;
+    batches: {
+      number: string;
+      allocated: number;
+      quantity: number;
+      existing: boolean;
+      expiryDate: string | null;
+    }[];
+  }[];
+};
+
+type SapSession = { active: boolean; username?: string };
+const credentials = { withCredentials: true };
+const sessionUrl = `${draftsUrl}/sap-session`;
+
+export const purchaseSap = {
+  session: async () =>
+    (await axiosClient.get<SapSession>(sessionUrl, credentials)).data,
+  login: async (username: string, password: string) =>
+    (
+      await axiosClient.post<SapSession>(
+        sessionUrl,
+        { username, password },
+        credentials,
+      )
+    ).data,
+  preview: async (entry: number) =>
+    (
+      await axiosClient.post<PurchasePreview>(
+        `${draftsUrl}/${entry}/sap-preview`,
+        {},
+        credentials,
+      )
+    ).data,
+  submit: async (entry: number, token?: string) =>
+    (
+      await axiosClient.post<{
+        state: "patching" | "posting" | "posted" | "reset";
+        reference?: string;
+        docNum?: number;
+        docEntry?: number;
+      }>(
+        `${draftsUrl}/${entry}/sap-${token ? "post" : "reconcile"}`,
+        token ? { token } : {},
+        credentials,
+      )
+    ).data,
+};
 
 export const purchaseGoodsReceiptsService = {
   list: async () =>

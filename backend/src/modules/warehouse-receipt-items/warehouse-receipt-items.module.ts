@@ -15,6 +15,8 @@ import { FinishedProductSamplingDraftsController } from './finished-product-samp
 import { SapB1ConnectorModule } from '../sap-b1-connector/sap-b1-connector.module';
 import { PurchaseGoodsReceiptsController } from './purchase-goods-receipts.controller';
 import { PurchaseGoodsReceiptsService } from './purchase-goods-receipts.service';
+import { PurchaseSapPostingController } from './purchase-sap-posting.controller';
+import { PurchaseSapPostingService } from './purchase-sap-posting.service';
 
 @Module({
   imports: [
@@ -24,6 +26,7 @@ import { PurchaseGoodsReceiptsService } from './purchase-goods-receipts.service'
     SapB1ConnectorModule,
   ],
   controllers: [
+    PurchaseSapPostingController,
     PurchaseGoodsReceiptsController,
     WarehouseReceiptHistoryController,
     FinishedProductSamplingDraftsController,
@@ -32,6 +35,7 @@ import { PurchaseGoodsReceiptsService } from './purchase-goods-receipts.service'
     WarehouseReceiptItemsController,
   ],
   providers: [
+    PurchaseSapPostingService,
     PurchaseGoodsReceiptsService,
     WarehouseReceiptSamplingSendService,
     WarehouseReceiptSamplingDraftsService,

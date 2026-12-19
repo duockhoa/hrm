@@ -737,6 +737,14 @@ model PurchaseGoodsReceiptDraftSelections {
   doc_entry  Int      @id
   revision   Int
   items      Json
+  sap_state String? @db.VarChar(16)
+  sap_reference String? @unique @db.VarChar(11)
+  sap_snapshot Json?
+  sap_user String? @db.VarChar(128)
+  posted_by Int?
+  posted_at DateTime? @db.DateTime(3)
+  sap_doc_entry Int? @unique
+  sap_doc_num Int?
   updated_at DateTime @updatedAt @db.DateTime(3)
   allocations PurchaseGoodsReceiptDraftAllocations[]
 

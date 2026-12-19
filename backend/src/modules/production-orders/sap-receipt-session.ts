@@ -9,7 +9,7 @@ import type { CookieOptions, Request, Response } from 'express';
 import type { SapUserSession } from '../sap-b1-connector/sap-b1-service-layer.client';
 
 const cookieName = 'wms_sap_receipt_session';
-const cookiePath = '/production-orders/finished-product-summaries';
+const purchasePath = '/purchase-goods-receipts/drafts';
 const maxAge = 30 * 60 * 1000;
 
 type Session = SapUserSession & { username: string; expiresAt: number };
@@ -52,7 +52,9 @@ function cookieOptions(req: Request): CookieOptions {
     secure,
     sameSite: secure ? 'none' : 'lax',
     partitioned: secure,
-    path: cookiePath,
+    path: req.path.startsWith(purchasePath)
+      ? purchasePath
+      : '/production-orders/finished-product-summaries',
   };
 }
 

@@ -23,7 +23,10 @@ describe('WarehouseReceiptItemsService', () => {
   const prisma = {
     $transaction: jest.fn(),
     $queryRaw: jest.fn(),
-    purchaseGoodsReceiptDraftAllocations: { aggregate: jest.fn() },
+    purchaseGoodsReceiptDraftAllocations: {
+      aggregate: jest.fn(),
+      findFirst: jest.fn(),
+    },
     warehouseReceiptItems: {
       findMany: jest.fn(),
       count: jest.fn(),

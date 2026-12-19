@@ -279,6 +279,9 @@ export class WarehouseReceiptItemsService {
       await this.ensureManufacturerExists(data.manufacturer_code);
     try {
       if (
+        data.lot_number !== undefined ||
+        data.expiry_date !== undefined ||
+        data.manufacturer_lot_number !== undefined ||
         data.actual_quantity !== undefined ||
         data.unit !== undefined ||
         data.item_code !== undefined
@@ -286,12 +289,48 @@ export class WarehouseReceiptItemsService {
         return await this.prisma.$transaction(
           async (tx) => {
             const [current] = await tx.$queryRaw<
-              Array<{ item_code: string; unit: string | null }>
+              Array<{
+                item_code: string;
+                unit: string | null;
+                lot_number: string;
+                manufacturer_lot_number: string | null;
+                expiry_date: Date | null;
+              }>
             >`
-            SELECT item_code, unit FROM warehouse_receipt_items WHERE id = ${id} FOR UPDATE
+            SELECT item_code, unit, lot_number, manufacturer_lot_number, expiry_date
+            FROM warehouse_receipt_items WHERE id = ${id} FOR UPDATE
           `;
             if (!current)
               throw new NotFoundException('Warehouse receipt item not found');
+            if (
+              data.lot_number !== undefined ||
+              data.expiry_date !== undefined ||
+              data.manufacturer_lot_number !== undefined
+            ) {
+              const locked =
+                await tx.purchaseGoodsReceiptDraftAllocations.findFirst({
+                  where: {
+                    receipt_id: id,
+                    selection: { sap_state: { not: null } },
+                  },
+                  select: { doc_entry: true },
+                });
+              if (
+                locked &&
+                ((data.lot_number !== undefined &&
+                  data.lot_number !== current.lot_number) ||
+                  (data.manufacturer_lot_number !== undefined &&
+                    data.manufacturer_lot_number !==
+                      current.manufacturer_lot_number) ||
+                  (data.expiry_date !== undefined &&
+                    (data.expiry_date instanceof Date
+                      ? data.expiry_date.getTime()
+                      : undefined) !== current.expiry_date?.getTime()))
+              )
+                throw new ConflictException(
+                  'Lô đang được ghi nhận hoặc đã nhập kho trên SAP.',
+                );
+            }
             const { _sum } =
               await tx.purchaseGoodsReceiptDraftAllocations.aggregate({
                 where: { receipt_id: id },
