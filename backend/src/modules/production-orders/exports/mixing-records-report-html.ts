@@ -24,6 +24,12 @@ export const mixingRecordsReportInclude = {
               recordedBy: { select: { name: true, username: true } },
               noteRecordedBy: { select: { name: true, username: true } },
               imageUploadedBy: { select: { name: true, username: true } },
+              images: {
+                orderBy: { id: 'asc' },
+                include: {
+                  uploadedBy: { select: { name: true, username: true } },
+                },
+              },
             },
           },
         },
@@ -108,13 +114,38 @@ export async function buildMixingRecordsHtml(
         for (const parameter of [...step.parameters].sort(
           (a, b) => a.parameter_order - b.parameter_order,
         )) {
+          const images: {
+            path: string;
+            uploader: Parameter['imageUploadedBy'];
+            uploadedAt: Date | null;
+          }[] = parameter.images.map((image) => ({
+            path: image.image_path,
+            uploader: image.uploadedBy,
+            uploadedAt: image.uploaded_at,
+          }));
+          if (parameter.result_image_path) {
+            images.unshift({
+              path: parameter.result_image_path,
+              uploader: parameter.imageUploadedBy,
+              uploadedAt: parameter.image_uploaded_at,
+            });
+          }
+          const renderImage = async (image: (typeof images)[number]) =>
+            `${await reportImage(parameter.parameter_name, image.path)}${attribution('Người tải ảnh', image.uploader, image.uploadedAt)}`;
+          const [firstImage, ...additionalImages] = images;
           rows += `<tr ${attributes} data-parameter-id="${parameter.id}">${stepCell}
             <td><strong>${text(parameter.parameter_name)}:</strong> ${text(parameter.requirement)}</td>
             <td>${result(parameter)}${parameter.unit ? ` <span>${text(parameter.unit)}</span>` : ''}</td>
             <td>${text(parameter.note ?? '')}${attribution('Người ghi chú', parameter.noteRecordedBy, parameter.note_recorded_at)}</td>
-            <td class="mixing-image">${parameter.result_image_path ? await reportImage(parameter.parameter_name, parameter.result_image_path) : ''}${attribution('Người tải ảnh', parameter.imageUploadedBy, parameter.image_uploaded_at)}</td>
+            <td class="mixing-image">${firstImage ? await renderImage(firstImage) : attribution('Người tải ảnh', parameter.imageUploadedBy, parameter.image_uploaded_at)}</td>
             <td class="mixing-performer">${text(parameter.recordedBy ? user(parameter.recordedBy) : '')}${parameter.recorded_at ? `<br><small>${text(date(parameter.recorded_at))}</small>` : ''}</td>
           </tr>`;
+          for (const image of additionalImages) {
+            rows += `<tr ${attributes}>${stepCell}
+              <td>${text(parameter.parameter_name)}</td><td></td><td></td>
+              <td class="mixing-image">${await renderImage(image)}</td><td></td>
+            </tr>`;
+          }
         }
       }
     }

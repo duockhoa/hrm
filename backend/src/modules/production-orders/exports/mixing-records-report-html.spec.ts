@@ -1,6 +1,8 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { Readable } from 'node:stream';
 import { chromium } from 'playwright';
+import * as storage from 'src/common/storage/upload-storage';
 import { ProductionOrderExportService } from './production-order-export.service';
 import { ProductionOrderPdfRendererService } from './production-order-pdf-renderer.service';
 import type { MixingRecordForReport } from './mixing-records-report-html';
@@ -39,6 +41,7 @@ const record = (id = 1, count = 3) =>
               unit: index === 1 ? null : 'kg',
               note: '<script>không chạy</script>',
               result_image_path: null,
+              images: [],
               recordedBy: { username: 'operator' },
               recorded_at: timestamp,
             })),
@@ -141,21 +144,37 @@ describe('Mixing record report form', () => {
     expect(html).toContain('Phiếu thứ hai');
     expect(await htmlFor([])).toContain('Lệnh sản xuất chưa có phiếu pha chế.');
   });
-  it('embeds result images without external image requests', async () => {
-    const directory = path.join(process.cwd(), 'templates', 'batch-report');
-    jest
-      .spyOn(fs, 'realpath')
-      .mockImplementation(async (file) =>
-        String(file).endsWith('logo.png')
-          ? path.join(directory, 'logo.png')
-          : directory,
-      );
+  it('embeds the legacy image and all added images in order', async () => {
+    const png = await fs.readFile(
+      path.join(process.cwd(), 'templates', 'batch-report', 'logo.png'),
+    );
+    jest.spyOn(storage, 'resolveUploadFile').mockImplementation(async () => ({
+      stream: Readable.from(png),
+      size: png.length,
+    }));
     const input = record();
-    input.stages[0].steps[0].parameters[0].result_image_path =
+    const parameter = input.stages[0].steps[0].parameters[0];
+    const imagePath =
       '/production-orders/mixing-record-parameters/images/logo.png';
+    parameter.result_image_path = imagePath;
+    parameter.imageUploadedBy = { name: 'Người tải ảnh cũ', username: 'first' };
+    parameter.images = [2, 3].map((id) => ({
+      id,
+      parameter_id: parameter.id,
+      image_path: imagePath,
+      uploaded_by_id: id,
+      uploaded_at: timestamp,
+      uploadedBy: { name: `Người tải ảnh ${id}`, username: `user${id}` },
+    }));
     const html = await htmlFor([input]);
-    expect(html).toMatch(
-      /class="mixing-image"><img src="data:image\/png;base64,/,
+    expect(
+      html.match(/class="mixing-image"><img src="data:image\/png;base64,/g),
+    ).toHaveLength(3);
+    expect(html.indexOf('Người tải ảnh cũ')).toBeLessThan(
+      html.indexOf('Người tải ảnh 2'),
+    );
+    expect(html.indexOf('Người tải ảnh 2')).toBeLessThan(
+      html.indexOf('Người tải ảnh 3'),
     );
     expect(html).not.toContain('Không thể hiển thị ảnh');
   });

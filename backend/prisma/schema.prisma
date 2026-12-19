@@ -46,6 +46,7 @@ model Users {
   oauthGrants OAuthGrants[]
   notedMixingRecordParameters ProductionOrderMixingRecordParameters[] @relation("MixingRecordParameterNoteRecorder")
   uploadedMixingRecordParameterImages ProductionOrderMixingRecordParameters[] @relation("MixingRecordParameterImageUploader")
+  mixingRecordParameterImageUploads  ProductionOrderMixingRecordParameterImages[]
   uploadedWarehouseReceiptAttachments WarehouseReceiptItemAttachments[] @relation("WarehouseReceiptAttachmentUploader")
   createdManufacturers Manufacturers[] @relation("ManufacturerCreator")
   checkedWarehouseTemperatureHumidityChecks WarehouseTemperatureHumidityChecks[] @relation("WarehouseTemperatureHumidityChecker")
@@ -1588,6 +1589,7 @@ model ProductionOrderMixingRecordParameters {
   result_value                           String?                          @db.Text
   note                                   String?                          @db.Text
   result_image_path                      String?                          @db.Text
+  images                                 ProductionOrderMixingRecordParameterImages[]
   note_recorded_by_id                     Int?
   noteRecordedBy                         Users?                           @relation("MixingRecordParameterNoteRecorder", fields: [note_recorded_by_id], references: [id], onDelete: SetNull, map: "po_mixing_parameter_note_recorder_fkey")
   note_recorded_at                        DateTime?
@@ -1603,6 +1605,20 @@ model ProductionOrderMixingRecordParameters {
   @@unique([production_order_mixing_record_step_id, parameter_order], map: "po_mixing_record_parameters_order_key")
   @@index([recorded_by_id], map: "po_mixing_record_parameters_recorder_idx")
   @@map("production_order_mixing_record_parameters")
+}
+
+model ProductionOrderMixingRecordParameterImages {
+  id               Int                                   @id @default(autoincrement())
+  parameter_id     Int
+  parameter        ProductionOrderMixingRecordParameters @relation(fields: [parameter_id], references: [id], onDelete: Cascade, map: "po_mixing_parameter_images_parameter_fkey")
+  image_path       String                                @db.Text
+  uploaded_by_id   Int?
+  uploadedBy       Users?                                @relation(fields: [uploaded_by_id], references: [id], onDelete: SetNull, map: "po_mixing_parameter_images_uploader_fkey")
+  uploaded_at      DateTime                              @default(now())
+
+  @@index([parameter_id, id], map: "po_mixing_parameter_images_parameter_idx")
+  @@index([uploaded_by_id], map: "po_mixing_parameter_images_uploader_idx")
+  @@map("production_order_mixing_record_parameter_images")
 }
 
 model ProductionOrderRegistrationNumbers {

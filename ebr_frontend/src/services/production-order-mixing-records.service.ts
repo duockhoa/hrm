@@ -191,8 +191,16 @@ const updateParameterResult = async (
 
 const deleteParameterImage = async (
   parameterId: string | number,
-): Promise<ProductionOrderMixingRecordParameter> =>
-  updateParameterResult(parameterId, { result_image_path: null });
+  imageId: number | null,
+): Promise<void> => {
+  if (imageId === null) {
+    await updateParameterResult(parameterId, { result_image_path: null });
+    return;
+  }
+  await axiosClient.delete(
+    API_ROUTES.productionOrders.mixingRecordParameterImageDetail(parameterId, imageId),
+  );
+};
 
 const uploadParameterImage = async (
   parameterId: string | number,

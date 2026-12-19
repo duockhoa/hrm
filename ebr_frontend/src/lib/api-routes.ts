@@ -110,6 +110,8 @@ const PRODUCTION_ORDERS = {
     `/production-orders/mixing-record-parameters/${parameterId}/result`,
   mixingRecordParameterImage: (parameterId: string | number) =>
     `/production-orders/mixing-record-parameters/${parameterId}/image`,
+  mixingRecordParameterImageDetail: (parameterId: string | number, imageId: number) =>
+    `/production-orders/mixing-record-parameters/${parameterId}/image/${imageId}`,
   mixingRecordParameterImageFile: (filename: string) =>
     `/production-orders/mixing-record-parameters/images/${encodeURIComponent(filename)}`,
   sapB1Connector: (id: string | number) =>

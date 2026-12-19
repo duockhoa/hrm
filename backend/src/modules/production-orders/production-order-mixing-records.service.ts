@@ -56,7 +56,11 @@ const parameterInclude = {
   recordedBy: { select: userSelect },
   noteRecordedBy: { select: userSelect },
   imageUploadedBy: { select: userSelect },
-};
+  images: {
+    orderBy: { id: 'asc' },
+    include: { uploadedBy: { select: userSelect } },
+  },
+} satisfies Prisma.ProductionOrderMixingRecordParametersInclude;
 
 const mixingRecordInclude = {
   createdBy: { select: userSelect },
@@ -483,7 +487,7 @@ export class ProductionOrderMixingRecordsService {
       await this.prismaService.productionOrderMixingRecordParameters.findUnique(
         {
           where: { id: parameterId },
-          select: { id: true, result_image_path: true },
+          select: { id: true },
         },
       );
     if (!parameter) {
@@ -497,8 +501,11 @@ export class ProductionOrderMixingRecordsService {
         where: { id: parameterId },
         include: parameterInclude,
       });
-    await removeProductionOrderMixingRecordParameterImageByPath(
-      parameter.result_image_path,
+    await Promise.all(
+      [
+        deleted.result_image_path,
+        ...deleted.images.map((image) => image.image_path),
+      ].map(removeProductionOrderMixingRecordParameterImageByPath),
     );
     return deleted;
   }
@@ -592,23 +599,47 @@ export class ProductionOrderMixingRecordsService {
       throw new BadRequestException('image is required');
     }
 
-    const parameter = await this.findParameterForEntryOrThrow(parameterId);
+    await this.findParameterForEntryOrThrow(parameterId);
 
-    const updated =
-      await this.prismaService.productionOrderMixingRecordParameters.update({
-        where: { id: parameterId },
-        data: {
-          result_image_path: imagePath,
-          image_uploaded_by_id: this.normalizeUserId(user),
-          image_uploaded_at: new Date(),
+    return this.prismaService.productionOrderMixingRecordParameters.update({
+      where: { id: parameterId },
+      data: {
+        images: {
+          create: {
+            image_path: imagePath,
+            uploaded_by_id: this.normalizeUserId(user),
+          },
         },
-        include: parameterInclude,
-      });
-    await removeProductionOrderMixingRecordParameterImageByPath(
-      parameter.result_image_path,
-    );
+      },
+      include: parameterInclude,
+    });
+  }
 
-    return updated;
+  async deleteParameterImage(parameterId: number, imageId: number) {
+    const parameter = await this.findParameterForEntryOrThrow(parameterId);
+    const deleted =
+      await this.prismaService.productionOrderMixingRecordParameterImages
+        .delete({ where: { id: imageId, parameter_id: parameterId } })
+        .catch((error: unknown) => {
+          if (
+            error instanceof Prisma.PrismaClientKnownRequestError &&
+            error.code === 'P2025'
+          ) {
+            throw new NotFoundException(
+              'Production order mixing record parameter image not found',
+            );
+          }
+          throw error;
+        });
+
+    await removeProductionOrderMixingRecordParameterImageByPath(
+      deleted.image_path,
+    );
+    return {
+      ...deleted,
+      production_order_mixing_record_step_id:
+        parameter.production_order_mixing_record_step_id,
+    };
   }
 
   async findParameterImageFile(filename: string, original = false) {
@@ -693,6 +724,7 @@ export class ProductionOrderMixingRecordsService {
             id: true,
             data_type: true,
             result_image_path: true,
+            production_order_mixing_record_step_id: true,
             mixingRecordStep: {
               select: {
                 mixingRecordStage: {

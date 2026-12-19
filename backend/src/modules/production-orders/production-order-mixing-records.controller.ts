@@ -234,6 +234,18 @@ export class ProductionOrderMixingRecordsController {
     }
   }
 
+  @Permissions(PRODUCTION_ORDER_PERMISSIONS.UPDATE)
+  @Delete('mixing-record-parameters/:parameterId/image/:imageId')
+  async deleteParameterImage(
+    @Param('parameterId', ParseIntPipe) parameterId: number,
+    @Param('imageId', ParseIntPipe) imageId: number,
+  ) {
+    return this.productionOrderMixingRecordsService.deleteParameterImage(
+      parameterId,
+      imageId,
+    );
+  }
+
   @Permissions(PRODUCTION_ORDER_PERMISSIONS.READ)
   @Get('mixing-record-parameters/images/:filename')
   async getParameterImage(

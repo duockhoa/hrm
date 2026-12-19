@@ -12,11 +12,13 @@ describe('Mixing parameter note and image attribution', () => {
   let service: ProductionOrderMixingRecordsService;
   let update: jest.Mock;
   let findUnique: jest.Mock;
+  let deleteImage: jest.Mock;
 
   beforeEach(() => {
     jest.useFakeTimers().setSystemTime(timestamp);
     findUnique = jest.fn().mockResolvedValue({
       id: 12,
+      production_order_mixing_record_step_id: 3,
       data_type: 'text',
       result_image_path: '/old-image.jpg',
       mixingRecordStep: {
@@ -26,8 +28,12 @@ describe('Mixing parameter note and image attribution', () => {
     update = jest
       .fn()
       .mockImplementation(async ({ data }) => ({ id: 12, ...data }));
+    deleteImage = jest
+      .fn()
+      .mockResolvedValue({ id: 30, image_path: '/new-image.jpg' });
     service = new ProductionOrderMixingRecordsService({
       productionOrderMixingRecordParameters: { findUnique, update },
+      productionOrderMixingRecordParameterImages: { delete: deleteImage },
     } as unknown as PrismaService);
     jest
       .spyOn(uploads, 'removeProductionOrderMixingRecordParameterImageByPath')
@@ -61,18 +67,33 @@ describe('Mixing parameter note and image attribution', () => {
     );
   });
 
-  it('attributes an uploaded replacement image without changing result or note attribution', async () => {
+  it('appends an attributed image without replacing or deleting the existing image', async () => {
     await service.uploadParameterImage(12, {} as Express.Multer.File, {
       id: 8,
     });
     expect(update.mock.calls[0][0].data).toEqual({
-      result_image_path: '/new-image.jpg',
-      image_uploaded_by_id: 8,
-      image_uploaded_at: timestamp,
+      images: { create: { image_path: '/new-image.jpg', uploaded_by_id: 8 } },
     });
     expect(
       uploads.removeProductionOrderMixingRecordParameterImageByPath,
-    ).toHaveBeenCalledWith('/old-image.jpg');
+    ).not.toHaveBeenCalled();
+  });
+
+  it('deletes only the selected image on the specified parameter', async () => {
+    await expect(service.deleteParameterImage(12, 30)).resolves.toMatchObject({
+      id: 30,
+      production_order_mixing_record_step_id: 3,
+    });
+    expect(deleteImage).toHaveBeenCalledWith({
+      where: { id: 30, parameter_id: 12 },
+    });
+    expect(
+      uploads.removeProductionOrderMixingRecordParameterImageByPath,
+    ).toHaveBeenCalledTimes(1);
+    expect(
+      uploads.removeProductionOrderMixingRecordParameterImageByPath,
+    ).toHaveBeenCalledWith('/new-image.jpg');
+    expect(update).not.toHaveBeenCalled();
   });
 
   it('clears attribution when the note and image are removed', async () => {
@@ -138,6 +159,10 @@ describe('Mixing parameter note and image attribution', () => {
     await expect(
       service.uploadParameterImage(12, {} as Express.Multer.File, { id: 8 }),
     ).rejects.toThrow(ForbiddenException);
+    await expect(service.deleteParameterImage(12, 30)).rejects.toThrow(
+      ForbiddenException,
+    );
+    expect(deleteImage).not.toHaveBeenCalled();
     expect(update).not.toHaveBeenCalled();
   });
 });

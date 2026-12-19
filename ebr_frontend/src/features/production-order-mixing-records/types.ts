@@ -24,6 +24,7 @@ export type ProductionOrderMixingRecordParameter = {
   result_value?: string | number | boolean | null;
   note?: string | null;
   result_image_path?: string | null;
+  images?: { id: number; image_path: string }[];
   note_recorded_by_id?: string | number | null;
   noteRecordedBy?: MixingActivityTemplateCreator | null;
   note_recorded_at?: string | null;

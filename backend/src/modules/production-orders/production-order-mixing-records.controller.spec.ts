@@ -63,6 +63,10 @@ describe('ProductionOrderMixingRecordsController permissions', () => {
         ]);
         return;
       }
+      if (name === 'deleteParameterImage') {
+        expect(permissions).toEqual([PRODUCTION_ORDER_PERMISSIONS.UPDATE]);
+        return;
+      }
 
       const expectedPermission =
         requestMethod === RequestMethod.GET
