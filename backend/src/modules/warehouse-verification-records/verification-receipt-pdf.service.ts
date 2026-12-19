@@ -26,6 +26,13 @@ const dateTime = new Intl.DateTimeFormat('vi-VN', {
   hour: '2-digit',
   minute: '2-digit',
 });
+const exportTime = new Intl.DateTimeFormat('en-GB', {
+  timeZone: dateOptions.timeZone,
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hourCycle: 'h23',
+});
 const number = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 3 });
 const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;' };
 const imagesPerPage = 2;
@@ -115,6 +122,8 @@ export class VerificationReceiptPdfService {
   }
 
   async render(record: ReceiptPdfRecord) {
+    const exportedAt = new Date();
+    const exportTimestamp = `${date.format(exportedAt)} ${exportTime.format(exportedAt).replaceAll(':', '/')}`;
     const assets = join(process.cwd(), 'templates', 'batch-report');
     const [logo, watermark, evidencePages] = await Promise.all([
       readFile(join(assets, 'logo.png'), 'base64'),
@@ -149,7 +158,8 @@ export class VerificationReceiptPdfService {
       (detail, index) => `
       <tr><td class="center">${index + 1}</td>
       <td class="multiline">${escapeHtml(detail.defect_description)}</td>
-      <td class="center">${escapeHtml(formatReceiptDefectRate(Number(detail.defect_rate)))}</td>
+      <td class="center">${escapeHtml(formatReceiptDefectRate(Number(detail.defect_rate)))}<br>
+        (${quantity(detail.defect_quantity, '') || '-'}/${quantity(detail.verified_quantity, detail.unit?.trim() || unit)})</td>
       <td class="multiline">${escapeHtml(detail.proposed_action ?? '')}</td></tr>`,
     );
     const notes = record.details.flatMap(({ note }, index) => {
@@ -180,7 +190,8 @@ export class VerificationReceiptPdfService {
           @page {
             size: A4 portrait;
             margin: 10mm 17mm 14mm;
-            @bottom-left { content: "GMP compliance"; font: 9pt serif; color: #666; }
+            @bottom-left { content: "${exportTimestamp}"; font: 9pt serif; color: #666; }
+            @bottom-center { content: "GMP compliance"; font: 9pt serif; color: #666; }
             @bottom-right { content: counter(page) "/" counter(pages); font: 9pt serif; color: #666; }
           }
           * { box-sizing: border-box; }

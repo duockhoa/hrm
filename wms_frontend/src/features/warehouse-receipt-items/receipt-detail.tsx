@@ -9,8 +9,8 @@ import { createPortal } from "react-dom";
 import useSWR, { useSWRConfig } from "swr";
 import {
   Check,
-  ClipboardCheck,
   FilePenLine,
+  Frown,
   Loader2,
   Pencil,
   Tags,
@@ -343,7 +343,7 @@ export default function ReceiptDetail({
               className="group inline-flex cursor-pointer flex-col items-center p-0.5 md:p-1"
             >
               <span className="flex size-9 items-center justify-center rounded-full bg-blue-500 text-white group-hover:bg-blue-600 md:size-10">
-                <ClipboardCheck className="size-5" aria-hidden="true" />
+                <Frown className="size-5" aria-hidden="true" />
               </span>
               <span className="mt-1 w-[90px] text-center text-xs font-semibold leading-tight text-gray-700 md:text-sm">
                 Tạo biên bản xác minh

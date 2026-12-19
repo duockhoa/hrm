@@ -1,6 +1,6 @@
 "use client";
 
-import { FileInput } from "lucide-react";
+import { FolderOpen } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import useSWR from "swr";
@@ -53,7 +53,7 @@ export default function OpenPurchaseDraftDialog({
           className="inline-flex cursor-pointer flex-col items-center p-0.5 md:p-1"
         >
           <span className="flex h-9 w-9 items-center justify-center rounded-full bg-blue-500 text-white hover:bg-blue-600 md:h-10 md:w-10">
-            <FileInput aria-hidden="true" className="size-5" />
+            <FolderOpen aria-hidden="true" className="size-5" />
           </span>
           <span className="mt-1 w-[90px] text-center text-[12px] font-semibold leading-tight text-gray-700 md:text-[14px]">
             Đến PNK nháp

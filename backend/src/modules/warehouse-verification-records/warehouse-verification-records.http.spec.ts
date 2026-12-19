@@ -382,7 +382,7 @@ describe('Warehouse verification records HTTP API', () => {
       'Hôm nay ngày:</strong> 29/11/2026</p>',
       '0 Cái',
       '17,6 Cái',
-      '19,6%',
+      '(2,499/12,75 Cái)',
       '✓',
       'Ghi chú A &amp; B',
       '<strong>Phê duyệt của thủ kho hoặc TP KHKV</strong>',
@@ -457,7 +457,12 @@ describe('Warehouse verification records HTTP API', () => {
       const [downloadHtml, emailHtml] = renderPdf.mock.calls.map(
         ([html]) => html as string,
       );
-      expect(emailHtml).toBe(downloadHtml);
+      const exportTimestamp = /(@bottom-left \{ content: ")\d{2}\/\d{2}\/\d{4} \d{2}\/\d{2}\/\d{2}(";)/;
+      expect(downloadHtml).toMatch(exportTimestamp);
+      expect(emailHtml).toMatch(exportTimestamp);
+      expect(emailHtml.replace(exportTimestamp, '$1$2')).toBe(
+        downloadHtml.replace(exportTimestamp, '$1$2'),
+      );
       expect(sendEmail.mock.calls[0][0].attachments[0].contentBase64).toBe(
         pdf.toString('base64'),
       );

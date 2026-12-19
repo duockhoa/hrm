@@ -409,6 +409,9 @@ export class WarehouseVerificationRecordsService {
             defect_type: true,
             defect_description: true,
             defect_rate: true,
+            defect_quantity: true,
+            verified_quantity: true,
+            unit: true,
             proposed_action: true,
             note: true,
             images: {

@@ -4,7 +4,7 @@ import {
   Check,
   ChevronRight,
   Download,
-  Ellipsis,
+  EllipsisVertical,
   Loader2,
   Pencil,
   Plus,
@@ -498,7 +498,7 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
                 <Table
                   aria-labelledby="verification-defects-heading"
                   className={
-                    canEdit ? "min-w-[764px] table-fixed" : "min-w-[724px] table-fixed"
+                    canEdit ? "min-w-[620px] table-fixed" : "min-w-[580px] table-fixed"
                   }
                 >
                   <TableHeader>
@@ -506,22 +506,7 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
                       <TableHead scope="col">Lỗi phát hiện</TableHead>
                       <TableHead
                         scope="col"
-                        className="w-20 text-right whitespace-normal"
-                      >
-                        SL kiểm tra
-                      </TableHead>
-                      <TableHead
-                        scope="col"
-                        className="w-20 text-right whitespace-normal"
-                      >
-                        SL lỗi
-                      </TableHead>
-                      <TableHead scope="col" className="w-16 whitespace-normal">
-                        Đơn vị tính
-                      </TableHead>
-                      <TableHead
-                        scope="col"
-                        className="w-16 text-right whitespace-normal"
+                        className="w-32 text-center whitespace-normal"
                       >
                         Tỉ lệ lỗi
                       </TableHead>
@@ -542,7 +527,7 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
                     {defects.length === 0 && (
                       <TableRow>
                         <TableCell
-                          colSpan={canEdit ? 10 : 9}
+                          colSpan={canEdit ? 7 : 6}
                           className="text-muted-foreground"
                         >
                           Chưa có chi tiết lỗi.
@@ -550,26 +535,26 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
                       </TableRow>
                     )}
                     {defects.map((defect) => {
-                      const verified = Number(defect.verified_quantity);
+                      const verifiedQuantity = quantityFormatter.format(
+                        Number(defect.verified_quantity),
+                      );
+                      const defectQuantity =
+                        defect.defect_quantity == null
+                          ? "-"
+                          : quantityFormatter.format(Number(defect.defect_quantity));
+                      const defectUnit = defect.unit?.trim() || unit?.trim();
+                      const checkedQuantity = defectUnit
+                        ? `${verifiedQuantity} ${defectUnit}`
+                        : verifiedQuantity;
                       const images = verificationImageGallery(id, defect);
                       return (
                         <TableRow key={defect.id}>
                           <TableCell className="align-top whitespace-pre-wrap wrap-anywhere">
                             {defect.defect_description}
                           </TableCell>
-                          <TableCell className="text-right align-top whitespace-normal wrap-anywhere tabular-nums">
-                            {quantityFormatter.format(verified)}
-                          </TableCell>
-                          <TableCell className="text-right align-top whitespace-normal wrap-anywhere tabular-nums">
-                            {defect.defect_quantity == null
-                              ? "—"
-                              : quantityFormatter.format(Number(defect.defect_quantity))}
-                          </TableCell>
-                          <TableCell className="align-top whitespace-normal wrap-anywhere">
-                            {defect.unit ?? (unit?.trim() || "—")}
-                          </TableCell>
-                          <TableCell className="text-right align-top tabular-nums">
+                          <TableCell className="text-center align-top whitespace-normal wrap-anywhere tabular-nums">
                             {formatVerificationDefectRate(defect.defect_rate)}
+                            <div>({defectQuantity}/{checkedQuantity})</div>
                           </TableCell>
                           <TableCell className="align-top whitespace-normal">
                             {verificationDefectLabels[defect.defect_type]}
@@ -609,7 +594,7 @@ export default function VerificationRecordDetail({ id }: { id: number }) {
                                     aria-label={`Thao tác lỗi ${defect.defect_description}`}
                                     title="Thao tác chi tiết lỗi"
                                   >
-                                    <Ellipsis aria-hidden="true" />
+                                    <EllipsisVertical aria-hidden="true" />
                                   </Button>
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent align="end">
