@@ -222,16 +222,40 @@ const formatProductionOrderType = (
   return typeLabels[key] ?? key;
 };
 
+const orderOverviewClass =
+  "flex flex-col gap-4 rounded border bg-white p-3 text-center shadow-md md:gap-8 md:p-4";
+const orderActionsClass =
+  "grid w-full grid-cols-4 justify-items-center gap-x-1 gap-y-1 md:min-h-50 md:grid-cols-[repeat(auto-fill,minmax(90px,1fr))] md:gap-2";
+const orderFieldsClass =
+  "flex flex-col gap-3 rounded border bg-white p-3 text-center text-sm shadow-md md:gap-4 md:p-4 [--field-label-width:140px] md:[--field-label-width:170px]";
+
 function ProductOrderDetailSkeleton() {
   return (
-    <div className="w-full max-w-4xl rounded border bg-white p-4 text-center shadow-md">
-      <Skeleton className="mx-auto h-10 w-3/4" />
-      <div className="my-4 border-t border-gray-300" />
-      <div className="mt-4 space-y-3">
-        {Array.from({ length: 12 }).map((_, index) => (
-          <div key={index} className="flex w-full justify-start gap-4">
-            <Skeleton className="m-1 h-5 min-w-[150px] max-w-[200px]" />
-            <Skeleton className="h-5 flex-1" />
+    <div className="flex w-full max-w-4xl flex-col gap-2 md:gap-4">
+      <span role="status" className="sr-only">Đang tải chi tiết lô sản xuất</span>
+      <div aria-hidden="true" className={orderOverviewClass}>
+        <div className="mx-auto flex h-8 w-4/5 max-w-lg items-center gap-3 md:h-9">
+          <Skeleton className="h-6 min-w-0 flex-1 md:h-7" />
+          <Skeleton className="h-6 w-1/4 md:h-7" />
+        </div>
+        <div className={orderActionsClass}>
+          {Array.from({ length: 12 }, (_, index) => (
+            <div key={index} className="flex w-full max-w-[90px] flex-col items-center gap-1 p-0.5 md:p-1">
+              <Skeleton className="size-9 rounded-full md:size-10" />
+              <Skeleton className="h-3 w-3/4 md:h-4" />
+            </div>
+          ))}
+        </div>
+      </div>
+      <div aria-hidden="true" className={orderFieldsClass}>
+        {Array.from({ length: 16 }, (_, index) => (
+          <div key={index} className="flex items-center gap-3 md:gap-4">
+            <div className="m-0.5 w-[var(--field-label-width)] shrink-0 pr-1 md:m-1 md:pr-2">
+              <Skeleton className="h-4 w-3/4" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <Skeleton className={index % 3 === 0 ? "h-4 w-3/4 max-w-64" : "h-4 w-1/2 max-w-36"} />
+            </div>
           </div>
         ))}
       </div>
@@ -1642,7 +1666,7 @@ export default function ProductOrderDetail({
 
   return (
     <div className="flex w-full max-w-4xl flex-col gap-2 md:gap-4">
-      <div className="flex flex-col gap-4 rounded border bg-white p-3 text-center shadow-md md:gap-8 md:p-4">
+      <div className={orderOverviewClass}>
         <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-center">
           <h1 className="break-words text-2xl font-bold leading-tight text-blue-500 md:text-3xl">
             {itemName}
@@ -1655,7 +1679,7 @@ export default function ProductOrderDetail({
           </p>
         </div>
 
-        <div className="grid w-full grid-cols-4 justify-items-center gap-x-1 gap-y-1 md:min-h-50 md:grid-cols-[repeat(auto-fill,minmax(90px,1fr))] md:gap-2">
+        <div className={orderActionsClass}>
           {orderedActions
             .filter((action) => action.node)
             .map((action) => {
@@ -1681,7 +1705,7 @@ export default function ProductOrderDetail({
         </div>
       </div>
 
-      <div className="flex flex-col gap-3 rounded border bg-white p-3 text-center text-sm shadow-md md:gap-4 md:p-4 [--field-label-width:140px] md:[--field-label-width:170px]">
+      <div className={orderFieldsClass}>
         <FieldDisplay
           lable="Mã lệnh sản xuất"
           value={productOrder.production_order_code}

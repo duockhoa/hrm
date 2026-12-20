@@ -139,7 +139,7 @@ export default function DetailLotPage() {
   );
   const isSectionEnabled = (sectionKey: string) =>
     Boolean(data) && enabledSectionKeys.includes(sectionKey);
-  const shouldRenderDateChecks = enabledSectionKeys.includes("date_checks");
+  const shouldRenderDateChecks = isSectionEnabled("date_checks");
   const orderedSectionKeys = [
     ...enabledSectionKeys.filter(
       (sectionKey) =>
@@ -564,7 +564,7 @@ export default function DetailLotPage() {
                   />
                 </div>
               ) : null}
-              {orderedSectionKeys.map((sectionKey) => {
+              {data && orderedSectionKeys.map((sectionKey) => {
                 if (sectionKey === "weighing_records") {
                   return (
                     <div

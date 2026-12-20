@@ -3,6 +3,7 @@
 import ProductionOrderDownloadMenu from "@/features/production-orders/components/production-order-download-menu";
 import ProductionOrderHistoryButton from "@/features/edit-history/production-order-history-button";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { X } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -28,7 +29,9 @@ export default function HeaderDetailProductOrder({ lot }: { lot: any }) {
           Tổng hợp lô
         </Link>
         <AiOutlineRight className="shrink-0" />
-        <p className="truncate">{title}</p>
+        {lot ? <p className="truncate">{title}</p> : (
+          <Skeleton aria-hidden="true" className="h-4 w-28 min-w-0 sm:w-40" />
+        )}
       </div>
 
       <div className="flex shrink-0 items-center gap-2">

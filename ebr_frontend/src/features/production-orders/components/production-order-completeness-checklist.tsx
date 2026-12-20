@@ -6,9 +6,9 @@ import {
   AlertCircle,
   ArrowDown,
   CheckCircle2,
-  LoaderCircle,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
 import { API_ROUTES } from "@/lib/api-routes";
 import { PRODUCTION_ORDER_DATA_CHANGED } from "@/lib/production-order-data-events";
 import { productOrdersService } from "@/services/index.service";
@@ -22,7 +22,7 @@ export default function ProductionOrderCompletenessChecklist({
   productionOrderId: string | number;
 }) {
   const { mutate: mutateCache } = useSWRConfig();
-  const { data, error, isLoading, mutate } = useSWR(
+  const { data, error, mutate } = useSWR(
     API_ROUTES.productionOrders.completeness(productionOrderId),
     () =>
       productOrdersService.fetchProductionOrderCompleteness(productionOrderId),
@@ -54,11 +54,19 @@ export default function ProductionOrderCompletenessChecklist({
         <p role="alert" className="mt-2 text-sm text-destructive">
           Không thể kiểm tra dữ liệu bắt buộc. Vui lòng thử lại.
         </p>
-      ) : isLoading || !data ? (
-        <p className="mt-2 flex items-center gap-2 text-sm text-muted-foreground">
-          <LoaderCircle className="size-4 animate-spin" />
-          Đang kiểm tra dữ liệu...
-        </p>
+      ) : !data ? (
+        <div className="mt-3">
+          <span role="status" className="sr-only">Đang kiểm tra dữ liệu bắt buộc</span>
+          <Skeleton aria-hidden="true" className="h-4 w-44 max-w-full" />
+          <ul aria-hidden="true" className="mt-2 divide-y">
+            {Array.from({ length: 3 }, (_, index) => (
+              <li key={index} className="flex items-center justify-between gap-2 py-2">
+                <Skeleton className="h-4 w-1/2 max-w-64" />
+                <Skeleton className="h-5 w-20 rounded-full" />
+              </li>
+            ))}
+          </ul>
+        </div>
       ) : (
         <>
           {data.required_count === 0 ? (

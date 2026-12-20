@@ -3,6 +3,7 @@
 import ProductionOrderDownloadMenu from "@/features/production-orders/components/production-order-download-menu";
 import ProductionOrderHistoryButton from "@/features/edit-history/production-order-history-button";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import EditProductionOrderDialog from "@/features/production-orders/components/edit-production-order-dialog";
 import { X } from "lucide-react";
 import Link from "next/link";
@@ -21,7 +22,9 @@ export default function HeaderDetailSemiFinishedLot({ lot }: { lot: any }) {
           Lô bán thành phẩm
         </Link>
         <AiOutlineRight className="shrink-0" />
-        <p className="truncate">{title}</p>
+        {lot ? <p className="truncate">{title}</p> : (
+          <Skeleton aria-hidden="true" className="h-4 w-28 min-w-0 sm:w-40" />
+        )}
       </div>
 
       <div className="flex shrink-0 items-center gap-2">
