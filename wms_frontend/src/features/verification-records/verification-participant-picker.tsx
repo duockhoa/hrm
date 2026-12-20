@@ -13,6 +13,7 @@ import {
   ComboboxList,
 } from "@/components/ui/combobox";
 import { Label } from "@/components/ui/label";
+import { OptionListSkeleton } from "@/components/ui/option-list-skeleton";
 import { API_ROUTES } from "@/lib/api-routes";
 import service, {
   type VerificationParticipant,
@@ -89,9 +90,10 @@ export default function VerificationParticipantPicker({
                 </Button>
               </div>
             ) : isLoading && !data ? (
-              <p role="status" className="p-2 text-sm text-muted-foreground">
-                Đang tải danh sách…
-              </p>
+              <OptionListSkeleton
+                label="Đang tải danh sách người tham gia"
+                variant="participants"
+              />
             ) : (
               <>
                 <ComboboxEmpty>Không tìm thấy người tham gia.</ComboboxEmpty>

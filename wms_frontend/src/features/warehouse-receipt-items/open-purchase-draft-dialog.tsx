@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import useSWR from "swr";
 import { Button } from "@/components/ui/button";
+import { OptionListSkeleton } from "@/components/ui/option-list-skeleton";
 import {
   Dialog,
   DialogContent,
@@ -79,10 +80,11 @@ export default function OpenPurchaseDraftDialog({
               Thử lại
             </Button>
           </div>
-        ) : isLoading ? (
-          <p role="status" className="text-sm">
-            Đang tải phiếu nhập kho nháp…
-          </p>
+        ) : isLoading && !data ? (
+          <OptionListSkeleton
+            label="Đang tải phiếu nhập kho nháp"
+            variant="cards"
+          />
         ) : data?.length ? (
           <fieldset className="min-h-0 space-y-2 overflow-y-auto p-1">
             <legend className="sr-only">Phiếu nhập kho nháp</legend>

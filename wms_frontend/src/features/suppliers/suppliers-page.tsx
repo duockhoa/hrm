@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import useSWR from "swr";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
   TableBody,
@@ -36,6 +37,7 @@ export default function SuppliersPage() {
     SUPPLIERS_URL,
     businessPartnersService.listSuppliers,
   );
+  const showSkeleton = isLoading && !data && !error;
 
   const syncSuppliers = async () => {
     if (!canSync || isSyncing) return;
@@ -121,7 +123,12 @@ export default function SuppliersPage() {
             Không thể tải danh sách nhà cung cấp. Vui lòng thử lại.
           </p>
         )}
-        <Table aria-label="Danh sách nhà cung cấp">
+        {showSkeleton && (
+          <span role="status" className="sr-only">
+            Đang tải danh sách nhà cung cấp
+          </span>
+        )}
+        <Table aria-label="Danh sách nhà cung cấp" aria-busy={showSkeleton}>
           <TableHeader>
             <TableRow>
               <TableHead className="w-36">Mã nhà cung cấp</TableHead>
@@ -130,6 +137,24 @@ export default function SuppliersPage() {
             </TableRow>
           </TableHeader>
           <TableBody>
+            {showSkeleton &&
+              Array.from({ length: 5 }, (_, row) => (
+                <TableRow
+                  key={row}
+                  aria-hidden="true"
+                  className="hover:bg-transparent"
+                >
+                  <TableCell>
+                    <Skeleton className="h-4 w-20" />
+                  </TableCell>
+                  <TableCell>
+                    <Skeleton className="h-4 w-4/5 max-w-72" />
+                  </TableCell>
+                  <TableCell>
+                    <Skeleton className="h-4 w-24" />
+                  </TableCell>
+                </TableRow>
+              ))}
             {suppliers.map(({ card_code, card_name, tax_code }) => (
               <TableRow key={card_code}>
                 <TableCell className="text-gray-500">{card_code}</TableCell>
@@ -139,17 +164,15 @@ export default function SuppliersPage() {
                 <TableCell>{tax_code || "—"}</TableCell>
               </TableRow>
             ))}
-            {suppliers.length === 0 && !error && (
+            {suppliers.length === 0 && !error && !showSkeleton && (
               <TableRow>
                 <TableCell
                   colSpan={3}
                   className="h-24 text-center text-sm text-gray-500"
                 >
-                  {isLoading
-                    ? "Đang tải nhà cung cấp…"
-                    : keyword.trim()
-                      ? "Không tìm thấy nhà cung cấp phù hợp."
-                      : "Chưa có nhà cung cấp."}
+                  {keyword.trim()
+                    ? "Không tìm thấy nhà cung cấp phù hợp."
+                    : "Chưa có nhà cung cấp."}
                 </TableCell>
               </TableRow>
             )}

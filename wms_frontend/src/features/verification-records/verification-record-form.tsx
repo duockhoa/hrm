@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { OptionListSkeleton } from "@/components/ui/option-list-skeleton";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import type { RecordListPage } from "@/hooks/use-infinite-record-list";
 import { API_ROUTES } from "@/lib/api-routes";
@@ -268,9 +269,7 @@ export default function VerificationRecordForm({
                 {subjectsOpen && (
                   <ComboboxContent portalContainer={formRef}>
                     {searchPending || (isLoading && !data) ? (
-                      <p role="status" className="p-2 text-sm text-gray-500">
-                        Đang tải đối tượng…
-                      </p>
+                      <OptionListSkeleton label="Đang tải đối tượng xác minh" />
                     ) : (!error || subjects.length > 0) && (
                       <>
                         <ComboboxEmpty>

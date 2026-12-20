@@ -5,6 +5,7 @@ import { isAxiosError } from "axios";
 import { ArrowLeft, ChevronRight, PackagePlus } from "lucide-react";
 import useSWR from "swr";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Dialog,
   DialogContent,
@@ -34,6 +35,112 @@ import useUserStore from "@/store/user.store";
 const priceFormatter = new Intl.NumberFormat("vi-VN", {
   maximumFractionDigits: 6,
 });
+
+const receiptLineColumns = [
+  { title: "Mã hàng" },
+  { title: "Tên hàng" },
+  { title: "Kho" },
+  { title: "Phòng ban - Bộ phận" },
+  { title: "Khoản mục chi phí" },
+  { title: "Số lượng", numeric: true },
+  { title: "Đơn vị tính" },
+  { title: "Đơn giá", numeric: true },
+  { title: "Số lô" },
+  { title: "Ngày sản xuất" },
+  { title: "Hạn dùng" },
+];
+
+function SapReceiptLinesTable({
+  lines,
+}: {
+  lines: SapProductionReceipt["DocumentLines"] | null;
+}) {
+  return (
+    <div className="rounded-md border">
+      <Table>
+        <TableHeader>
+          <TableRow>
+            {receiptLineColumns.map(({ title, numeric }) => (
+              <TableHead
+                key={title}
+                className={numeric ? "text-right" : undefined}
+              >
+                {title}
+              </TableHead>
+            ))}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {lines === null &&
+            Array.from({ length: 3 }, (_, row) => (
+              <TableRow
+                key={row}
+                aria-hidden="true"
+                className="hover:bg-transparent"
+              >
+                {receiptLineColumns.map(({ title, numeric }) => (
+                  <TableCell key={title}>
+                    <Skeleton
+                      className={
+                        numeric ? "ml-auto h-4 w-10" : "h-4 w-3/4 min-w-8"
+                      }
+                    />
+                  </TableCell>
+                ))}
+              </TableRow>
+            ))}
+          {lines?.map((line) => (
+            <TableRow key={line.LineNum}>
+              <TableCell className="font-medium">{line.ItemCode}</TableCell>
+              <TableCell className="min-w-44 whitespace-normal">
+                {line.ItemDescription || "—"}
+              </TableCell>
+              <TableCell>{line.WarehouseCode || "—"}</TableCell>
+              <TableCell>{line.CostingCode || "—"}</TableCell>
+              <TableCell>{line.CostingCode2 || "—"}</TableCell>
+              <TableCell className="text-right tabular-nums">
+                {formatReceiptQuantity(line.Quantity) || "—"}
+              </TableCell>
+              <TableCell>{line.MeasureUnit || "—"}</TableCell>
+              <TableCell className="text-right tabular-nums">
+                {line.Price == null
+                  ? "—"
+                  : [priceFormatter.format(line.Price), line.Currency]
+                      .filter(Boolean)
+                      .join(" ")}
+              </TableCell>
+              <TableCell>{line.U_SL || "—"}</TableCell>
+              <TableCell>{formatExpiryDate(line.U_NSX) || "—"}</TableCell>
+              <TableCell>{formatExpiryDate(line.U_HSD) || "—"}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </div>
+  );
+}
+
+function SapProductionReceiptSkeleton() {
+  return (
+    <div className="min-h-0 space-y-4 overflow-y-auto">
+      <span role="status" className="sr-only">
+        Đang tải phiếu nhập kho từ SAP
+      </span>
+      <div
+        aria-hidden="true"
+        className="grid grid-cols-2 gap-4 rounded-md border bg-muted/30 p-3 sm:grid-cols-3"
+      >
+        {Array.from({ length: 3 }, (_, index) => (
+          <div key={index} className="space-y-2">
+            <Skeleton className="h-3 w-1/2" />
+            <Skeleton className="h-4 w-3/4" />
+          </div>
+        ))}
+      </div>
+      <SapReceiptLinesTable lines={null} />
+    </div>
+  );
+}
 
 function SapProductionReceiptDetail({
   receipt,
@@ -70,52 +177,7 @@ function SapProductionReceiptDetail({
           </div>
         )}
       </dl>
-      <div className="rounded-md border">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Mã hàng</TableHead>
-              <TableHead>Tên hàng</TableHead>
-              <TableHead>Kho</TableHead>
-              <TableHead>Phòng ban - Bộ phận</TableHead>
-              <TableHead>Khoản mục chi phí</TableHead>
-              <TableHead className="text-right">Số lượng</TableHead>
-              <TableHead>Đơn vị tính</TableHead>
-              <TableHead className="text-right">Đơn giá</TableHead>
-              <TableHead>Số lô</TableHead>
-              <TableHead>Ngày sản xuất</TableHead>
-              <TableHead>Hạn dùng</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {receipt.DocumentLines.map((line) => (
-              <TableRow key={line.LineNum}>
-                <TableCell className="font-medium">{line.ItemCode}</TableCell>
-                <TableCell className="min-w-44 whitespace-normal">
-                  {line.ItemDescription || "—"}
-                </TableCell>
-                <TableCell>{line.WarehouseCode || "—"}</TableCell>
-                <TableCell>{line.CostingCode || "—"}</TableCell>
-                <TableCell>{line.CostingCode2 || "—"}</TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {formatReceiptQuantity(line.Quantity) || "—"}
-                </TableCell>
-                <TableCell>{line.MeasureUnit || "—"}</TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {line.Price == null
-                    ? "—"
-                    : [priceFormatter.format(line.Price), line.Currency]
-                        .filter(Boolean)
-                        .join(" ")}
-                </TableCell>
-                <TableCell>{line.U_SL || "—"}</TableCell>
-                <TableCell>{formatExpiryDate(line.U_NSX) || "—"}</TableCell>
-                <TableCell>{formatExpiryDate(line.U_HSD) || "—"}</TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
+      <SapReceiptLinesTable lines={receipt.DocumentLines} />
     </div>
   );
 }
@@ -199,9 +261,7 @@ export default function SapProductionReceiptsButton({
             )}
           </div>
         ) : !data ? (
-          <p role="status" className="py-5 text-sm text-muted-foreground">
-            Đang tải phiếu nhập kho từ SAP…
-          </p>
+          <SapProductionReceiptSkeleton />
         ) : selected ? (
           <>
             <Button
