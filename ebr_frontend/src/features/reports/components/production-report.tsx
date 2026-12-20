@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import ReportProductFilter from "./report-product-filter";
 import ProductionReportProductLines from "./production-report-product-lines";
@@ -85,8 +86,10 @@ export default function ProductionReport({
     API_ROUTES.productionOrders.finishedProductSummaries,
     productOrdersService.fetchFinishedProductSummaries,
   );
-  const hasSummaryData = !summaries.isLoading && !summaries.error;
-  const summaryMetric = (value: string) => (summaries.isLoading ? "…" : summaries.error ? "—" : value);
+  const hasSummaryData = summaries.data !== undefined;
+  const summaryLoading = summaries.isLoading && !hasSummaryData;
+  const summaryMetric = (value: string, className = "h-9 w-20") =>
+    summaryLoading ? <Skeleton aria-hidden="true" className={className} /> : hasSummaryData ? value : "—";
   const rows = useMemo(
     () => buildProductionRows(orders, summaries.data ?? EMPTY_SUMMARIES, range),
     [orders, summaries.data, range],
@@ -214,7 +217,7 @@ export default function ProductionReport({
         </div>
       </section>
 
-      {summaries.error ? (
+      {summaries.error && !hasSummaryData ? (
         <div
           role="alert"
           className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-100 bg-red-50 p-4 text-sm text-red-700"
@@ -227,6 +230,7 @@ export default function ProductionReport({
       ) : null}
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {summaryLoading && <span role="status" className="sr-only">Đang tải số liệu tổng kết thành phẩm</span>}
         {[
           {
             label: "Tổng lệnh sản xuất",
@@ -292,7 +296,7 @@ export default function ProductionReport({
               <p className="text-sm font-medium">{metric.label}</p>
               <metric.icon aria-hidden="true" className="size-5 shrink-0 opacity-70" />
             </div>
-            <p className="mt-3 text-3xl font-bold tabular-nums">{metric.value}</p>
+            <div className="mt-3 text-3xl font-bold tabular-nums">{metric.value}</div>
             <p className="mt-2 text-xs leading-relaxed text-slate-600">{metric.hint}</p>
           </div>
         ))}
@@ -304,11 +308,11 @@ export default function ProductionReport({
             report={report}
             unit={unit}
             hasSummaryData={hasSummaryData}
-            summaryLoading={summaries.isLoading}
+            summaryLoading={summaryLoading}
             selectedLine={filters.productLine}
             onSelectLine={(value) => setFilter("productLine", value)}
           />
-          <ProductionReportCharts report={report} hasSummaryData={hasSummaryData} />
+          <ProductionReportCharts report={report} hasSummaryData={hasSummaryData} summaryLoading={summaryLoading} />
           <ProductionPanel
             title="Tổng hợp theo sản phẩm"
             subtitle={`10 sản phẩm có nhiều lệnh nhất. Kế hoạch chỉ cộng ${unit || "đơn vị đã chọn"}; thực tế thành phẩm luôn tính theo hộp, không quy đổi giữa đơn vị.`}
@@ -338,7 +342,7 @@ export default function ProductionReport({
                         {unit && product.plannedCount ? number(product.planned) : "—"}
                       </td>
                       <td className="p-3 tabular-nums">
-                        {summaryMetric(product.summarizedCount ? number(product.actual) : "—")}
+                        {summaryMetric(product.summarizedCount ? number(product.actual) : "—", "h-4 w-14")}
                       </td>
                     </tr>
                   ))}

@@ -11,6 +11,8 @@ import {
   YAxis,
 } from "recharts";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import ReportChartSkeleton from "./report-chart-skeleton";
 import { PRODUCTION_STATES, type buildProductionReport } from "../production-report";
 import {
   formatProductionNumber as number,
@@ -51,12 +53,11 @@ export default function ProductionReportProductLines({
     .slice(0, 10);
   const comparableCount = lines.reduce((sum, line) => sum + line.comparableCount, 0);
   const showCancelled = lines.some((line) => line.cancelled > 0);
-  const summaryMetric = (value: string) => (summaryLoading ? "…" : hasSummaryData ? value : "—");
-  const outputMessage = summaryLoading
-    ? "Đang tải tổng kết thành phẩm…"
-    : !hasSummaryData
-      ? "Chưa tải được tổng kết thành phẩm để so sánh theo dòng sản phẩm."
-      : "Chưa có lệnh thành phẩm đủ kế hoạch theo hộp và số lượng thực tế để so sánh.";
+  const summaryMetric = (value: string, className: string) =>
+    summaryLoading ? <Skeleton aria-hidden="true" className={className} /> : hasSummaryData ? value : "—";
+  const outputMessage = !hasSummaryData
+    ? "Chưa tải được tổng kết thành phẩm để so sánh theo dòng sản phẩm."
+    : "Chưa có lệnh thành phẩm đủ kế hoạch theo hộp và số lượng thực tế để so sánh.";
 
   return (
     <section aria-label="Báo cáo theo dòng sản phẩm" className="space-y-4">
@@ -74,13 +75,13 @@ export default function ProductionReportProductLines({
           },
           {
             label: "Lệnh đủ dữ liệu so sánh theo dòng",
-            value: summaryMetric(number(comparableCount)),
+            value: summaryMetric(number(comparableCount), "h-8 w-16"),
             hint: "Thành phẩm không hủy, kế hoạch hộp > 0 và có thực tế",
           },
         ].map((metric) => (
           <div key={metric.label} className="rounded-xl border border-indigo-100 bg-indigo-50/50 p-4">
             <p className="text-sm font-medium text-indigo-950">{metric.label}</p>
-            <p className="mt-2 text-2xl font-bold tabular-nums text-indigo-950">{metric.value}</p>
+            <div className="mt-2 text-2xl font-bold tabular-nums text-indigo-950">{metric.value}</div>
             <p className="mt-2 text-xs leading-relaxed text-slate-600">{metric.hint}</p>
           </div>
         ))}
@@ -120,7 +121,9 @@ export default function ProductionReportProductLines({
           subtitle="10 dòng có kế hoạch so sánh lớn nhất. Hai cột chỉ cộng cùng các lệnh không hủy có kế hoạch hộp > 0 và có thực tế."
         >
           <div className="h-[360px] min-w-0">
-            {hasSummaryData && comparableLines.length > 0 ? (
+            {summaryLoading ? (
+              <ReportChartSkeleton height={360} label="Đang tải tổng kết thành phẩm theo dòng sản phẩm" />
+            ) : hasSummaryData && comparableLines.length > 0 ? (
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart
                   data={comparableLines}
@@ -210,13 +213,13 @@ export default function ProductionReportProductLines({
                     ) : null}
                   </td>
                   <td className="p-3 tabular-nums">
-                    {summaryMetric(line.summarizedCount > 0 ? number(line.actual) : "—")}
+                    {summaryMetric(line.summarizedCount > 0 ? number(line.actual) : "—", "h-4 w-14")}
                     {hasSummaryData && line.summarizedCount > 0 ? (
                       <p className="mt-1 text-xs text-slate-500">{number(line.summarizedCount)} lệnh có thực tế</p>
                     ) : null}
                   </td>
                   <td className="p-3 tabular-nums">
-                    <span className="font-semibold">{summaryMetric(percent(line.outputAchievement))}</span>
+                    <div className="font-semibold">{summaryMetric(percent(line.outputAchievement), "h-4 w-12")}</div>
                     {hasSummaryData && line.comparableCount > 0 ? (
                       <p className="mt-1 text-xs text-slate-500">{number(line.comparableCount)} lệnh so sánh</p>
                     ) : null}

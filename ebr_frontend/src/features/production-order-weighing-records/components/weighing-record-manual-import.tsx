@@ -7,6 +7,7 @@ import { Loader2, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { TableSkeletonRows } from "@/components/ui/table-skeleton-rows";
 import {
   Dialog,
   DialogContent,
@@ -109,9 +110,7 @@ export default function WeighingRecordManualImport({
           value={search}
           onChange={(event) => setSearch(event.target.value)}
         />
-        {isLoading ? (
-          <p role="status">Đang tải nguyên vật liệu...</p>
-        ) : error ? (
+        {error && !data ? (
           <div role="alert" className="text-sm text-red-600">
             Không thể tải nguyên vật liệu.{" "}
             <Button
@@ -142,6 +141,16 @@ export default function WeighingRecordManualImport({
                 </tr>
               </thead>
               <tbody>
+                {isLoading && !data ? (
+                  <TableSkeletonRows
+                    columns={[
+                      "size-4", "h-3 w-3/4", "h-3 w-4/5", "h-3 w-3/4",
+                      "h-3 w-3/4", "h-3 w-2/3", "h-3 w-2/3",
+                    ]}
+                    label="Đang tải nguyên vật liệu"
+                    cellClassName="h-10 border-b p-2"
+                  />
+                ) : null}
                 {visible?.map((line) => (
                   <tr
                     key={line.source_line_number}
@@ -191,7 +200,7 @@ export default function WeighingRecordManualImport({
                     <td className="border-b p-2">{line.unit}</td>
                   </tr>
                 ))}
-                {!visible?.length ? (
+                {!isLoading && !visible?.length ? (
                   <tr>
                     <td colSpan={7} className="p-6 text-center text-slate-500">
                       Không có nguyên vật liệu phù hợp.

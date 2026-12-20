@@ -1,6 +1,7 @@
 "use client";
 
 import ProductionOrderHistoryButton from "@/features/edit-history/production-order-history-button";
+import ProductionRecordDetailSkeleton from "@/features/production-orders/components/production-record-detail-skeleton";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -118,9 +119,11 @@ export default function ProductionOrderMixingRecordDetail({
 
   if (!record && isLoading) {
     return (
-      <section className="flex min-h-56 w-full max-w-4xl items-center justify-center rounded border bg-white shadow-md text-sm">
-        <Loader2 className="size-7 animate-spin text-blue-500" />
-      </section>
+      <ProductionRecordDetailSkeleton
+        title="Chi tiết phiếu pha chế"
+        loadingLabel="Đang tải phiếu pha chế"
+        onClose={onClose}
+      />
     );
   }
 

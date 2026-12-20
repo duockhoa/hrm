@@ -30,6 +30,7 @@ import {
 import { type FormEvent, useId, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useTemplateTree } from "./template-tree-context";
+import { Skeleton } from "@/components/ui/skeleton";
 import { applyParameterMutation } from "../tree-cache";
 import {
   MIXING_ACTIVITY_PARAMETER_DATA_TYPES,
@@ -617,12 +618,18 @@ export default function MixingActivityTemplateStageStepBlock({
               </form>
             </td>
           ) : row.kind === "loading" ? (
-            <td
-              colSpan={3}
-              className="h-9 animate-pulse border border-black bg-gray-50 px-2 py-1 text-center text-sm text-gray-500"
-            >
-              Đang tải thông số...
-            </td>
+            <>
+              <td className="h-9 border border-black px-2 py-1">
+                <span role="status" className="sr-only">Đang tải thông số</span>
+                <Skeleton aria-hidden="true" className="h-3 w-4/5" />
+              </td>
+              <td className="border border-black px-2 py-1">
+                <Skeleton aria-hidden="true" className="h-3 w-2/3" />
+              </td>
+              <td className="border border-black px-2 py-1">
+                <Skeleton aria-hidden="true" className="h-3 w-2/3" />
+              </td>
+            </>
           ) : row.kind === "error" ? (
             <td
               colSpan={3}

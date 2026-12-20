@@ -23,6 +23,7 @@ import {
   YAxis,
 } from "recharts";
 import type { buildProductionReport } from "../production-report";
+import ReportChartSkeleton from "./report-chart-skeleton";
 
 type Report = ReturnType<typeof buildProductionReport>;
 const COLORS = ["#6366f1", "#0ea5e9", "#10b981", "#f59e0b", "#f43f5e", "#8b5cf6"];
@@ -58,7 +59,15 @@ export function ProductionPanel({
   );
 }
 
-function Plot({ hasData, children, height = 320 }: { hasData: boolean; children: ReactNode; height?: number }) {
+function Plot({ hasData, children, height = 320, loading = false }: {
+  hasData: boolean;
+  children: ReactNode;
+  height?: number;
+  loading?: boolean;
+}) {
+  if (loading) {
+    return <ReportChartSkeleton height={height} label="Đang tải biểu đồ tổng kết thành phẩm" />;
+  }
   return (
     <div className="min-w-0" style={{ height }}>
       {hasData ? (
@@ -122,9 +131,11 @@ function WarehouseTile({
 export default function ProductionReportCharts({
   report,
   hasSummaryData,
+  summaryLoading,
 }: {
   report: Report;
   hasSummaryData: boolean;
+  summaryLoading: boolean;
 }) {
   const number = formatProductionNumber;
   const timeTick = (key: string) => report.timeline.find((point) => point.key === key)?.label ?? key;
@@ -305,7 +316,7 @@ export default function ProductionReportCharts({
             {number(report.boxPlanCount)} lệnh có kế hoạch theo hộp;{" "}
             {hasSummaryData
               ? `${number(report.boxActualCount)} lệnh có sản lượng thực tế trong nhóm này. Lệnh chưa có tổng kết vẫn nằm trong kế hoạch.`
-              : "Chưa tải được dữ liệu thực tế."}
+              : summaryLoading ? "Đang tải dữ liệu thực tế…" : "Chưa tải được dữ liệu thực tế."}
           </p>
         </ProductionPanel>
         <ProductionPanel
@@ -354,7 +365,7 @@ export default function ProductionReportCharts({
           title="Phân bố mức đạt kế hoạch của lô"
           subtitle="Chỉ tính lệnh thành phẩm có kế hoạch lớn hơn 0 theo hộp và có số lượng thực tế hợp lệ."
         >
-          <Plot hasData={hasSummaryData && report.comparableCount > 0}>
+          <Plot hasData={hasSummaryData && report.comparableCount > 0} loading={summaryLoading}>
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={report.achievement}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} />
@@ -372,7 +383,7 @@ export default function ProductionReportCharts({
           <p className="mt-2 text-xs text-slate-500">
             {hasSummaryData
               ? `${number(report.comparableCount)} lô đủ dữ liệu để so sánh; ${number(report.pendingSummaryCount)} lệnh thành phẩm chưa có tổng kết.`
-              : "Dữ liệu tổng kết chưa sẵn sàng."}{" "}
+              : summaryLoading ? "Đang tải dữ liệu tổng kết…" : "Dữ liệu tổng kết chưa sẵn sàng."}{" "}
             Mức đạt kế hoạch không biểu thị trạng thái đóng lệnh.
           </p>
         </ProductionPanel>
@@ -380,7 +391,7 @@ export default function ProductionReportCharts({
           title="Tương quan kế hoạch và thực tế từng lô"
           subtitle="Mỗi điểm là một lệnh thành phẩm. Điểm trên đường chéo có thực tế cao hơn kế hoạch; rê chuột để xem lô và sản phẩm."
         >
-          <Plot hasData={hasSummaryData && report.scatter.length > 0}>
+          <Plot hasData={hasSummaryData && report.scatter.length > 0} loading={summaryLoading}>
             <ResponsiveContainer width="100%" height="100%">
               <ScatterChart margin={{ top: 10, right: 18, left: 10, bottom: 22 }}>
                 <CartesianGrid strokeDasharray="3 3" />

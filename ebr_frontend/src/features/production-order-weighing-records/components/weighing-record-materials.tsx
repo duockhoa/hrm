@@ -6,6 +6,7 @@ import { isAxiosError } from "axios";
 import { Loader2, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { TableSkeletonRows } from "@/components/ui/table-skeleton-rows";
 import {
   Dialog,
   DialogContent,
@@ -165,11 +166,7 @@ export default function WeighingRecordMaterials({
             Nhân viên ĐBCL cần ký duyệt trước khi kiểm tra số lô.
           </p>
         )}
-        {isLoading ? (
-          <p role="status" className="py-4 text-center">
-            Đang tải nguyên liệu...
-          </p>
-        ) : error ? (
+        {error && !lines ? (
           <div
             role="alert"
             className="border border-red-200 bg-red-50 p-3 font-sans text-sm text-red-700"
@@ -185,7 +182,7 @@ export default function WeighingRecordMaterials({
               Thử lại
             </Button>
           </div>
-        ) : lines?.length ? (
+        ) : isLoading || lines?.length ? (
           <table className="w-full table-fixed border-collapse border border-black text-[14px] leading-5 print:text-[12px] print:leading-4 [&_td]:[overflow-wrap:anywhere]">
             <colgroup>
               <col className="w-[9%]" />
@@ -238,6 +235,13 @@ export default function WeighingRecordMaterials({
               </tr>
             </thead>
             <tbody>
+              {isLoading && !lines ? (
+                <TableSkeletonRows
+                  columns={["h-3 w-3/4", "h-3 w-4/5", "h-3 w-3/4", ...Array<string>(6).fill("h-3 w-2/3")]}
+                  label="Đang tải danh sách nguyên liệu"
+                  cellClassName="h-9 border border-black px-1 py-1.5"
+                />
+              ) : null}
               {groupedLines.map(
                 ({ line, requiredTotal, requiredRowSpan, actualTotals }) => (
                   <tr key={line.id}>

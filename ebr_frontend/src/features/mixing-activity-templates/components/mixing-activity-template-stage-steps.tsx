@@ -17,6 +17,7 @@ import {
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useTemplateTree } from "./template-tree-context";
+import { TableSkeletonRows } from "@/components/ui/table-skeleton-rows";
 import { applyStepMutation } from "../tree-cache";
 import type {
   MixingActivityTemplateStepMutation,
@@ -318,14 +319,12 @@ export default function MixingActivityTemplateStageSteps({
           </td>
         </tr>
       ) : isLoading ? (
-        <tr>
-          <td
-            colSpan={4}
-            className="h-9 animate-pulse border border-black bg-gray-50 px-2 py-1 text-center text-sm text-gray-500"
-          >
-            Đang tải các bước...
-          </td>
-        </tr>
+        <TableSkeletonRows
+          columns={["h-3 w-3/4", "h-3 w-4/5", "h-3 w-2/3", "h-3 w-2/3"]}
+          rows={2}
+          label="Đang tải các bước"
+          cellClassName="h-9 border border-black px-2 py-1"
+        />
       ) : (
         <>
           {steps.map((step, index) =>

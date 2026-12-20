@@ -14,6 +14,7 @@ import {
   ResizablePanelGroup,
 } from "@/components/ui/resizable";
 import { Skeleton } from "@/components/ui/skeleton";
+import ProductionRecordDetailSkeleton from "@/features/production-orders/components/production-record-detail-skeleton";
 import ProductionOrderMixingRecordDetail from "@/features/production-order-mixing-records/components/production-order-mixing-record-detail";
 import ProductionOrderWeighingRecordDetail from "@/features/production-order-weighing-records/components/production-order-weighing-record-detail";
 import { useInfiniteRecordList } from "@/hooks/use-infinite-record-list";
@@ -300,21 +301,26 @@ function WeighingDetail({
       />
     );
   }
+  if (!error) {
+    return (
+      <ProductionRecordDetailSkeleton
+        title="Chi tiết phiếu cân"
+        loadingLabel="Đang tải phiếu cân"
+        onClose={onClose}
+      />
+    );
+  }
   return (
     <div className="w-full max-w-4xl space-y-3 rounded-lg border bg-white p-4 text-sm">
       <Button type="button" variant="ghost" onClick={onClose}>
         <ArrowLeft /> Quay lại danh sách
       </Button>
-      {error ? (
-        <div role="alert">
-          Không thể tải chi tiết phiếu cân.{" "}
-          <Button type="button" variant="outline" onClick={() => void mutate()}>
-            Thử lại
-          </Button>
-        </div>
-      ) : (
-        <p role="status">Đang tải phiếu cân...</p>
-      )}
+      <div role="alert">
+        Không thể tải chi tiết phiếu cân.{" "}
+        <Button type="button" variant="outline" onClick={() => void mutate()}>
+          Thử lại
+        </Button>
+      </div>
     </div>
   );
 }

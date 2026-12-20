@@ -30,8 +30,10 @@ import {
 } from "recharts";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import ReportProductFilter from "./report-product-filter";
+import ReportChartSkeleton from "./report-chart-skeleton";
 import DeviationCalendarHeatmap from "./deviation-calendar-heatmap";
 import { getReportDay } from "../report-date";
 import {
@@ -157,6 +159,7 @@ export default function DeviationReport({
     () => productionOrders === null ? null : buildDeviationOrderRateReport(filtered, productionOrders, range),
     [filtered, productionOrders, range],
   );
+  const ordersLoading = totalProductionOrders === "…";
   const deviationOrderRate = typeof totalProductionOrders === "number"
     ? totalProductionOrders > 0
       ? `${((report.total / totalProductionOrders) * 100).toLocaleString("vi-VN", {
@@ -239,6 +242,7 @@ export default function DeviationReport({
       </section>
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4 2xl:grid-cols-8">
+        {ordersLoading && <span role="status" className="sr-only">Đang tải số liệu lệnh sản xuất</span>}
         <div className="rounded-xl border border-blue-200 bg-blue-50 p-4">
           <div className="space-y-3 divide-y divide-blue-200">
             {[
@@ -260,7 +264,11 @@ export default function DeviationReport({
                   <p className="text-sm font-medium">{metric.label}</p>
                   <metric.icon aria-hidden="true" className="size-5 shrink-0 opacity-70" />
                 </div>
-                <p className="mt-1 text-2xl font-bold tabular-nums">{metric.value}</p>
+                {ordersLoading ? (
+                  <Skeleton aria-hidden="true" className="mt-1 h-8 w-16" />
+                ) : (
+                  <p className="mt-1 text-2xl font-bold tabular-nums">{metric.value}</p>
+                )}
               </div>
             ))}
           </div>
@@ -271,7 +279,9 @@ export default function DeviationReport({
             value: number(report.total),
             hint: (
               <>
-                <strong className="text-2xl font-extrabold tabular-nums leading-none">{deviationOrderRate}</strong>{" "}
+                {ordersLoading ? <Skeleton aria-hidden="true" className="h-6 w-14" /> : (
+                  <strong className="text-2xl font-extrabold tabular-nums leading-none">{deviationOrderRate}</strong>
+                )}{" "}
                 <span className="text-sm font-semibold leading-snug">Tổng số lệnh sản xuất</span>
               </>
             ),
@@ -284,7 +294,9 @@ export default function DeviationReport({
             value: number(report.affectedOrders),
             hint: (
               <>
-                <strong className="text-2xl font-extrabold tabular-nums leading-none">{affectedOrderRate}</strong>{" "}
+                {ordersLoading ? <Skeleton aria-hidden="true" className="h-6 w-14" /> : (
+                  <strong className="text-2xl font-extrabold tabular-nums leading-none">{affectedOrderRate}</strong>
+                )}{" "}
                 <span className="whitespace-nowrap text-sm font-semibold">tổng số lệnh</span>
               </>
             ),
@@ -297,7 +309,9 @@ export default function DeviationReport({
             value: number(report.productCount),
             hint: (
               <>
-                <strong className="text-2xl font-extrabold tabular-nums leading-none">{affectedProductRate}</strong>{" "}
+                {ordersLoading ? <Skeleton aria-hidden="true" className="h-6 w-14" /> : (
+                  <strong className="text-2xl font-extrabold tabular-nums leading-none">{affectedProductRate}</strong>
+                )}{" "}
                 <span className="whitespace-nowrap text-sm font-semibold">tổng số sản phẩm</span>
               </>
             ),
@@ -589,9 +603,11 @@ export default function DeviationReport({
               subtitle={`Tỉ lệ phiếu sai lệch/lệnh sản xuất, lô có sai lệch/tổng số lô và sản phẩm có sai lệch/tổng số sản phẩm theo ${orderRateReport?.resolutionLabel ?? report.resolutionLabel} bắt đầu của lệnh.`}
               className="xl:col-span-2"
             >
-              {orderRateReport === null ? (
-                <div role="status" className="flex h-80 items-center justify-center text-sm text-slate-500">
-                  {totalProductionOrders === "…" ? "Đang tải dữ liệu lệnh sản xuất…" : "Không thể tải dữ liệu lệnh sản xuất."}
+              {ordersLoading ? (
+                <ReportChartSkeleton height={344} label="Đang tải biểu đồ tỉ lệ sai lệch" />
+              ) : orderRateReport === null ? (
+                <div role="alert" className="flex h-80 items-center justify-center text-sm text-slate-500">
+                  Không thể tải dữ liệu lệnh sản xuất.
                 </div>
               ) : (
                 <>

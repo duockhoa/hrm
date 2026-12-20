@@ -246,6 +246,7 @@ function ReportSection({
 function ReportSkeleton() {
   return (
     <div className="space-y-4">
+      <span role="status" className="sr-only">Đang tải báo cáo</span>
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
         {Array.from({ length: 5 }).map((_, index) => (
           <Skeleton key={index} className="h-28 rounded-md" />
@@ -345,8 +346,14 @@ export default function ReportsDashboard() {
   ).size;
   const deviationMetric = (value: number) =>
     isDeviationLoading ? "…" : deviationError ? "—" : formatNumber(value);
-  const isReportLoading = reportType === "vial-inspections" ? false : reportType === "deviations" ? isDeviationLoading : isLoading;
-  const reportError = reportType === "vial-inspections" ? null : reportType === "deviations" ? deviationError : error;
+  const loadingOrders = isLoading && data === undefined;
+  const loadingDeviations = isDeviationLoading && deviationData === undefined;
+  const isReportLoading = reportType === "vial-inspections" ? false : reportType === "deviations" ? loadingDeviations : loadingOrders;
+  const reportError = reportType === "vial-inspections"
+    ? null
+    : reportType === "deviations"
+      ? deviationData === undefined && deviationError
+      : data === undefined && error;
 
   return (
     <div className="relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-lg bg-white shadow-md">
@@ -444,18 +451,18 @@ export default function ReportsDashboard() {
         {reportType === "deviations" && !isReportLoading && !reportError && !rangeError ? (
           <DeviationReport
             deviations={productionOrderDeviations}
-            productionOrders={isLoading || error ? null : productionOrders}
-            totalProductionOrders={isLoading ? "…" : error ? "—" : productionOrders.length}
-            totalProducts={isLoading ? "…" : error ? "—" : productCount}
+            productionOrders={data === undefined ? null : productionOrders}
+            totalProductionOrders={loadingOrders ? "…" : data === undefined ? "—" : productionOrders.length}
+            totalProducts={loadingOrders ? "…" : data === undefined ? "—" : productCount}
             range={isAllTime ? null : range}
           />
         ) : null}
 
-        {reportType === "production" && !isLoading && !error && !rangeError ? (
+        {reportType === "production" && !isReportLoading && !reportError && !rangeError ? (
           <ProductionReport orders={data ?? EMPTY_PRODUCTION_ORDERS} range={isAllTime ? null : range} />
         ) : null}
 
-        {reportType === "output-loss" && !isLoading && !error && !rangeError ? (
+        {reportType === "output-loss" && !isReportLoading && !reportError && !rangeError ? (
           <OutputLossReport orders={data ?? EMPTY_PRODUCTION_ORDERS} range={isAllTime ? null : range} />
         ) : null}
 
@@ -463,7 +470,7 @@ export default function ReportsDashboard() {
           <VialInspectionReport range={isAllTime ? null : range} />
         ) : null}
 
-        {reportType === "overview" && !isLoading && !error && !rangeError ? (
+        {reportType === "overview" && !isReportLoading && !reportError && !rangeError ? (
           <>
             <ReportSection>
               <ChartPanel
