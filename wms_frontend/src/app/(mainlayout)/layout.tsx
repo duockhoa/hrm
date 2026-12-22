@@ -59,7 +59,7 @@ const menuItems = [
   },
   {
     id: "purchase-goods-receipts",
-    name: "Phiếu nhập kho hàng mua",
+    name: "Cảnh báo nhập kho nháp cần lên nhập kho",
     icon: <PackagePlus className="size-5 shrink-0" />,
     url: "/purchase-goods-receipts",
   },

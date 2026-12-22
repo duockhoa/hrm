@@ -114,7 +114,20 @@ describe('SAP Service Layer pagination', () => {
             {
               DocEntry: 10385,
               DocNum: 4781,
-              DocumentLines: [{ ItemCode: 'BB01147' }],
+              DocumentLines: [
+                {
+                  LineNum: 0,
+                  ItemCode: 'BB01147',
+                  ItemDescription: 'Nhãn',
+                  Quantity: 12500,
+                },
+                {
+                  LineNum: 1,
+                  ItemCode: 'NL00749',
+                  ItemDescription: 'Mạch môn',
+                  Quantity: 0,
+                },
+              ],
             },
           ],
           '@odata.nextLink': 'Drafts?$skip=1',
@@ -127,8 +140,26 @@ describe('SAP Service Layer pagination', () => {
     await expect(
       new SapB1ServiceLayerClient().getPurchaseGoodsReceiptDrafts(),
     ).resolves.toMatchObject([
-      { docEntry: 10385, docNum: 4781, lineCount: 1 },
-      { docEntry: 10386, docNum: 4781, lineCount: 0 },
+      {
+        docEntry: 10385,
+        docNum: 4781,
+        lineCount: 2,
+        lines: [
+          {
+            lineNumber: 0,
+            itemCode: 'BB01147',
+            description: 'Nhãn',
+            quantity: 12500,
+          },
+          {
+            lineNumber: 1,
+            itemCode: 'NL00749',
+            description: 'Mạch môn',
+            quantity: 0,
+          },
+        ],
+      },
+      { docEntry: 10386, docNum: 4781, lineCount: 0, lines: [] },
     ]);
     const query = new URL(
       get.mock.calls[0][0],

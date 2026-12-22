@@ -123,6 +123,14 @@ export class PurchaseGoodsReceiptsService {
               supplierCode: draft.supplierCode,
               supplierName: draft.supplierName,
               purchaseRequestCode: draft.purchaseRequestCode,
+              lines: draft.lines.map(
+                ({ lineNumber, itemCode, description, quantity }) => ({
+                  lineNumber,
+                  itemCode,
+                  description,
+                  quantity,
+                }),
+              ),
               sapState: row.sap_state,
             },
           ];

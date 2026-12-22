@@ -25,11 +25,25 @@ import useSWR from "swr";
 import { DraftLoadError } from "./draft-presentation";
 
 const columns = [
-  "Số phiếu",
+  "#",
+  "Số phiếu nhập",
   "Mã nhà cung cấp",
-  "Nhà cung cấp",
+  "Tên nhà cung cấp",
+  "Mã hàng",
+  "Tên hàng",
+  "Số lượng",
   "Mã yêu cầu mua",
 ];
+
+const quantityFormat = new Intl.NumberFormat("vi-VN", {
+  minimumFractionDigits: 4,
+  maximumFractionDigits: 4,
+});
+
+type DraftRow = {
+  draft: PurchaseGoodsReceiptDraft;
+  line: PurchaseGoodsReceiptDraft["lines"][number] | null;
+};
 
 export default function PurchaseGoodsReceiptDraftList({
   selectedId,
@@ -48,23 +62,30 @@ export default function PurchaseGoodsReceiptDraftList({
   );
   const refresh = () => void mutate().catch(() => {});
   const loading = access.loading || isLoading;
-  const drafts =
-    data
-      ?.filter((draft) =>
-        matchesSearchKeyword(
-          [
-            draft.docNum,
-            draft.docEntry,
-            draft.supplierCode,
-            draft.supplierName,
-            draft.supplierReference,
-            draft.purchaseRequestCode,
-            draft.purchaseOrderCode,
-          ],
-          search,
-        ),
-      )
-      .sort((first, second) => second.docEntry - first.docEntry) ?? [];
+  const rows = [...(data ?? [])]
+    .sort((first, second) => second.docEntry - first.docEntry)
+    .flatMap<DraftRow>((draft) =>
+      (draft.lines?.length ? draft.lines : [null]).map((line) => ({
+        draft,
+        line,
+      })),
+    )
+    .filter(({ draft, line }) =>
+      matchesSearchKeyword(
+        [
+          draft.docNum,
+          draft.docEntry,
+          draft.supplierCode,
+          draft.supplierName,
+          draft.supplierReference,
+          draft.purchaseRequestCode,
+          draft.purchaseOrderCode,
+          line?.itemCode,
+          line?.description,
+        ],
+        search,
+      ),
+    );
 
   return (
     <section
@@ -105,7 +126,7 @@ export default function PurchaseGoodsReceiptDraftList({
           )}
           {(loading || !error || data) && (
             <DraftTable
-              drafts={drafts}
+              rows={rows}
               hasSearch={Boolean(search)}
               loading={loading}
               selectedId={selectedId}
@@ -118,12 +139,12 @@ export default function PurchaseGoodsReceiptDraftList({
 }
 
 function DraftTable({
-  drafts,
+  rows,
   hasSearch,
   loading,
   selectedId,
 }: {
-  drafts: PurchaseGoodsReceiptDraft[];
+  rows: DraftRow[];
   hasSearch: boolean;
   loading: boolean;
   selectedId: number | null;
@@ -158,18 +179,21 @@ function DraftTable({
                   ))}
                 </TableRow>
               ))
-            : drafts.map((draft) => {
+            : rows.map(({ draft, line }, index) => {
                 const href = `${purchaseGoodsReceiptsPath}/${draft.docEntry}`;
                 const isSelected = selectedId === draft.docEntry;
                 return (
                   <TableRow
-                    key={draft.docEntry}
+                    key={`${draft.docEntry}-${line?.lineNumber ?? "empty"}`}
                     className={`cursor-pointer ${isSelected ? "bg-blue-50 hover:bg-blue-100" : "hover:bg-gray-50"}`}
                     onClick={(event) => {
                       if (!(event.target as HTMLElement).closest("a"))
                         router.push(href);
                     }}
                   >
+                    <TableCell className="border-r px-3 tabular-nums">
+                      {index + 1}
+                    </TableCell>
                     <TableCell className="border-r px-3">
                       <Link
                         href={href}
@@ -196,13 +220,24 @@ function DraftTable({
                     <TableCell className="min-w-52 whitespace-normal border-r px-3">
                       {draft.supplierName || "—"}
                     </TableCell>
+                    <TableCell className="border-r px-3">
+                      {line?.itemCode || "—"}
+                    </TableCell>
+                    <TableCell className="min-w-52 whitespace-normal border-r px-3">
+                      {line?.description || "—"}
+                    </TableCell>
+                    <TableCell className="border-r px-3 text-right tabular-nums">
+                      {line?.quantity == null
+                        ? "—"
+                        : quantityFormat.format(line.quantity)}
+                    </TableCell>
                     <TableCell className="px-3">
                       {draft.purchaseRequestCode || "—"}
                     </TableCell>
                   </TableRow>
                 );
               })}
-          {!loading && drafts.length === 0 && (
+          {!loading && rows.length === 0 && (
             <TableRow>
               <TableCell
                 colSpan={columns.length}

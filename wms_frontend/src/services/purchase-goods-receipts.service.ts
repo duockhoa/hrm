@@ -3,7 +3,14 @@ import axiosClient from "@/lib/axios-client";
 const draftsUrl = "/purchase-goods-receipts/drafts";
 export const purchaseGoodsReceiptsPath = "/purchase-goods-receipts";
 
-export type PurchaseGoodsReceiptDraft = {
+type DraftLineSummary = {
+  lineNumber: number;
+  itemCode: string | null;
+  description: string | null;
+  quantity: number | null;
+};
+
+type DraftHeader = {
   sapState?: "patching" | "posting" | "posted";
   sapDocEntry?: number;
   sapDocNum?: number;
@@ -23,7 +30,11 @@ export type PurchaseGoodsReceiptDraft = {
   foreignTotal: number | null;
 };
 
-export type PurchaseGoodsReceiptDraftDetail = PurchaseGoodsReceiptDraft & {
+export type PurchaseGoodsReceiptDraft = DraftHeader & {
+  lines: DraftLineSummary[];
+};
+
+export type PurchaseGoodsReceiptDraftDetail = DraftHeader & {
   etag?: string;
   documentDate: string | null;
   note: string | null;
@@ -31,27 +42,25 @@ export type PurchaseGoodsReceiptDraftDetail = PurchaseGoodsReceiptDraft & {
   vat: number | null;
   foreignVat: number | null;
   receiptSelection: PurchaseGoodsReceiptSelection;
-  lines: Array<{
-    lineNumber: number;
-    itemCode: string | null;
-    description: string | null;
-    quantity: number | null;
-    unit: string | null;
-    warehouse: string | null;
-    registrationCode: string | null;
-    lotDescription: string | null;
-    lotNumber: string | null;
-    expiryDate: string | null;
-    note: string | null;
-    lotNote: string | null;
-    productionDateNote: string | null;
-    issueValue: number | null;
-    batches: Array<{
-      number: string | null;
+  lines: Array<
+    DraftLineSummary & {
+      unit: string | null;
+      warehouse: string | null;
+      registrationCode: string | null;
+      lotDescription: string | null;
+      lotNumber: string | null;
       expiryDate: string | null;
       note: string | null;
-    }>;
-  }>;
+      lotNote: string | null;
+      productionDateNote: string | null;
+      issueValue: number | null;
+      batches: Array<{
+        number: string | null;
+        expiryDate: string | null;
+        note: string | null;
+      }>;
+    }
+  >;
 };
 
 export type PurchaseGoodsReceiptItem = {

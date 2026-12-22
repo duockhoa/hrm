@@ -64,9 +64,7 @@ export type SapPurchaseGoodsReceiptDraft = {
   DocumentLines?: SapPurchaseGoodsReceiptDraftLine[];
 };
 
-export function toPurchaseGoodsReceiptDraftSummary(
-  draft: SapPurchaseGoodsReceiptDraft,
-) {
+function draftHeader(draft: SapPurchaseGoodsReceiptDraft) {
   return {
     docEntry: draft.DocEntry,
     docNum: draft.DocNum,
@@ -85,11 +83,29 @@ export function toPurchaseGoodsReceiptDraftSummary(
   };
 }
 
+function lineSummary(line: SapPurchaseGoodsReceiptDraftLine) {
+  return {
+    lineNumber: line.LineNum,
+    itemCode: line.ItemCode,
+    description: line.ItemDescription,
+    quantity: line.Quantity,
+  };
+}
+
+export function toPurchaseGoodsReceiptDraftSummary(
+  draft: SapPurchaseGoodsReceiptDraft,
+) {
+  return {
+    ...draftHeader(draft),
+    lines: (draft.DocumentLines ?? []).map(lineSummary),
+  };
+}
+
 export function toPurchaseGoodsReceiptDraftDetail(
   draft: SapPurchaseGoodsReceiptDraft,
 ) {
   return {
-    ...toPurchaseGoodsReceiptDraftSummary(draft),
+    ...draftHeader(draft),
     etag: draft['@odata.etag'],
     authorization: draft.AuthorizationStatus,
     cancelled: draft.Cancelled,
@@ -100,7 +116,7 @@ export function toPurchaseGoodsReceiptDraftDetail(
     vat: draft.VatSum,
     foreignVat: draft.VatSumFc,
     lines: (draft.DocumentLines ?? []).map((line) => ({
-      lineNumber: line.LineNum,
+      ...lineSummary(line),
       baseType: line.BaseType,
       baseEntry: line.BaseEntry,
       baseLine: line.BaseLine,
@@ -109,9 +125,6 @@ export function toPurchaseGoodsReceiptDraftDetail(
       vatGroup: line.VatGroup,
       lotDescription: line.U_DGL,
       hasBins: Boolean(line.DocumentLinesBinAllocations?.length),
-      itemCode: line.ItemCode,
-      description: line.ItemDescription,
-      quantity: line.Quantity,
       unit: line.UoMCode || line.MeasureUnit,
       warehouse: line.WarehouseCode,
       registrationCode: line.U_MDK,
