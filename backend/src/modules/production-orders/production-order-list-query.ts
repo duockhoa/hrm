@@ -33,12 +33,13 @@ const productionStatuses = {
 const statusSearchLabels = Object.values(productionStatuses);
 
 export function productionOrderListWhere(
-  finished: boolean,
+  finished: boolean | 'all',
   options: GetProductionOrderListDto,
 ): Prisma.ProductionOrdersWhereInput {
-  const where: Prisma.ProductionOrdersWhereInput = {
-    item_code: finished ? { startsWith: 'TP' } : { not: { startsWith: 'TP' } },
-  };
+  const where: Prisma.ProductionOrdersWhereInput = {};
+  if (finished !== 'all') {
+    where.item_code = finished ? { startsWith: 'TP' } : { not: { startsWith: 'TP' } };
+  }
   const and: Prisma.ProductionOrdersWhereInput[] = [];
   if (options.lot_number)
     and.push({ lot_no: { contains: escapeLotSearch(options.lot_number) } });

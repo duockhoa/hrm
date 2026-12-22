@@ -299,7 +299,11 @@ export class ProductionOrdersService {
     return this.findLotList(false, options);
   }
 
-  private async findLotList(finished: boolean, options: GetProductionOrderListDto) {
+  async findDispatchLots(options: GetProductionOrderListDto = {}) {
+    return this.findLotList('all', { page: 1, ...options });
+  }
+
+  private async findLotList(finished: boolean | 'all', options: GetProductionOrderListDto) {
     const where = productionOrderListWhere(finished, options);
     const paginated = options.page !== undefined || options.limit !== undefined;
     const page = options.page ?? 1;
@@ -307,7 +311,9 @@ export class ProductionOrdersService {
     const query = {
       where,
       select: productionOrderListSelect,
-      orderBy: { id: 'desc' as const },
+      orderBy: finished === 'all'
+        ? [{ creation_date: 'desc' as const }, { id: 'desc' as const }]
+        : { id: 'desc' as const },
       ...(paginated ? { skip: (page - 1) * limit, take: limit } : {}),
     };
     if (!paginated) {

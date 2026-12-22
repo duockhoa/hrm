@@ -54,6 +54,7 @@ describe('ProductionOrdersController', () => {
   let controller: ProductionOrdersController;
   let productionOrdersService: {
     findAll: jest.Mock;
+    findDispatchLots: jest.Mock;
     findFinishedProducts: jest.Mock;
     findSemiFinishedProducts: jest.Mock;
     findProductionOrderById: jest.Mock;
@@ -383,6 +384,7 @@ describe('ProductionOrdersController', () => {
   beforeEach(async () => {
     productionOrdersService = {
       findAll: jest.fn(),
+      findDispatchLots: jest.fn(),
       findFinishedProducts: jest.fn(),
       findSemiFinishedProducts: jest.fn(),
       findProductionOrderById: jest.fn(),
@@ -906,12 +908,17 @@ describe('ProductionOrdersController', () => {
     );
     const listRoutes = new Set([
       'findAll',
+      'findDispatchLots',
       'findFinishedProducts',
       'findSemiFinishedProducts',
       'findAllFinishedProductSummaries',
     ]);
     const readPostRoutes = new Set(['exportPostWeighingMaterialCheck']);
     const dedicatedPermissionRoutes = new Map([
+      ['getSapReceiptSession', PRODUCTION_ORDER_PERMISSIONS.FINISHED_PRODUCT_SUMMARY_WAREHOUSE_CONFIRM],
+      ['loginSapReceiptSession', PRODUCTION_ORDER_PERMISSIONS.FINISHED_PRODUCT_SUMMARY_WAREHOUSE_CONFIRM],
+      ['createFinishedProductSummarySapProductionReceipt', PRODUCTION_ORDER_PERMISSIONS.FINISHED_PRODUCT_SUMMARY_WAREHOUSE_CONFIRM],
+      ['confirmFinishedProductSummaryWarehouse', PRODUCTION_ORDER_PERMISSIONS.FINISHED_PRODUCT_SUMMARY_WAREHOUSE_CONFIRM],
       [
         'findAllPostSecondaryPackagingSummaries',
         PRODUCTION_ORDER_PERMISSIONS.POST_SECONDARY_PACKAGING_SUMMARY_READ,
@@ -1121,7 +1128,7 @@ describe('ProductionOrdersController', () => {
     );
   });
 
-  it.each(['findFinishedProducts', 'findSemiFinishedProducts'] as const)(
+  it.each(['findDispatchLots', 'findFinishedProducts', 'findSemiFinishedProducts'] as const)(
     'passes lot query parameters through %s', async (method) => {
       const query = { search: 'aspirin 001', page: 2, limit: 20, status: 'boposReleased' };
       const page = { data: [], total: 0, page: 2, limit: 20 };

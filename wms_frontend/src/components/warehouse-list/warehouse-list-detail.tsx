@@ -14,11 +14,13 @@ export function WarehouseListDetailLayout({
   detail,
   isMobile,
   defaultDetailPercent = 45,
+  minListPercent = 35,
 }: {
   list: ReactNode;
   detail: ReactNode;
   isMobile: boolean;
   defaultDetailPercent?: number;
+  minListPercent?: number;
 }) {
   if (isMobile && detail) {
     return <div className="h-full overflow-auto">{detail}</div>;
@@ -29,7 +31,7 @@ export function WarehouseListDetailLayout({
       <ResizablePanelGroup>
         <ResizablePanel
           defaultSize={detail ? `${100 - defaultDetailPercent}%` : "100%"}
-          minSize="35%"
+          minSize={`${minListPercent}%`}
           className="min-h-0 min-w-0 overflow-hidden"
         >
           {list}

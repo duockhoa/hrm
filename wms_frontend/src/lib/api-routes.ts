@@ -48,6 +48,7 @@ const PRODUCTION_SPECIFICATIONS = {
 
 const PRODUCTION_ORDERS = {
   base: "/production-orders",
+  dispatchLots: "/production-orders/dispatch-lots",
   finishedProductSummaries: "/production-orders/finished-product-summaries",
   finishedProductSummarySapSession: "/production-orders/finished-product-summaries/sap-session",
   finishedProductSummary: (id: string | number) =>

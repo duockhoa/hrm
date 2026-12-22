@@ -316,6 +316,18 @@ describe('ProductionOrdersService', () => {
     });
   });
 
+  it('paginates both dispatch lot types together by date and id', async () => {
+    prismaService.productionOrders.findMany.mockResolvedValue([]);
+    prismaService.productionOrders.count.mockResolvedValue(45);
+    const result = await service.findDispatchLots({ lot_number: '001', page: 2, limit: 20 });
+    expect(result).toEqual({ data: [], total: 45, page: 2, limit: 20 });
+    const args = prismaService.productionOrders.findMany.mock.calls[0][0];
+    expect(args.where).toEqual({ AND: [{ lot_no: { contains: '001' } }] });
+    expect(args.orderBy).toEqual([{ creation_date: 'desc' }, { id: 'desc' }]);
+    expect(args.skip).toBe(20);
+    expect(prismaService.productionOrders.count).toHaveBeenCalledWith({ where: args.where });
+  });
+
   it.each([true, false])('filters before pagination and counts using the same scoped where (finished=%s)', async (finished) => {
     prismaService.productionOrders.findMany.mockResolvedValue([]);
     prismaService.productionOrders.count.mockResolvedValue(45);

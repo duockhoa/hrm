@@ -477,6 +477,15 @@ export class ProductionOrdersController {
   }
 
   @Permissions(PRODUCTION_ORDER_PERMISSIONS.LIST)
+  @Get('dispatch-lots')
+  async findDispatchLots(
+    @Query(new ValidationPipe({ transform: true, whitelist: true }))
+    query: GetProductionOrderListDto = {},
+  ) {
+    return this.productionOrdersService.findDispatchLots(query);
+  }
+
+  @Permissions(PRODUCTION_ORDER_PERMISSIONS.LIST)
   @Get('finished-products')
   async findFinishedProducts(
     @Query(new ValidationPipe({ transform: true, whitelist: true }))

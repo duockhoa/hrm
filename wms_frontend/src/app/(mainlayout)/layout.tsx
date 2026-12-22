@@ -65,7 +65,7 @@ const menuItems = [
   },
   {
     id: "warehouse-dispatches",
-    name: "Phiếu xuất kho",
+    name: "Phiếu xuất kho sản xuất",
     icon: <PackageMinus className="size-5 shrink-0" />,
     url: "/warehouse-dispatches",
   },
