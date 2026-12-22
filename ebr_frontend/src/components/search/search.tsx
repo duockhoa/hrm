@@ -10,6 +10,32 @@ import { CONNECTION_HISTORY_URL } from "@/features/connection-history/connection
 import { API_ROUTES } from "@/lib/api-routes";
 import { refreshItemCatalog } from "@/lib/item-catalog-refresh";
 
+const SEARCH_PLACEHOLDERS: Record<string, string> = {
+  "/home": "Tìm lô BTP...",
+  "/finished-product-production-orders": "Tìm lô TP...",
+  "/finished-products": "Tìm thành phẩm...",
+  "/semi-finished-products": "Tìm BTP...",
+  "/raw-materials": "Tìm nguyên liệu...",
+  "/pressure-differentials": "Tìm xưởng...",
+  "/cleaning-checklists": "Tìm xưởng...",
+  "/maintenance-requests": "Tìm sự cố...",
+  "/product-orders": "Tìm lô sản xuất...",
+  "/finished-product-summaries": "Tìm lô TP...",
+  "/production-order-deviations": "Tìm sai lệch...",
+  "/production-order-date-checks": "Tìm phiếu In Date...",
+  "/filter-usage-records": "Tìm cột lọc...",
+  "/pending-mixing-records": "Tìm phiếu pha chế...",
+  "/pending-weighing-records": "Tìm phiếu cân...",
+  "/equipment-operation-records": "Tìm thiết bị...",
+  "/reports": "Tìm báo cáo...",
+  "/connection-history": "Tìm kết nối...",
+  "/features": "Tìm tính năng...",
+  "/personal-email-settings": "Tìm loại email...",
+  "/setting": "Tìm cài đặt...",
+  "/versions": "Tìm phiên bản...",
+  "/about": "Tìm thông tin...",
+};
+
 const API_SEARCH_URLS: Record<string, string[]> = {
   "/connection-history": [CONNECTION_HISTORY_URL],
   "/pressure-differentials": [API_ROUTES.productionWorkshops.includingInactive],
@@ -97,6 +123,7 @@ function SearchInput({ searchScopePath }: { searchScopePath: string }) {
       <Input
         type="text"
         aria-label="Tìm kiếm"
+        placeholder={SEARCH_PLACEHOLDERS[searchScopePath] ?? "Tìm kiếm..."}
         maxLength={isConnectionHistory ? 100 : isApiSearch ? 200 : undefined}
         className="rounded-full  md:w-40 w-0 focus:w-40  md:focus:w-100 focus:ring-0 focus-visible:ring-0 transition-all duration-300 ease-in-out pr-8"
         value={inputValue}
