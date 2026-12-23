@@ -5,6 +5,7 @@ import {
   ArrayUnique,
   IsArray,
   IsDateString,
+  IsIn,
   IsInt,
   IsNumber,
   IsString,
@@ -16,6 +17,7 @@ import {
   ValidateNested,
   IsObject,
 } from 'class-validator';
+import { PURCHASE_WAREHOUSES } from '../purchase-warehouses';
 
 class PurchaseLotDto {
   @IsInt()
@@ -45,6 +47,10 @@ export class PurchaseLineDto {
   @IsInt()
   @Min(0)
   lineNumber!: number;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsIn(PURCHASE_WAREHOUSES, { message: 'Mã kho nhập hàng không hợp lệ.' })
+  warehouse?: string;
 
   @IsArray()
   @ArrayNotEmpty()

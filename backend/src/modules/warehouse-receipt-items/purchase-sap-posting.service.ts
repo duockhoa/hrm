@@ -145,7 +145,12 @@ export class PurchaseSapPostingService {
         });
     }
     await this.checkAvailability(this.prisma, snapshot, changes);
-    const plan = await prepareLines(snapshot, this.sap, session, !!edits);
+    const plan = await prepareLines(
+      snapshot,
+      this.sap,
+      session,
+      edits ? original : undefined,
+    );
     return {
       draft,
       original,

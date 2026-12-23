@@ -54,6 +54,8 @@ export default function DraftItemRow({
     (item) => item.lineNumber === line.lineNumber,
   )!;
   const lot = line.lots[lotIndex];
+  const warehouse = line.warehouse ?? source.warehouse;
+  const warehouses = draft.warehouseOptions ?? [];
   const allocation = draft.receiptSelection.items.find(
     (item) =>
       item.lineNumber === line.lineNumber && item.receiptId === lot.receiptId,
@@ -77,8 +79,11 @@ export default function DraftItemRow({
     };
     const lots = line.lots.map((item) => (item === lot ? updated : item));
     const description = read("lotDescription");
+    const selectedWarehouse = read("warehouse");
     onSave({
       ...line,
+      warehouse:
+        selectedWarehouse === source.warehouse ? undefined : selectedWarehouse,
       lots,
       lotDescription:
         description === describe(line.lots, draft)
@@ -155,7 +160,42 @@ export default function DraftItemRow({
         )}
       </TableCell>
       <TableCell>{source.unit || "—"}</TableCell>
-      <TableCell>{source.warehouse || "—"}</TableCell>
+      <TableCell>
+        {active ? (
+          <select
+            form={formId}
+            name="warehouse"
+            aria-label={`Kho dòng ${index + 1}`}
+            className="h-8 min-w-28 rounded-md border border-input bg-white px-2 text-sm"
+            defaultValue={warehouse ?? ""}
+            required
+          >
+            <option value="" disabled>
+              Chọn kho
+            </option>
+            {source.warehouse && !warehouses.includes(source.warehouse) && (
+              <option value={source.warehouse}>{source.warehouse}</option>
+            )}
+            {warehouses.map((code) => (
+              <option key={code} value={code}>
+                {code}
+              </option>
+            ))}
+          </select>
+        ) : (
+          warehouse || "—"
+        )}
+        {line.warehouse && line.warehouse !== source.warehouse && (
+          <div className="text-xs text-muted-foreground">
+            Nháp SAP: {source.warehouse || "—"}
+          </div>
+        )}
+        {active && line.lots.length > 1 && (
+          <div className="text-xs text-muted-foreground">
+            Áp dụng cho {line.lots.length} lô cùng dòng
+          </div>
+        )}
+      </TableCell>
       <TableCell>
         {active ? (
           <Input
@@ -242,7 +282,7 @@ export default function DraftItemRow({
             </form>
           ) : (
             <div className="flex items-center justify-end gap-1">
-              {allocationAction?.(source, index)}
+              {allocationAction?.({ ...source, warehouse }, index)}
               {editable && (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>

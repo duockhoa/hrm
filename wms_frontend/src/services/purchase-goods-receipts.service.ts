@@ -35,6 +35,7 @@ export type PurchaseGoodsReceiptDraft = DraftHeader & {
 };
 
 export type PurchaseGoodsReceiptDraftDetail = DraftHeader & {
+  warehouseOptions?: string[];
   etag?: string;
   documentDate: string | null;
   note: string | null;
@@ -91,6 +92,7 @@ export const purchaseGoodsReceiptItemsUrl = (docEntry: number) =>
 
 export type PurchaseLineEdit = {
   lineNumber: number;
+  warehouse?: string;
   lots: {
     receiptId: number;
     quantity: number;

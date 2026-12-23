@@ -9,6 +9,7 @@ import { Prisma } from '@prisma/client';
 import { isAxiosError } from 'axios';
 import { PrismaService } from 'src/prisma.service';
 import { getPurchaseReceiptAllocationTotals } from './purchase-receipt-allocation-totals';
+import { PURCHASE_WAREHOUSES } from './purchase-warehouses';
 import { RecordListQueryDto } from '../../common/dto/record-list-query.dto';
 import {
   literalContains,
@@ -158,11 +159,11 @@ export class PurchaseGoodsReceiptsService {
         sapDocNum: selection.sap_doc_num,
       };
     }
-    return this.withSelection(
-      await this.readDraft(docEntry),
-      this.prisma,
-      false,
-    );
+    const draft = await this.readDraft(docEntry);
+    return {
+      ...(await this.withSelection(draft, this.prisma, false)),
+      warehouseOptions: PURCHASE_WAREHOUSES,
+    };
   }
 
   async withSelection(

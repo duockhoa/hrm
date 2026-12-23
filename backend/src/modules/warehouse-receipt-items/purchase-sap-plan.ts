@@ -37,6 +37,7 @@ export type PlanLines = Array<{
   batches: Batch[];
   patch: {
     LineNum: number;
+    WarehouseCode?: string;
     Quantity?: number;
     U_SL?: string | null;
     U_HSD?: string | null;
@@ -118,6 +119,7 @@ export function applyPurchaseEdits(
       );
     return {
       ...line,
+      warehouse: edit.warehouse ?? line.warehouse,
       quantity: total.toNumber(),
       inventoryQuantity: inventory.toNumber(),
       lotDescription: edit.lotDescription.trim() || null,
@@ -195,15 +197,16 @@ export async function prepareLines(
   draft: PurchaseSnapshot,
   sap: SapB1ServiceLayerClient,
   session: SapUserSession,
-  edited = false,
+  original?: PurchaseSnapshot,
 ) {
+  const edited = !!original;
   const lines: PlanLines = [];
   const tracking = new Map<
     string,
     Awaited<ReturnType<typeof sap.getReceiptItemTracking>>
   >();
   const dates = new Map<string, string | null>();
-  for (const line of draft.lines) {
+  for (const [index, line] of draft.lines.entries()) {
     const code = line.itemCode;
     if (!code || !line.warehouse || line.hasBins)
       throw new UnprocessableEntityException(
@@ -254,6 +257,9 @@ export async function prepareLines(
       );
     const patch = {
       LineNum: line.lineNumber,
+      ...(original && original.lines[index].warehouse !== line.warehouse
+        ? { WarehouseCode: line.warehouse }
+        : {}),
       U_SL: single?.number ?? (edited ? null : undefined),
       U_HSD: single?.expiryDate ?? (edited ? null : undefined),
       U_GC4: edited ? line.lotNote : line.lotNote || single?.number,

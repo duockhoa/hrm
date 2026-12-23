@@ -410,6 +410,38 @@ describe('Purchase goods receipt posting', () => {
     expect(patch).not.toHaveBeenCalled();
   });
 
+  it('previews and posts the selected warehouse for a line with multiple lots', async () => {
+    const lines = [
+      {
+        ...edited[0],
+        warehouse: 'K-GC HB',
+        lots: [1, 2].map((id) => ({
+          receiptId: id,
+          quantity: id === 1 ? 3000 : 2000,
+          lotNumber: 'L' + id,
+          expiryDate: expiry,
+        })),
+      },
+    ];
+    await preview()
+      .send({ lines: [{ ...lines[0], warehouse: 'UNKNOWN' }] })
+      .expect(400);
+    const body = (await preview().send({ lines }).expect(201)).body as Preview;
+    expect(body.lines[0].warehouse).toBe('K-GC HB');
+    await submit(body.token)
+      .send({ lines: [{ ...lines[0], warehouse: 'K-TP' }] })
+      .expect(409);
+    expect(patch).not.toHaveBeenCalled();
+    await submit(body.token).send({ lines }).expect(201, {
+      state: 'posted',
+      docNum: 5700,
+      docEntry: 7567,
+    });
+    expect(patch.mock.calls[0][1].DocumentLines[0].WarehouseCode).toBe(
+      'K-GC HB',
+    );
+  });
+
   it('checks and posts the edited quantity, lot, expiry and four texts, then releases the unused quantity', async () => {
     row.allocations = [
       { receipt_id: 2, line_number: 0, quantity: new Prisma.Decimal(5000) },

@@ -119,6 +119,7 @@ export function draftLines(
     });
     return {
       ...line,
+      warehouse: edited.warehouse,
       lots,
       lotDescription:
         edited.lotDescription === original.lotDescription
