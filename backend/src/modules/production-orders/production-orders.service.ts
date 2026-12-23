@@ -465,10 +465,39 @@ export class ProductionOrdersService {
     };
   }
 
-  private async findProductionOrderLineData(id: number) {
+  async findDispatchLotLines(id: number) {
+    await assertProductionOrderInScope(this.prismaService, id);
+    const lot = await this.prismaService.productionOrders.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        item_code: true,
+        lot_no: true,
+        production_order_code: true,
+      },
+    });
+    if (!lot) throw new NotFoundException('Không tìm thấy lô sản xuất.');
+    const entry = await this.sapB1Client.resolveProductionOrderEntry(lot);
+    if (entry === null)
+      throw new NotFoundException('Không tìm thấy lệnh sản xuất tương ứng trên SAP.');
+    const { productionOrder, lines } = await this.findProductionOrderLineData(
+      id,
+      entry,
+    );
+    if (
+      productionOrder.DocumentNumber !== id ||
+      productionOrder.ItemNo !== lot.item_code ||
+      productionOrder.U_SL?.trim() !== lot.lot_no.trim()
+    ) {
+      throw new BadRequestException('Thông tin lô trên SAP không khớp với WMS.');
+    }
+    return lines;
+  }
+
+  private async findProductionOrderLineData(id: number, entry = id) {
     await assertProductionOrderInScope(this.prismaService, id);
     const [productionOrder, unitOfMeasurements] = await Promise.all([
-      this.sapB1Client.getProductionOrderById<SapProductionOrderResponse>(id),
+      this.sapB1Client.getProductionOrderById<SapProductionOrderResponse>(entry),
       this.sapB1Client.getUnitOfMeasurements<SapUnitOfMeasurement>(),
     ]);
     const productionOrderLines = productionOrder.ProductionOrderLines ?? [];

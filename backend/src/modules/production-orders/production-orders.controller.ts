@@ -2496,6 +2496,12 @@ export class ProductionOrdersController {
   }
 
   @Permissions(PRODUCTION_ORDER_PERMISSIONS.READ)
+  @Get('dispatch-lots/:id/production-order-lines')
+  findDispatchLotLines(@Param('id', ParseIntPipe) id: number) {
+    return this.productionOrdersService.findDispatchLotLines(id);
+  }
+
+  @Permissions(PRODUCTION_ORDER_PERMISSIONS.READ)
   @Get('sampling-requests/sent')
   findSentSamplingRequests(
     @Query(new ValidationPipe({ transform: true, whitelist: true }))

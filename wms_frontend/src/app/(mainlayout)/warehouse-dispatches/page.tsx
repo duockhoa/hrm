@@ -4,7 +4,7 @@ import { Suspense, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Skeleton } from "@/components/ui/skeleton";
-import { X } from "lucide-react";
+import DispatchDetail from "./dispatch-detail";
 import InfiniteRecordLoadStatus from "@/components/infinite-record-load-status/infinite-record-load-status";
 import { WarehouseListDetailLayout } from "@/components/warehouse-list/warehouse-list-detail";
 import {
@@ -49,7 +49,6 @@ function LotSkeleton({ more = false }: { more?: boolean }) {
           <div className="flex flex-col items-end gap-2">
             <Skeleton className="h-4 w-16" />
             <Skeleton className="h-3 w-24" />
-            <Skeleton className="h-5 w-16 rounded-full" />
           </div>
         </div>
       ))}
@@ -69,7 +68,6 @@ function LotRow({
   href: string;
 }) {
   const status = lotStatus(lot.status);
-  const sent = lot.pyclm?.isSent;
   const quantity = lot.planned_quatity;
   return (
     <Link
@@ -99,19 +97,6 @@ function LotRow({
         <p className={`mt-1 text-xs font-semibold ${status.color}`}>
           {status.label}
         </p>
-        <span
-          aria-label={sent ? "Đã gửi PYCLM" : "Chưa gửi PYCLM"}
-          title={sent ? "Đã gửi PYCLM" : "Chưa gửi PYCLM"}
-          role="img"
-          className={`mt-2 inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ${
-            sent
-              ? "bg-green-50 text-green-700 ring-green-200"
-              : "bg-red-50 text-red-700 ring-red-200"
-          }`}
-        >
-          <span className="size-2 rounded-full bg-current" />
-          PYCLM
-        </span>
       </div>
     </Link>
   );
@@ -151,19 +136,7 @@ function DispatchList() {
       minListPercent={tablet ? 20 : 30}
       detail={
         selected ? (
-          <section
-            aria-label="Chi tiết phiếu xuất kho sản xuất"
-            className="h-full bg-white p-2"
-          >
-            <Link
-              href={route}
-              scroll={false}
-              aria-label="Đóng chi tiết"
-              className="ml-auto flex size-9 items-center justify-center rounded-md hover:bg-gray-100"
-            >
-              <X className="size-5" />
-            </Link>
-          </section>
+          <DispatchDetail key={selected} id={selected} listHref={route} />
         ) : null
       }
       list={

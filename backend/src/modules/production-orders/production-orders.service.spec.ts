@@ -83,6 +83,7 @@ describe('ProductionOrdersService', () => {
     findConfigByItemCode: jest.Mock;
   };
   let sapB1Client: {
+    resolveProductionOrderEntry: jest.Mock;
     getProductionOrderById: jest.Mock;
     getUnitOfMeasurements: jest.Mock;
   };
@@ -101,6 +102,7 @@ describe('ProductionOrdersService', () => {
       findConfigByItemCode: jest.fn(),
     };
     sapB1Client = {
+      resolveProductionOrderEntry: jest.fn(),
       getProductionOrderById: jest.fn(),
       getUnitOfMeasurements: jest.fn(),
     };
@@ -625,6 +627,27 @@ describe('ProductionOrdersService', () => {
     await expect(
       service.updateChangeContent(2031, { change_content: 'Điều chỉnh' }),
     ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('loads dispatch lines by SAP entry and checks their parent lot', async () => {
+    prismaService.productionOrders.findUnique.mockResolvedValue({
+      id: 3689, item_code: 'BTP01', lot_no: '0291226',
+    });
+    sapB1Client.resolveProductionOrderEntry.mockResolvedValue(8040);
+    sapB1Client.getUnitOfMeasurements.mockResolvedValue([]);
+    const order = {
+      DocumentNumber: 3689,
+      ItemNo: 'BTP01',
+      U_SL: '0291226',
+      ProductionOrderLines: [{ ItemNo: 'NL01', IssuedQuantity: 0 }],
+    };
+    sapB1Client.getProductionOrderById.mockResolvedValue(order);
+    await expect(service.findDispatchLotLines(3689)).resolves.toMatchObject(
+      order.ProductionOrderLines,
+    );
+    expect(sapB1Client.getProductionOrderById).toHaveBeenCalledWith(8040);
+    sapB1Client.getProductionOrderById.mockResolvedValue({ ...order, U_SL: 'OTHER' });
+    await expect(service.findDispatchLotLines(3689)).rejects.toThrow('không khớp');
   });
 
   it('returns production order lines joined with production order stages', async () => {

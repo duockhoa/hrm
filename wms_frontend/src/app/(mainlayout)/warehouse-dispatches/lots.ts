@@ -75,7 +75,6 @@ export type ProductionLot = {
   planned_quatity: string | number | null;
   unit: string | null;
   item: { item_name: string; unit: string | null } | null;
-  pyclm: { isSent: boolean };
 };
 
 export function groupLots(lots: ProductionLot[]) {
