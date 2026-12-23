@@ -374,7 +374,10 @@ export class PurchaseSapPostingService {
       );
       if (
         !updated ||
-        !matchesDocument(snapshot, plan, updated, reference, changedQuantity)
+        !matchesDocument(snapshot, plan, updated, reference, {
+          posted: false,
+          recalculateTotals: changedQuantity,
+        })
       )
         throw new ConflictException(
           'Lô, số lượng hoặc thông tin phiếu sau cập nhật trên SAP chưa khớp. Hãy kiểm tra lại phiếu nháp.',
@@ -456,7 +459,9 @@ export class PurchaseSapPostingService {
       result.docEntry !== matches[0].DocEntry ||
       !Number.isSafeInteger(result.docNum) ||
       result.docNum <= 0 ||
-      !matchesDocument(snapshot, snapshot.plan, result, reference)
+      !matchesDocument(snapshot, snapshot.plan, result, reference, {
+        posted: true,
+      })
     )
       return pending;
     await this.prisma.$transaction(async (tx) => {

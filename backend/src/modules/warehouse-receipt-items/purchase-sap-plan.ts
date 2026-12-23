@@ -292,12 +292,26 @@ export async function prepareLines(
   return lines;
 }
 
+function matchesLotDescription(
+  row: Line,
+  plan: PlanLines[number],
+  posted: boolean,
+) {
+  if ((row.lotDescription || null) === plan.patch.U_DGL) return true;
+  // SAP can rebuild U_DGL from the inventory batches during conversion.
+  if (!posted || !plan.tracked || !plan.batches.length) return false;
+  const generated = plan.batches
+    .map((batch) => `Lô ${batch.number} - SL ${batch.quantity}`)
+    .join(' / ');
+  return row.lotDescription === generated;
+}
+
 export function matchesDocument(
   source: PurchaseSnapshot,
   lines: PlanLines,
   actual: Document,
   reference: string,
-  recalculateTotals = false,
+  options: { posted: true } | { posted: false; recalculateTotals: boolean },
 ) {
   return (
     actual.reference === reference &&
@@ -305,7 +319,7 @@ export function matchesDocument(
     actual.supplierCode === source.supplierCode &&
     source.lines.length === actual.lines.length &&
     actual.currency === source.currency &&
-    (recalculateTotals ||
+    ((!options.posted && options.recalculateTotals) ||
       (actual.total === source.total &&
         actual.foreignTotal === source.foreignTotal &&
         actual.vat === source.vat &&
@@ -335,7 +349,7 @@ export function matchesDocument(
         (plan.patch.U_HSD === undefined ||
           date(row.expiryDate) === plan.patch.U_HSD) &&
         (plan.patch.Quantity === undefined ||
-          ((row.lotDescription || null) === plan.patch.U_DGL &&
+          (matchesLotDescription(row, plan, options.posted) &&
             (row.note || null) === plan.patch.U_GC &&
             (row.lotNote || null) === plan.patch.U_GC4 &&
             (row.productionDateNote || null) === plan.patch.U_GC5)) &&

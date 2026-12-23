@@ -353,6 +353,43 @@ describe('Purchase goods receipt posting', () => {
     },
   ];
 
+  it.each([
+    ['Lô L1 - SL 3000 / Lô L2 - SL 2000', 'posted'],
+    ['Lô L1 - SL 3000 / Lô L2 - SL 2001', 'posting'],
+    ['Lô khác', 'posting'],
+  ])(
+    'reconciles the converted lot description %s as %s',
+    async (description, state) => {
+      const lines = [
+        {
+          ...edited[0],
+          lots: [1, 2].map((id) => ({
+            receiptId: id,
+            quantity: id === 1 ? 3000 : 2000,
+            lotNumber: 'L' + id,
+            expiryDate: expiry,
+          })),
+        },
+      ];
+      const body = (await preview().send({ lines }).expect(201))
+        .body as Preview;
+      post.mockImplementationOnce(() => {
+        official = true;
+        draft = {
+          ...draft,
+          DocumentLines: draft.DocumentLines.map((item) => ({
+            ...item,
+            U_DGL: description,
+          })),
+        };
+        return { data: '' };
+      });
+      await submit(body.token).send({ lines }).expect(201);
+      expect(row.sap_state).toBe(state);
+      expect(post).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it('checks the combined quantity across two lines sharing one receipt before SAP posting', async () => {
     draft = { ...source, DocumentLines: [line, { ...line, LineNum: 3 }] };
     row.allocations = [
