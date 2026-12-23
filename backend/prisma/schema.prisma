@@ -759,7 +759,7 @@ model PurchaseGoodsReceiptDraftAllocations {
   selection    PurchaseGoodsReceiptDraftSelections @relation(fields: [doc_entry], references: [doc_entry], onDelete: Cascade, map: "purchase_receipt_allocation_draft_fkey")
   receipt      WarehouseReceiptItems @relation(fields: [receipt_id], references: [id], onDelete: Restrict, map: "purchase_receipt_allocation_item_fkey")
 
-  @@id([doc_entry, receipt_id])
+  @@id([doc_entry, receipt_id, line_number])
   @@index([receipt_id], map: "purchase_receipt_allocation_item_idx")
   @@map("purchase_goods_receipt_draft_allocations")
 }

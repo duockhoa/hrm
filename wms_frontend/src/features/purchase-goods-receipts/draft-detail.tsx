@@ -136,21 +136,6 @@ function PurchaseDraftPanel({
         !error &&
         draft?.documentStatus === "bost_Open" && (
           <>
-            {!draft.sapState && (
-              <ReceiptSelectionDialog
-                key={docEntry}
-                disabled={!!editing}
-                draft={draft}
-                cacheScope={access.cacheScope}
-                onSaved={(receiptSelection) => {
-                  void mutate(
-                    (current) => ({ ...(current ?? draft), receiptSelection }),
-                    { revalidate: false },
-                  );
-                }}
-                onConflict={() => void mutate().catch(() => {})}
-              />
-            )}
             {canPost && draft.sapState !== "posted" && (
               <PurchaseSapDialog
                 key={`sap-${docEntry}-${draft.etag}-${draft.receiptSelection.revision}`}
@@ -211,6 +196,29 @@ function PurchaseDraftPanel({
               editing={editing}
               setEditing={setEditing}
               onSave={saveLine}
+              allocationAction={
+                !draft.sapState && draft.documentStatus === "bost_Open"
+                  ? (source, index) => (
+                      <ReceiptSelectionDialog
+                        line={source}
+                        rowNumber={index + 1}
+                        disabled={!!editing || !source.itemCode?.trim()}
+                        draft={draft}
+                        cacheScope={access.cacheScope}
+                        onSaved={(receiptSelection) => {
+                          void mutate(
+                            (current) => ({
+                              ...(current ?? draft),
+                              receiptSelection,
+                            }),
+                            { revalidate: false },
+                          );
+                        }}
+                        onConflict={() => void mutate().catch(() => {})}
+                      />
+                    )
+                  : undefined
+              }
             />
           </>
         )
@@ -310,6 +318,7 @@ function DraftContent({
   editing,
   setEditing,
   onSave,
+  allocationAction,
 }: {
   draft: PurchaseGoodsReceiptDraftDetail;
   lines: PurchaseLineEdit[];
@@ -317,6 +326,10 @@ function DraftContent({
   editing: string | null;
   setEditing: (key: string | null) => void;
   onSave: (line: PurchaseLineEdit) => void;
+  allocationAction?: (
+    source: PurchaseGoodsReceiptDraftDetail["lines"][number],
+    index: number,
+  ) => ReactNode;
 }) {
   const rows = lines.flatMap((line) =>
     line.lots.map((lot, lotIndex) => ({
@@ -353,7 +366,10 @@ function DraftContent({
         </dl>
       </section>
 
-      <DraftItemsTable count={rows.length} editable={editable}>
+      <DraftItemsTable
+        count={rows.length}
+        editable={editable || !!allocationAction}
+      >
         {rows.map(({ line, lotIndex, key }, index) => (
           <DraftItemRow
             key={key}
@@ -365,12 +381,15 @@ function DraftContent({
             editing={editing}
             setEditing={setEditing}
             onSave={onSave}
+            allocationAction={allocationAction}
           />
         ))}
         {rows.length === 0 && (
           <TableRow>
             <TableCell
-              colSpan={lineColumns.length + Number(editable)}
+              colSpan={
+                lineColumns.length + Number(editable || !!allocationAction)
+              }
               className="px-4 py-6 text-center text-muted-foreground"
             >
               Phiếu chưa có dòng hàng.

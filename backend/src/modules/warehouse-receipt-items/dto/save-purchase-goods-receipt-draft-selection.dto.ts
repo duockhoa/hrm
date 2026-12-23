@@ -5,6 +5,7 @@ import {
   IsArray,
   IsInt,
   IsObject,
+  IsOptional,
   Max,
   Min,
   ValidateNested,
@@ -28,10 +29,19 @@ export class SavePurchaseGoodsReceiptDraftSelectionDto {
   @Max(2147483646)
   revision: number;
 
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(2147483647)
+  targetLineNumber?: number;
+
   @IsArray()
   @ArrayMaxSize(500)
   @IsObject({ each: true })
-  @ArrayUnique((item?: PurchaseGoodsReceiptSelectionItemDto) => item?.receiptId)
+  @ArrayUnique(
+    (item?: PurchaseGoodsReceiptSelectionItemDto) =>
+      `${item?.lineNumber}:${item?.receiptId}`,
+  )
   @ValidateNested({ each: true })
   @Type(() => PurchaseGoodsReceiptSelectionItemDto)
   items: PurchaseGoodsReceiptSelectionItemDto[];

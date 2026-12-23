@@ -193,7 +193,10 @@ export class PurchaseGoodsReceiptsService {
       : [];
     const allocations = selection?.allocations ?? [];
     const quantities = new Map(
-      allocations.map((row) => [row.receipt_id, row.quantity.toNumber()]),
+      allocations.map((row) => [
+        `${row.line_number}:${row.receipt_id}`,
+        row.quantity.toNumber(),
+      ]),
     );
     const items = allocations.length
       ? allocations.map((row) => ({
@@ -216,7 +219,8 @@ export class PurchaseGoodsReceiptsService {
         revision: selection?.revision ?? 0,
         items: linked.map((item) => ({
           ...item,
-          allocatedQuantity: quantities.get(item.receiptId) ?? null,
+          allocatedQuantity:
+            quantities.get(`${item.lineNumber}:${item.receiptId}`) ?? null,
         })),
       },
     };
@@ -228,20 +232,23 @@ export class PurchaseGoodsReceiptsService {
     const { page, limit, args } = recordPagination({ page: 1, ...query });
     const where: Prisma.WarehouseReceiptItemsWhereInput = {
       ...this.receiptScope(draft),
-      AND: recordSearchTerms(query.search).map((term) => {
-        const contains = literalContains(term);
-        return {
-          OR: [
-            { item_code: contains },
-            { lot_number: contains },
-            { manufacturer_lot_number: contains },
-            { item: { is: { item_name: contains } } },
-            { supplier_code: contains },
-            { supplier_name: contains },
-            { supplier: { is: { card_name: contains } } },
-          ],
-        };
-      }),
+      AND: [
+        ...(query.item_code ? [{ item_code: query.item_code }] : []),
+        ...recordSearchTerms(query.search).map((term) => {
+          const contains = literalContains(term);
+          return {
+            OR: [
+              { item_code: contains },
+              { lot_number: contains },
+              { manufacturer_lot_number: contains },
+              { item: { is: { item_name: contains } } },
+              { supplier_code: contains },
+              { supplier_name: contains },
+              { supplier: { is: { card_name: contains } } },
+            ],
+          };
+        }),
+      ],
     };
     const [receipts, total] = await Promise.all([
       this.prisma.warehouseReceiptItems.findMany({
@@ -280,6 +287,13 @@ export class PurchaseGoodsReceiptsService {
   ) {
     const draft = await this.readDraft(docEntry);
     this.ensureOpen(draft);
+    const target = dto.targetLineNumber;
+    if (
+      target !== undefined &&
+      (!draft.lines.some((line) => line.lineNumber === target) ||
+        dto.items.some((item) => item.lineNumber !== target))
+    )
+      throw new BadRequestException('Dòng phân bổ không khớp với phiếu nháp.');
     const revision = dto.revision + 1;
     return this.prisma.$transaction(
       async (tx) => {
@@ -309,7 +323,9 @@ export class PurchaseGoodsReceiptsService {
             select: { receipt_id: true, line_number: true, quantity: true },
           },
         );
-        const selectedIds = dto.items.map(({ receiptId }) => receiptId);
+        const selectedIds = [
+          ...new Set(dto.items.map(({ receiptId }) => receiptId)),
+        ];
         const affected = [
           ...new Set([
             ...selectedIds,
@@ -327,6 +343,16 @@ export class PurchaseGoodsReceiptsService {
             'Có hàng đã chọn không còn khớp với dòng hàng của phiếu.',
           );
         const used = await this.getUsedAmounts(tx, selectedIds, docEntry);
+        // A single-line edit can reclaim only that line's existing reservations.
+        if (target !== undefined) {
+          for (const row of previous) {
+            if (row.line_number !== target)
+              used.set(
+                row.receipt_id,
+                row.quantity.plus(used.get(row.receipt_id) ?? 0),
+              );
+          }
+        }
         const remainingByLine = new Map(
           draft.lines.map((line) => [
             line.lineNumber,
@@ -341,9 +367,12 @@ export class PurchaseGoodsReceiptsService {
         const lineUnits = new Map(
           draft.lines.map((line) => [line.lineNumber, unitKey(line.unit)]),
         );
-        const previousByReceipt = new Map(
-          previous.map((row) => [row.receipt_id, row] as const),
+        const previousByLine = new Map(
+          previous.map(
+            (row) => [`${row.line_number}:${row.receipt_id}`, row] as const,
+          ),
         );
+        const availableByReceipt = new Map<number, Prisma.Decimal>();
         const candidates = links.map((link) => {
           const draftUnit = lineUnits.get(link.lineNumber);
           const receiptUnit = unitKey(link.unit);
@@ -360,14 +389,18 @@ export class PurchaseGoodsReceiptsService {
             throw new ConflictException(
               `Lô ${link.lotNumber} không còn số lượng thực tế để phân bổ.`,
             );
-          return { link, available, quantity: new Prisma.Decimal(0) };
+          availableByReceipt.set(link.receiptId, available);
+          return { link, quantity: new Prisma.Decimal(0) };
         });
 
         // Keep the existing shares before distributing any additional quantity.
         for (const candidate of candidates) {
-          const { link, available } = candidate;
-          const own = previousByReceipt.get(link.receiptId);
-          if (own?.line_number !== link.lineNumber) continue;
+          const { link } = candidate;
+          const available = availableByReceipt.get(link.receiptId)!;
+          const own = previousByLine.get(
+            `${link.lineNumber}:${link.receiptId}`,
+          );
+          if (!own) continue;
           const demand =
             remainingByLine.get(link.lineNumber) ?? new Prisma.Decimal(0);
           const held = Prisma.Decimal.min(
@@ -376,11 +409,12 @@ export class PurchaseGoodsReceiptsService {
             Prisma.Decimal.max(0, demand),
           ).toDecimalPlaces(3, Prisma.Decimal.ROUND_DOWN);
           candidate.quantity = held;
-          candidate.available = available.minus(held);
+          availableByReceipt.set(link.receiptId, available.minus(held));
           remainingByLine.set(link.lineNumber, demand.minus(held));
         }
 
-        const allocations = candidates.map(({ link, available, quantity }) => {
+        const allocations = candidates.map(({ link, quantity }) => {
+          const available = availableByReceipt.get(link.receiptId)!;
           const demand =
             remainingByLine.get(link.lineNumber) ?? new Prisma.Decimal(0);
           const additional = Prisma.Decimal.min(
@@ -388,16 +422,24 @@ export class PurchaseGoodsReceiptsService {
             Prisma.Decimal.max(0, demand),
           ).toDecimalPlaces(3, Prisma.Decimal.ROUND_DOWN);
           const total = quantity.plus(additional);
+          if (total.lte(0) && demand.gt(0))
+            throw new ConflictException(
+              `Lô ${link.lotNumber} đã hết số lượng có thể phân bổ.`,
+            );
           if (total.lte(0))
             throw new BadRequestException(
               `Dòng ${link.lineNumber + 1} đã đủ số lượng. Hãy bỏ chọn lô ${link.lotNumber}.`,
             );
           remainingByLine.set(link.lineNumber, demand.minus(additional));
+          availableByReceipt.set(link.receiptId, available.minus(additional));
           return { ...link, allocatedQuantity: total.toNumber() };
         });
 
         await tx.purchaseGoodsReceiptDraftAllocations.deleteMany({
-          where: { doc_entry: docEntry },
+          where: {
+            doc_entry: docEntry,
+            ...(target !== undefined && { line_number: target }),
+          },
         });
         if (allocations.length) {
           await tx.purchaseGoodsReceiptDraftAllocations.createMany({
@@ -409,6 +451,8 @@ export class PurchaseGoodsReceiptsService {
             })),
           });
         }
+        if (target !== undefined)
+          return (await this.withSelection(draft, tx, false)).receiptSelection;
         return { revision, items: allocations };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },

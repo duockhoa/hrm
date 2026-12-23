@@ -220,7 +220,7 @@ export default function PurchaseSapDialog({
         )}
         {needsSelection && (
           <p role="status" className="text-sm">
-            Hãy bấm “Chọn hàng” để phân bổ cho{" "}
+            Hãy bấm “Phân bổ” trên dòng hàng{" "}
             {missing.map((line) => line.itemCode).join(", ")} trước khi ghi
             nhận.
           </p>

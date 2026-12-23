@@ -1,4 +1,4 @@
-import type { FormEvent } from "react";
+import type { FormEvent, ReactNode } from "react";
 import { Ellipsis, Pencil, Check, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -35,6 +35,7 @@ export default function DraftItemRow({
   editing,
   setEditing,
   onSave,
+  allocationAction,
 }: {
   draft: PurchaseGoodsReceiptDraftDetail;
   line: PurchaseLineEdit;
@@ -44,13 +45,18 @@ export default function DraftItemRow({
   editing: string | null;
   setEditing: (key: string | null) => void;
   onSave: (line: PurchaseLineEdit) => void;
+  allocationAction?: (
+    source: PurchaseGoodsReceiptDraftDetail["lines"][number],
+    index: number,
+  ) => ReactNode;
 }) {
   const source = draft.lines.find(
     (item) => item.lineNumber === line.lineNumber,
   )!;
   const lot = line.lots[lotIndex];
   const allocation = draft.receiptSelection.items.find(
-    (item) => item.receiptId === lot.receiptId,
+    (item) =>
+      item.lineNumber === line.lineNumber && item.receiptId === lot.receiptId,
   );
   const formId = `edit-${draft.docEntry}-${line.lineNumber}-${lot.receiptId}`;
   const active = editable && editing === formId;
@@ -211,7 +217,7 @@ export default function DraftItemRow({
           )}
         </TableCell>
       ))}
-      {editable && (
+      {(editable || allocationAction) && (
         <TableCell className="sticky right-0 w-px bg-white text-right shadow-[-1px_0_0_var(--border)]">
           {active ? (
             <form
@@ -235,24 +241,29 @@ export default function DraftItemRow({
               </Button>
             </form>
           ) : (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  disabled={!!editing}
-                  aria-label={`Thao tác dòng ${index + 1} · ${source.itemCode}`}
-                >
-                  <Ellipsis />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem onSelect={() => setEditing(formId)}>
-                  <Pencil />
-                  Sửa
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <div className="flex items-center justify-end gap-1">
+              {allocationAction?.(source, index)}
+              {editable && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      disabled={!!editing}
+                      aria-label={`Thao tác dòng ${index + 1} · ${source.itemCode}`}
+                    >
+                      <Ellipsis />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem onSelect={() => setEditing(formId)}>
+                      <Pencil />
+                      Sửa
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+            </div>
           )}
         </TableCell>
       )}

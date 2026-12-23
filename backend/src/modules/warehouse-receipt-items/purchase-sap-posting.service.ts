@@ -30,7 +30,12 @@ import {
 } from './purchase-sap-plan';
 
 type Session = SapUserSession & { username: string };
-type QuantityChange = { receiptId: number; before: number; after: number };
+type QuantityChange = {
+  receiptId: number;
+  lineNumber?: number; // Older pending SAP snapshots predate line-level allocation.
+  before: number;
+  after: number;
+};
 type StoredPlan = PurchaseSnapshot & {
   plan: PlanLines;
   changes?: QuantityChange[];
@@ -127,11 +132,14 @@ export class PurchaseSapPostingService {
     const changes: QuantityChange[] = [];
     for (const item of snapshot.receiptSelection.items) {
       const before = original.receiptSelection.items.find(
-        (entry) => entry.receiptId === item.receiptId,
+        (entry) =>
+          entry.receiptId === item.receiptId &&
+          entry.lineNumber === item.lineNumber,
       )?.allocatedQuantity;
       if (before && item.allocatedQuantity && before !== item.allocatedQuantity)
         changes.push({
           receiptId: item.receiptId,
+          lineNumber: item.lineNumber,
           before,
           after: item.allocatedQuantity,
         });
@@ -160,14 +168,26 @@ export class PurchaseSapPostingService {
       increases.map((change) => change.receiptId),
       snapshot.docEntry,
     );
-    for (const change of increases) {
-      const item = snapshot.receiptSelection.items.find(
-        (item) => item.receiptId === change.receiptId,
-      )!;
+    const reserved = new Map<number, Prisma.Decimal>();
+    // Decreases are released only after SAP confirms the posting.
+    for (const change of changes) {
+      if (change.before > change.after) {
+        const held = new Prisma.Decimal(change.before).minus(change.after);
+        reserved.set(
+          change.receiptId,
+          held.plus(reserved.get(change.receiptId) ?? 0),
+        );
+      }
+    }
+    for (const item of snapshot.receiptSelection.items) {
+      const total = new Prisma.Decimal(item.allocatedQuantity ?? 0).plus(
+        reserved.get(item.receiptId) ?? 0,
+      );
+      reserved.set(item.receiptId, total);
       const available = new Prisma.Decimal(item.quantity ?? 0).minus(
         used.get(item.receiptId) ?? 0,
       );
-      if (available.lt(change.after))
+      if (available.lt(total))
         throw new ConflictException(
           `Lô ${item.lotNumber} chỉ còn ${available.toString()} ${item.unit} để nhập.`,
         );
@@ -184,14 +204,29 @@ export class PurchaseSapPostingService {
       // Keep the larger reservation until SAP confirms or rejects the posting.
       const reducing = change.after < change.before;
       if (stage === 'posted' ? !reducing : reducing) continue;
+      const data = {
+        quantity: stage === 'restore' ? change.before : change.after,
+      };
+      if (change.lineNumber === undefined) {
+        const result = await db.purchaseGoodsReceiptDraftAllocations.updateMany(
+          {
+            where: { doc_entry: docEntry, receipt_id: change.receiptId },
+            data,
+          },
+        );
+        if (result.count !== 1)
+          throw new ConflictException('Không xác định được dòng phân bổ cũ.');
+        continue;
+      }
       await db.purchaseGoodsReceiptDraftAllocations.update({
         where: {
-          doc_entry_receipt_id: {
+          doc_entry_receipt_id_line_number: {
             doc_entry: docEntry,
             receipt_id: change.receiptId,
+            line_number: change.lineNumber,
           },
         },
-        data: { quantity: stage === 'restore' ? change.before : change.after },
+        data,
       });
     }
   }

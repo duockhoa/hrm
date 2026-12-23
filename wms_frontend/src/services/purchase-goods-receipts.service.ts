@@ -183,11 +183,12 @@ export const purchaseGoodsReceiptsService = {
     docEntry: number,
     revision: number,
     items: { receiptId: number; lineNumber: number }[],
+    targetLineNumber?: number,
   ) =>
     (
       await axiosClient.put<PurchaseGoodsReceiptSelection>(
         `${draftsUrl}/${docEntry}/receipt-selection`,
-        { revision, items },
+        { revision, items, targetLineNumber },
       )
     ).data,
 };

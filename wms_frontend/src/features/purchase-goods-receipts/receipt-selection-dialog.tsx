@@ -50,12 +50,16 @@ const columns = [
 
 export default function ReceiptSelectionDialog({
   draft,
+  line,
+  rowNumber,
   disabled,
   cacheScope,
   onSaved,
   onConflict,
 }: {
   draft: PurchaseGoodsReceiptDraftDetail;
+  line: PurchaseGoodsReceiptDraftDetail["lines"][number];
+  rowNumber: number;
   disabled?: boolean;
   cacheScope: string;
   onSaved: (selection: PurchaseGoodsReceiptSelection) => void;
@@ -76,9 +80,10 @@ export default function ReceiptSelectionDialog({
           variant="outline"
           size="sm"
           className="text-xs"
+          aria-label={"Phân bổ dòng " + rowNumber + " · " + line.itemCode}
           disabled={disabled}
         >
-          <ListChecks className="size-4" aria-hidden="true" /> Chọn hàng
+          <ListChecks className="size-4" aria-hidden="true" /> Phân bổ
         </Button>
       </DialogTrigger>
       {open && (
@@ -87,14 +92,18 @@ export default function ReceiptSelectionDialog({
           showCloseButton={!saving}
         >
           <DialogHeader>
-            <DialogTitle>Chọn hàng đã kiểm nhập kho</DialogTitle>
+            <DialogTitle>
+              Phân bổ dòng {rowNumber} · {line.itemCode}
+            </DialogTitle>
             <DialogDescription>
-              Chọn lô hàng cho phiếu #{draft.docNum}. WMS tự phân bổ từ số lượng
-              thực tế còn lại theo từng dòng phiếu.
+              Phiếu #{draft.docNum} · {line.description} · Kho {line.warehouse}{" "}
+              · Cần {formatReceiptQuantity(line.quantity)} {line.unit}. Chọn lô
+              đã kiểm để phân bổ từ số lượng còn lại.
             </DialogDescription>
           </DialogHeader>
           <ReceiptSelectionForm
             draft={draft}
+            line={line}
             cacheScope={cacheScope}
             saving={saving}
             onSaving={setSaving}
@@ -113,6 +122,7 @@ export default function ReceiptSelectionDialog({
 
 function ReceiptSelectionForm({
   draft,
+  line,
   cacheScope,
   saving,
   onSaving,
@@ -121,6 +131,7 @@ function ReceiptSelectionForm({
   onConflict,
 }: {
   draft: PurchaseGoodsReceiptDraftDetail;
+  line: PurchaseGoodsReceiptDraftDetail["lines"][number];
   cacheScope: string;
   saving: boolean;
   onSaving: (saving: boolean) => void;
@@ -134,14 +145,11 @@ function ReceiptSelectionForm({
   const [initial] = useState(
     draft.receiptSelection ?? { revision: 0, items: [] },
   );
-  const [selected, setSelected] = useState<Map<number, number | null>>(
-    () =>
-      new Map(
-        initial.items.map(({ receiptId, lineNumber }) => [
-          receiptId,
-          lineNumber,
-        ]),
-      ),
+  const current = initial.items.filter(
+    (item) => item.lineNumber === line.lineNumber,
+  );
+  const [selected, setSelected] = useState(
+    () => new Set(current.map((item) => item.receiptId)),
   );
   const search = useDebouncedValue(query.trim());
   const {
@@ -158,35 +166,18 @@ function ReceiptSelectionForm({
     PurchaseGoodsReceiptItem & { id: number; remainingQuantity: number | null }
   >({
     url: purchaseGoodsReceiptItemsUrl(draft.docEntry),
-    filters: { search: search || undefined },
-    cacheScope,
+    filters: { item_code: line.itemCode?.trim(), search: search || undefined },
+    cacheScope: JSON.stringify([cacheScope, initial.revision]),
     storageKey: "purchaseGoodsReceiptItemsScroll",
     revalidateOnMount: true,
   });
 
-  const linesByCode = new Map<
-    string,
-    PurchaseGoodsReceiptDraftDetail["lines"]
-  >();
-  for (const line of draft.lines) {
-    const code = line.itemCode?.trim().toUpperCase();
-    if (!code) continue;
-    const lines = linesByCode.get(code) ?? [];
-    lines.push(line);
-    linesByCode.set(code, lines);
-  }
-  const items = Array.from(selected).flatMap(([receiptId, lineNumber]) =>
-    lineNumber === null ? [] : [{ receiptId, lineNumber }],
-  );
   const hasChanges =
-    selected.size !== initial.items.length ||
-    initial.items.some(
-      ({ receiptId, lineNumber, allocatedQuantity }) =>
-        selected.get(receiptId) !== lineNumber || allocatedQuantity == null,
+    selected.size !== current.length ||
+    current.some(
+      (item) => !selected.has(item.receiptId) || item.allocatedQuantity == null,
     );
-  const canSave =
-    !saving && !conflict && hasChanges && items.length === selected.size;
-
+  const canSave = !saving && !conflict && hasChanges;
   async function save() {
     if (!canSave) return;
     onSaving(true);
@@ -196,7 +187,11 @@ function ReceiptSelectionForm({
         await purchaseGoodsReceiptsService.saveSelection(
           draft.docEntry,
           initial.revision,
-          items,
+          Array.from(selected, (receiptId) => ({
+            receiptId,
+            lineNumber: line.lineNumber,
+          })),
+          line.lineNumber,
         ),
       );
     } catch (error) {
@@ -249,15 +244,14 @@ function ReceiptSelectionForm({
                 ))
               : records.map((receipt) => {
                   const checked = selected.has(receipt.id);
-                  const previouslyAllocated = initial.items.some(
+                  const previouslyAllocated = current.some(
                     (item) =>
                       item.receiptId === receipt.id &&
                       (item.allocatedQuantity ?? 0) > 0,
                   );
-                  const lines =
-                    linesByCode.get(receipt.itemCode.toUpperCase()) ?? [];
                   const canSelect =
-                    lines.length > 0 &&
+                    receipt.itemCode.toUpperCase() ===
+                      line.itemCode?.trim().toUpperCase() &&
                     (previouslyAllocated ||
                       (receipt.remainingQuantity ?? 0) > 0);
                   return (
@@ -273,51 +267,14 @@ function ReceiptSelectionForm({
                           checked={checked}
                           disabled={saving || (!checked && !canSelect)}
                           onChange={(event) => {
-                            const next = new Map(selected);
-                            if (event.target.checked)
-                              next.set(
-                                receipt.id,
-                                lines.length === 1 ? lines[0].lineNumber : null,
-                              );
+                            const next = new Set(selected);
+                            if (event.target.checked) next.add(receipt.id);
                             else next.delete(receipt.id);
                             setSelected(next);
                           }}
                         />
                       </TableCell>
-                      <TableCell className="px-3">
-                        {receipt.itemCode}
-                        {checked && lines.length > 1 && (
-                          <select
-                            aria-label={`Dòng phiếu cho ${receipt.itemCode}, lô ${receipt.lotNumber}`}
-                            className="mt-1 block max-w-48 rounded border bg-white p-1 text-xs"
-                            value={selected.get(receipt.id) ?? ""}
-                            disabled={saving}
-                            onChange={(event) =>
-                              setSelected(
-                                new Map(selected).set(
-                                  receipt.id,
-                                  Number(event.target.value),
-                                ),
-                              )
-                            }
-                          >
-                            <option value="" disabled>
-                              Chọn dòng phiếu
-                            </option>
-                            {lines.map((line) => (
-                              <option
-                                key={line.lineNumber}
-                                value={line.lineNumber}
-                              >
-                                Dòng {line.lineNumber + 1} ·{" "}
-                                {line.warehouse || "—"} ·{" "}
-                                {formatReceiptQuantity(line.quantity)}{" "}
-                                {line.unit}
-                              </option>
-                            ))}
-                          </select>
-                        )}
-                      </TableCell>
+                      <TableCell className="px-3">{receipt.itemCode}</TableCell>
                       <TableCell className="min-w-36 whitespace-normal px-3">
                         {receipt.description || "—"}
                       </TableCell>
@@ -387,7 +344,7 @@ function ReceiptSelectionForm({
       )}
       <DialogFooter className="sm:items-center">
         <span className="mr-auto text-sm text-muted-foreground" role="status">
-          Đã chọn {selected.size} dòng
+          Đã chọn {selected.size} lô
         </span>
         <Button variant="outline" onClick={onCancel} disabled={saving}>
           {conflict ? "Đóng" : "Hủy"}

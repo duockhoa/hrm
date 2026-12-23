@@ -353,6 +353,26 @@ describe('Purchase goods receipt posting', () => {
     },
   ];
 
+  it('checks the combined quantity across two lines sharing one receipt before SAP posting', async () => {
+    draft = { ...source, DocumentLines: [line, { ...line, LineNum: 3 }] };
+    row.allocations = [
+      { receipt_id: 2, line_number: 0, quantity: new Prisma.Decimal(3000) },
+      { receipt_id: 2, line_number: 3, quantity: new Prisma.Decimal(2000) },
+    ];
+    const edit = (lineNumber: number, quantity: number) => ({
+      ...edited[0],
+      lineNumber,
+      lots: [{ ...edited[0].lots[0], quantity }],
+    });
+    await preview()
+      .send({ lines: [edit(0, 3000), edit(3, 2000)] })
+      .expect(201);
+    await preview()
+      .send({ lines: [edit(0, 3000), edit(3, 2001)] })
+      .expect(409);
+    expect(patch).not.toHaveBeenCalled();
+  });
+
   it('checks and posts the edited quantity, lot, expiry and four texts, then releases the unused quantity', async () => {
     row.allocations = [
       { receipt_id: 2, line_number: 0, quantity: new Prisma.Decimal(5000) },
@@ -390,7 +410,13 @@ describe('Purchase goods receipt posting', () => {
       .expect(201, { state: 'posted', docNum: 5700, docEntry: 7567 });
     expect(db.purchaseGoodsReceiptDraftAllocations.update).toHaveBeenCalledWith(
       {
-        where: { doc_entry_receipt_id: { doc_entry: 10866, receipt_id: 2 } },
+        where: {
+          doc_entry_receipt_id_line_number: {
+            doc_entry: 10866,
+            receipt_id: 2,
+            line_number: 0,
+          },
+        },
         data: { quantity: 4200.25 },
       },
     );

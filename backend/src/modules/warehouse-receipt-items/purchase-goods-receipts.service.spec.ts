@@ -150,6 +150,87 @@ describe(PurchaseGoodsReceiptsService.name, () => {
     });
   });
 
+  it('shares one inspected receipt across duplicate lines without spending the same stock twice', async () => {
+    const result = await service.saveReceiptItems(draft.docEntry, {
+      revision: 0,
+      items: [...items, { receiptId: 7, lineNumber: 0 }],
+    });
+    expect(result.items).toMatchObject([
+      { receiptId: 7, lineNumber: 1, allocatedQuantity: 60 },
+      { receiptId: 7, lineNumber: 0, allocatedQuantity: 40 },
+    ]);
+  });
+
+  it('only writes the selected line and accounts for other lines and drafts when reusing a receipt', async () => {
+    selections.updateMany.mockResolvedValue({ count: 1 });
+    const existing = {
+      receipt_id: 7,
+      line_number: 1,
+      quantity: new Prisma.Decimal(60),
+    };
+    allocations.findMany.mockResolvedValue([existing]);
+    allocations.groupBy.mockResolvedValue([
+      { receipt_id: 7, _sum: { quantity: new Prisma.Decimal(15) } },
+    ]);
+    selections.findUnique.mockResolvedValue({
+      revision: 2,
+      allocations: [
+        { receipt_id: 7, line_number: 0, quantity: new Prisma.Decimal(25) },
+        existing,
+      ],
+    });
+    const result = await service.saveReceiptItems(draft.docEntry, {
+      revision: 1,
+      targetLineNumber: 0,
+      items: [{ receiptId: 7, lineNumber: 0 }],
+    });
+    expect(allocations.deleteMany).toHaveBeenCalledWith({
+      where: { doc_entry: draft.docEntry, line_number: 0 },
+    });
+    expect(allocations.createMany).toHaveBeenCalledWith({
+      data: [
+        {
+          doc_entry: draft.docEntry,
+          receipt_id: 7,
+          line_number: 0,
+          quantity: 25,
+        },
+      ],
+    });
+    expect(result.items).toMatchObject([
+      { lineNumber: 0, allocatedQuantity: 25 },
+      { lineNumber: 1, allocatedQuantity: 60 },
+    ]);
+  });
+
+  it('clears only the selected line and keeps the other share', async () => {
+    selections.updateMany.mockResolvedValue({ count: 1 });
+    const existing = {
+      receipt_id: 7,
+      line_number: 1,
+      quantity: new Prisma.Decimal(60),
+    };
+    allocations.findMany.mockResolvedValue([
+      existing,
+      { ...existing, line_number: 0, quantity: new Prisma.Decimal(40) },
+    ]);
+    selections.findUnique.mockResolvedValue({
+      revision: 3,
+      allocations: [existing],
+    });
+    const result = await service.saveReceiptItems(draft.docEntry, {
+      revision: 2,
+      targetLineNumber: 0,
+      items: [],
+    });
+    expect(allocations.deleteMany).toHaveBeenCalledWith({
+      where: { doc_entry: draft.docEntry, line_number: 0 },
+    });
+    expect(result.items).toMatchObject([
+      { lineNumber: 1, allocatedQuantity: 60 },
+    ]);
+  });
+
   it('rejects a selection targeting an unrelated SAP line before saving', async () => {
     await expect(
       service.saveReceiptItems(draft.docEntry, {
