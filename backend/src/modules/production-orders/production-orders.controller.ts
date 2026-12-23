@@ -1,5 +1,6 @@
 import { NetworkPolicyGuard } from 'src/guards/network-policy.guard';
 import { GetProductionOrderListDto } from './dto/get-production-order-list.dto';
+import { RecordListQueryDto } from '../../common/dto/record-list-query.dto';
 import { GetFinishedProductSummariesDto } from './dto/get-finished-product-summaries.dto';
 import { GetProductionOrderDateChecksDto } from './dto/get-production-order-date-checks.dto';
 import { ApiOperation, ApiProduces, ApiOkResponse, ApiQuery } from '@nestjs/swagger';
@@ -2492,6 +2493,15 @@ export class ProductionOrdersController {
   @Get(':id/production-specification')
   async findProductionOrderSpecification(@Param('id', ParseIntPipe) id: number) {
     return this.productionOrdersService.findProductionOrderSpecification(id);
+  }
+
+  @Permissions(PRODUCTION_ORDER_PERMISSIONS.READ)
+  @Get('sampling-requests/sent')
+  findSentSamplingRequests(
+    @Query(new ValidationPipe({ transform: true, whitelist: true }))
+    query: RecordListQueryDto,
+  ) {
+    return this.productionOrderSamplingRequestsService.findSent(query);
   }
 
   @Permissions(PRODUCTION_ORDER_PERMISSIONS.READ)

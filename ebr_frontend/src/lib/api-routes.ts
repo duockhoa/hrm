@@ -83,6 +83,7 @@ const PRODUCTION_ORDERS = {
   weighingRecords: (id: string | number) =>
     `/production-orders/${id}/weighing-records`,
   pendingWeighingRecords: "/production-orders/weighing-records/pending-ipc",
+  sentSamplingRequests: "/production-orders/sampling-requests/sent",
   weighingRecordDetail: (recordId: string | number) =>
     `/production-orders/weighing-records/${recordId}`,
   mixingRecords: (id: string | number) =>

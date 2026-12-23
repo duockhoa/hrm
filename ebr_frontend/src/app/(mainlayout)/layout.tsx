@@ -23,6 +23,7 @@ import {
   PackageCheck,
   PackageSearch,
   Scale,
+  Send,
   TriangleAlert,
   Wrench,
   Unplug,
@@ -122,6 +123,13 @@ const data = [
     name: "Phiếu cân cần duyệt",
     icon: <Scale className="size-5 shrink-0" />,
     url: "/pending-weighing-records",
+    permission: "production-orders.read",
+  },
+  {
+    id: "sampling-requests",
+    name: "PYCLM đã gửi",
+    icon: <Send className="size-5 shrink-0" />,
+    url: "/sampling-requests",
     permission: "production-orders.read",
   },
   {

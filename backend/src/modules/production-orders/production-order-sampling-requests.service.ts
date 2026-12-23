@@ -8,6 +8,14 @@ import {
 import { Prisma } from '@prisma/client';
 import axios, { AxiosError } from 'axios';
 import { PrismaService } from 'src/prisma.service';
+import type { RecordListQueryDto } from '../../common/dto/record-list-query.dto';
+import {
+  literalContains,
+  recordPagination,
+  recordSearchTerms,
+  searchLotFields,
+  searchUserFields,
+} from '../../common/utils/record-list-query';
 import { EmailSettingsService } from '../email-settings/email-settings.service';
 import { EMAIL_TYPE_CODES } from '../email-settings/constants/email-settings.constants';
 import { CreateProductionOrderSamplingRequestDto } from './dto/create-production-order-sampling-request.dto';
@@ -130,6 +138,60 @@ export class ProductionOrderSamplingRequestsService {
     private readonly emailSettingsService: EmailSettingsService,
     private readonly featuresService: FeaturesService,
   ) {}
+
+  async findSent(query: RecordListQueryDto) {
+    const { page, limit, args } = recordPagination({ page: 1, ...query });
+    const where: Prisma.ProductionOrderSamplingRequestsWhereInput = {
+      status: 'sent',
+      AND: recordSearchTerms(query.search).map((term) => ({
+        OR: [
+          { productionOrder: { is: searchLotFields(term) } },
+          { sender: { is: searchUserFields(term) } },
+          { location: literalContains(term) },
+        ],
+      })),
+    };
+    const requests = this.prismaService.productionOrderSamplingRequests;
+    const [rows, total] = await Promise.all([
+      requests.findMany({
+        where,
+        ...args,
+        orderBy: [{ sent_at: 'desc' }, { id: 'desc' }],
+        select: {
+          id: true,
+          sent_at: true,
+          location: true,
+          google_doc_url: true,
+          sender: { select: { name: true, username: true } },
+          productionOrder: {
+            select: {
+              production_order_code: true,
+              item_code: true,
+              item: { select: { item_name: true } },
+              description: true,
+              planned_quatity: true,
+              unit: true,
+              lot_no: true,
+              expire_date: true,
+            },
+          },
+        },
+      }),
+      requests.count({ where }),
+    ]);
+    const data = rows.map(({ productionOrder: order, sender, ...request }) => ({
+      ...request,
+      requester: sender?.name?.trim() || sender?.username || null,
+      orderCode: order.production_order_code,
+      itemCode: order.item_code,
+      itemName: order.item.item_name || order.description,
+      quantity: order.planned_quatity,
+      unit: order.unit,
+      lotNumber: order.lot_no,
+      expiryDate: formatPyclmExpiryDate(order.expire_date),
+    }));
+    return { data, total, page, limit };
+  }
 
   async findAllByProductionOrder(productionOrderId: number) {
     await this.ensureProductionOrderExists(productionOrderId);

@@ -15,6 +15,7 @@ const protectedPaths = [
   "/product-orders",
   "/pending-mixing-records",
   "/pending-weighing-records",
+  "/sampling-requests",
   "/production-order-deviations",
   "/production-order-date-checks",
   "/semi-finished-products",

@@ -51,6 +51,7 @@ describe('ProductionOrderSamplingRequestsService', () => {
     };
     productionOrderSamplingRequests: {
       findMany: jest.Mock;
+      count: jest.Mock;
       findFirst: jest.Mock;
     };
     $transaction: jest.Mock;
@@ -87,6 +88,7 @@ describe('ProductionOrderSamplingRequestsService', () => {
       },
       productionOrderSamplingRequests: {
         findMany: jest.fn(),
+        count: jest.fn(),
         findFirst: jest.fn(),
       },
       $transaction: jest.fn().mockImplementation((callback) => callback(tx)),
@@ -125,6 +127,31 @@ describe('ProductionOrderSamplingRequestsService', () => {
   afterEach(() => {
     delete process.env.APPS_SCRIPT_PYCLM_API_URL;
     delete process.env.APPS_SCRIPT_PYCLM_TIMEOUT_MS;
+  });
+
+  it('lists only sent requests with stable paging and the same search scope for the count', async () => {
+    const requests = prismaService.productionOrderSamplingRequests;
+    requests.findMany.mockResolvedValue([{
+      id: 23,
+      sender: { name: null, username: 'sender' },
+      productionOrder: {
+        item_code: 'BTP01', item: { item_name: 'Product' }, lot_no: 'LOT001',
+        unit: 'kg', planned_quatity: 250, expire_date: '2027-12-31',
+      },
+    }]);
+    requests.count.mockResolvedValue(21);
+    const result = await service.findSent({ search: 'BTP01 LOT001', page: 2, limit: 20 });
+    expect(result).toMatchObject({
+      page: 2, limit: 20, total: 21,
+      data: [{ id: 23, requester: 'sender', itemCode: 'BTP01', lotNumber: 'LOT001', quantity: 250, expiryDate: '311227' }],
+    });
+    const args = requests.findMany.mock.calls[0][0];
+    expect(args).toMatchObject({
+      skip: 20, take: 20, where: { status: 'sent' },
+      orderBy: [{ sent_at: 'desc' }, { id: 'desc' }],
+    });
+    expect(args.where.AND).toHaveLength(2);
+    expect(requests.count).toHaveBeenCalledWith({ where: args.where });
   });
 
   it('creates a sampling request after calling the PYCLM Apps Script API', async () => {
