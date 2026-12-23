@@ -24,9 +24,12 @@ describe('WarehouseReceiptSamplingDraftsService', () => {
   const prisma = {
     $transaction: jest.fn(),
     $queryRaw: jest.fn(),
-    warehouseReceiptSamplingSendBatches: { findUnique: jest.fn() },
-    warehouseReceiptItems: { findUnique: jest.fn() },
-    productionOrders: { findUnique: jest.fn() },
+    warehouseReceiptSamplingSendBatches: {
+      findUnique: jest.fn(),
+      findMany: jest.fn(),
+    },
+    warehouseReceiptItems: { findUnique: jest.fn(), findMany: jest.fn() },
+    productionOrders: { findUnique: jest.fn(), findMany: jest.fn() },
     warehouseReceiptItemSamplingRequestDrafts: {
       findUnique: jest.fn(),
       findFirst: jest.fn(),
@@ -47,6 +50,86 @@ describe('WarehouseReceiptSamplingDraftsService', () => {
     );
     prisma.$queryRaw.mockResolvedValue([]);
     prisma.warehouseReceiptItems.findUnique.mockResolvedValue(receipt);
+  });
+
+  describe('sent PYCLM', () => {
+    const user = { id: 5, permissions: ['warehouse-receipt-items.read-all'] };
+    const batch = {
+      id: 'first',
+      google_doc_url: 'https://docs.google.com/document/d/example',
+      sent_at: new Date(),
+      payload: {
+        requester: 'Ngọc',
+        recipients: ['private@example.test'],
+        type: 'NL',
+        materials: [
+          { materialCode: 'NL01', lotNumber: 'A1' },
+          { materialCode: 'NL02', lotNumber: 'B1' },
+        ],
+      },
+      draft_snapshot: [{ receiptId: 2 }, { receiptId: 3 }],
+    };
+    const batches = prisma.warehouseReceiptSamplingSendBatches.findMany;
+    it('paginates successful sends as documents, retaining resends and excluding email addresses', async () => {
+      batches.mockResolvedValue([batch, { ...batch, id: 'second' }]);
+      const result = await service.findSent(
+        { page: 2, limit: 1, search: 'ngoc B1' },
+        user,
+      );
+      expect(batches).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { status: 'completed', sent_at: { not: null } },
+          orderBy: [{ sent_at: 'desc' }, { id: 'desc' }],
+        }),
+      );
+      expect(result.total).toBe(2);
+      expect(result.data).toMatchObject([
+        {
+          id: 'second',
+          materials: batch.payload.materials,
+          documentUrl: batch.google_doc_url,
+        },
+      ]);
+      expect(JSON.stringify(result)).not.toContain('private@example.test');
+    });
+    it('withholds the document link and prevents searching rows hidden by receipt scope', async () => {
+      batches.mockResolvedValue([batch]);
+      prisma.warehouseReceiptItems.findMany.mockResolvedValue([{ id: 2 }]);
+      const own = { id: 5, permissions: ['warehouse-receipt-items.read-own'] };
+      expect((await service.findSent({}, own)).data).toMatchObject([
+        { materials: [batch.payload.materials[0]], documentUrl: null },
+      ]);
+      expect((await service.findSent({ search: 'NL02' }, own)).total).toBe(0);
+    });
+    it('limits finished requests to visible production orders', async () => {
+      batches.mockResolvedValue([
+        batch,
+        {
+          ...batch,
+          id: 'finished',
+          payload: { ...batch.payload, type: 'TP' },
+          draft_snapshot: [{ productionOrderId: 1 }, { productionOrderId: 2 }],
+        },
+      ]);
+      prisma.productionOrders.findMany.mockResolvedValue([{ id: 2 }]);
+      const result = await service.findSent(
+        {},
+        { id: 5, permissions: ['production-orders.read'] },
+      );
+      expect(result.data).toMatchObject([
+        {
+          id: 'finished',
+          materials: [batch.payload.materials[1]],
+          documentUrl: null,
+        },
+      ]);
+    });
+    it('rejects users with no access to either source', async () => {
+      await expect(
+        service.findSent({}, { id: 5, permissions: [] }),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+      expect(batches).not.toHaveBeenCalled();
+    });
   });
 
   describe('removing a draft', () => {
@@ -201,9 +284,14 @@ describe('WarehouseReceiptSamplingDraftsService', () => {
       service.save(2, { location: 'A' }, 5),
       service.save(2, { location: 'B' }, 6),
     ]);
-    for (const [userId, location] of [[5, 'A'], [6, 'B']] as const) {
+    for (const [userId, location] of [
+      [5, 'A'],
+      [6, 'B'],
+    ] as const) {
       expect(prisma.$queryRaw).toHaveBeenCalledWith(
-        expect.arrayContaining([expect.stringContaining('AND created_by_id =')]),
+        expect.arrayContaining([
+          expect.stringContaining('AND created_by_id ='),
+        ]),
         2,
         userId,
       );
@@ -219,7 +307,9 @@ describe('WarehouseReceiptSamplingDraftsService', () => {
   });
 
   it('retries and updates the draft after a concurrent insert by the same creator', async () => {
-    prisma.$queryRaw.mockResolvedValueOnce([]).mockResolvedValueOnce([{ id: 7 }]);
+    prisma.$queryRaw
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ id: 7 }]);
     prisma.warehouseReceiptItemSamplingRequestDrafts.create.mockRejectedValueOnce(
       new Prisma.PrismaClientKnownRequestError('unique', {
         code: 'P2002',
@@ -238,7 +328,9 @@ describe('WarehouseReceiptSamplingDraftsService', () => {
   });
 
   it('rechecks the send state on retry before updating the concurrent draft', async () => {
-    prisma.$queryRaw.mockResolvedValueOnce([]).mockResolvedValueOnce([{ id: 7 }]);
+    prisma.$queryRaw
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ id: 7 }]);
     prisma.warehouseReceiptSamplingSendBatches.findUnique
       .mockResolvedValueOnce(null)
       .mockResolvedValueOnce({ status: 'sending' });
@@ -341,7 +433,14 @@ describe('WarehouseReceiptSamplingDraftsService', () => {
         5,
       ),
     ).resolves.toEqual({
-      data: [{ id: 7, request_type: 'NL', supplier_name: null, manufacturer_name: null }],
+      data: [
+        {
+          id: 7,
+          request_type: 'NL',
+          supplier_name: null,
+          manufacturer_name: null,
+        },
+      ],
       total: 301,
       page: 2,
       limit: 300,

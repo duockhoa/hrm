@@ -12,6 +12,7 @@ describe('Receipt sampling draft endpoints', () => {
   const service = {
     save: jest.fn(),
     findAll: jest.fn(),
+    findSent: jest.fn(),
     findByReceipt: jest.fn(),
     pendingTypes: jest.fn(),
     remove: jest.fn(),
@@ -45,6 +46,16 @@ describe('Receipt sampling draft endpoints', () => {
     await app.init();
   });
   beforeEach(() => jest.resetAllMocks());
+  it('uses authenticated permissions when searching sent PYCLM', async () => {
+    service.findSent.mockResolvedValue({ data: [], total: 0 });
+    await request(app.getHttpServer())
+      .get('/sampling-requests?search=NL01&page=2&limit=20&userId=999')
+      .expect(200);
+    expect(service.findSent).toHaveBeenCalledWith(
+      expect.objectContaining({ search: 'NL01', page: 2, limit: 20 }),
+      { id: 5, permissions: ['warehouse-receipt-items.read-all'] },
+    );
+  });
   it('lists both types for the authenticated creator', async () => {
     service.findAll.mockResolvedValue({ data: [], total: 0 });
     await request(app.getHttpServer())

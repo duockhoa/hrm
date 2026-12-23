@@ -6,6 +6,7 @@ const protectedPaths = [
   "/",
   "/home",
   "/sampling-request-drafts",
+  "/sampling-requests",
   "/stocktakes",
   "/warehouse-dispatches",
   "/verification-records",

@@ -16,7 +16,10 @@ import {
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { jwtAuthGuard } from 'src/guards/jwt-auth.guard';
-import { WarehouseReceiptReadGuard } from 'src/access/warehouse-receipt-scope';
+import {
+  WarehouseReceiptReadGuard,
+  type ReceiptScopeUser,
+} from 'src/access/warehouse-receipt-scope';
 import { RecordListQueryDto } from '../../common/dto/record-list-query.dto';
 import { SaveReceiptSamplingDraftDto } from './dto/save-receipt-sampling-draft.dto';
 import { WarehouseReceiptSamplingDraftsService } from './warehouse-receipt-sampling-drafts.service';
@@ -54,6 +57,15 @@ export class WarehouseReceiptSamplingDraftsController {
   @Get('sampling-request-drafts/types')
   pendingTypes(@Request() req: { user: { id: number | string } }) {
     return this.service.pendingTypes(Number(req.user.id));
+  }
+
+  @Get('sampling-requests')
+  findSent(
+    @Query(new ValidationPipe({ transform: true, whitelist: true }))
+    query: RecordListQueryDto,
+    @Request() req: { user: ReceiptScopeUser },
+  ) {
+    return this.service.findSent(query, req.user);
   }
 
   @Delete('sampling-request-drafts/:id')

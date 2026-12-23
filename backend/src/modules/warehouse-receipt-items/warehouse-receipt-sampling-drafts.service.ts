@@ -8,6 +8,12 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from 'src/prisma.service';
+import {
+  warehouseReceiptScopeForUser,
+  type ReceiptScopeUser,
+} from 'src/access/warehouse-receipt-scope';
+import { PRODUCTION_ORDER_PERMISSIONS } from '../production-orders/production-orders.permissions';
+import { listSentSamplingRequests } from './sent-sampling-requests';
 import { RecordListQueryDto } from '../../common/dto/record-list-query.dto';
 import {
   literalContains,
@@ -26,6 +32,27 @@ import {
 @Injectable()
 export class WarehouseReceiptSamplingDraftsService {
   constructor(private readonly prisma: PrismaService) {}
+
+  async findSent(query: RecordListQueryDto, user: ReceiptScopeUser) {
+    this.requireUser(Number(user.id));
+    const scope = warehouseReceiptScopeForUser(user);
+    const permissions =
+      user.permissions ??
+      user.userRoles?.flatMap(({ roles }) =>
+        roles?.deleted_at
+          ? []
+          : (roles?.rolePermissions?.map(
+              (row) => row.permissions?.name ?? '',
+            ) ?? []),
+      ) ??
+      [];
+    const canReadProducts =
+      permissions.includes(PRODUCTION_ORDER_PERMISSIONS.READ) ||
+      permissions.includes(PRODUCTION_ORDER_PERMISSIONS.SEND_SAMPLING_REQUEST);
+    if (scope.kind === 'none' && !canReadProducts)
+      throw new ForbiddenException('Bạn không có quyền xem PYCLM đã gửi.');
+    return listSentSamplingRequests(this.prisma, query, scope, canReadProducts);
+  }
 
   async pendingTypes(userId: number) {
     this.requireUser(userId);
@@ -201,7 +228,8 @@ export class WarehouseReceiptSamplingDraftsService {
               item_name: receipt.item?.item_name ?? null,
               quantity: receipt.quantity,
               unit: receipt.unit,
-              supplier_name: receipt.supplier?.card_name ?? receipt.supplier_name,
+              supplier_name:
+                receipt.supplier?.card_name ?? receipt.supplier_name,
               lot_number: receipt.lot_number,
               expiry_date: receipt.expiry_date,
               location: dto.location.trim(),

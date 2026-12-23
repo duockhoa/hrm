@@ -9,6 +9,7 @@ import useSearchStore from "@/store/search.store";
 const SEARCH_PLACEHOLDERS: Record<string, string> = {
   "/home": "Tìm hàng nhập...",
   "/sampling-request-drafts": "Tìm PYCLM...",
+  "/sampling-requests": "Tìm PYCLM đã gửi...",
   "/warehouse-temperature-humidity-checks": "Tìm kho...",
   "/finished-product-summaries": "Tìm lô TP...",
   "/verification-records": "Tìm biên bản...",

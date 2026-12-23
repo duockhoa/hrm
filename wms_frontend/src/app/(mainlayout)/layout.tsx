@@ -14,6 +14,7 @@ import {
   PackageMinus,
   PackagePlus,
   PackageSearch,
+  Send,
   Thermometer,
   Unplug,
 } from "lucide-react";
@@ -29,9 +30,15 @@ const menuItems = [
   },
   {
     id: "sampling-request-drafts",
-    name: "Danh sách gửi PYCLM",
+    name: "Danh sách chờ gửi PYCLM",
     icon: <FilePenLine className="size-5 shrink-0" />,
     url: "/sampling-request-drafts",
+  },
+  {
+    id: "sampling-requests",
+    name: "PYCLM đã gửi",
+    icon: <Send className="size-5 shrink-0" />,
+    url: "/sampling-requests",
   },
   {
     id: "warehouse-temperature-humidity-checks",

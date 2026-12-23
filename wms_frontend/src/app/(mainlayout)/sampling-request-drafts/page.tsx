@@ -136,7 +136,7 @@ export default function SamplingRequestDraftsPage() {
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b p-3">
         <div className="flex items-center gap-2">
           <AiOutlineRight />
-          <h1>Danh sách gửi PYCLM</h1>
+          <h1>Danh sách chờ gửi PYCLM</h1>
         </div>
         <div className="flex flex-wrap items-start gap-3">
           <ReceiptSamplingSendButton
@@ -250,7 +250,7 @@ export default function SamplingRequestDraftsPage() {
                 >
                   {search
                     ? "Không tìm thấy bản nháp PYCLM phù hợp."
-                    : "Chưa có bản nháp PYCLM nào."}
+                    : "Chưa có PYCLM nào chờ gửi."}
                 </TableCell>
               </TableRow>
             ) : null}
@@ -277,8 +277,9 @@ export default function SamplingRequestDraftsPage() {
             <DialogTitle>Xóa bản nháp PYCLM?</DialogTitle>
             <DialogDescription>
               Bản nháp {draftToDelete?.item_name || draftToDelete?.item_code}
-              {draftToDelete?.lot_number && ` (lô ${draftToDelete.lot_number})`} sẽ
-              được xóa khỏi danh sách gửi.
+              {draftToDelete?.lot_number &&
+                ` (lô ${draftToDelete.lot_number})`}{" "}
+              sẽ được xóa khỏi danh sách chờ gửi.
             </DialogDescription>
           </DialogHeader>
           {deleteError && (
