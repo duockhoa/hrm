@@ -702,11 +702,6 @@ function DeviationEditForm({
           <p className="text-center text-xl font-semibold uppercase text-gray-900">
             Sửa sai lệch
           </p>
-          <DeviationVisibilitySelect
-            value={isPrivate}
-            onChange={setIsPrivate}
-            disabled={isSubmitting}
-          />
 
           <div className="space-y-2">
             <Label htmlFor="deviation-content">Nội dung sai lệch</Label>
@@ -743,6 +738,12 @@ function DeviationEditForm({
               className="min-h-20 resize-y"
             />
           </div>
+
+          <DeviationVisibilitySelect
+            value={isPrivate}
+            onChange={setIsPrivate}
+            disabled={isSubmitting}
+          />
         </div>
 
         <div className="flex justify-end gap-2">

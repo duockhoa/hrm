@@ -239,18 +239,6 @@ export default function FormAddProductionOrderDeviation({
 
             <FormField
               control={form.control}
-              name="is_private"
-              render={({ field }) => (
-                <DeviationVisibilitySelect
-                  value={field.value}
-                  onChange={field.onChange}
-                  disabled={form.formState.isSubmitting}
-                />
-              )}
-            />
-
-            <FormField
-              control={form.control}
               name="approver_id"
               render={({ field }) => (
                 <FormItem>
@@ -398,6 +386,18 @@ export default function FormAddProductionOrderDeviation({
                   )}
                   <FormMessage />
                 </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name="is_private"
+              render={({ field }) => (
+                <DeviationVisibilitySelect
+                  value={field.value}
+                  onChange={field.onChange}
+                  disabled={form.formState.isSubmitting}
+                />
               )}
             />
           </div>
