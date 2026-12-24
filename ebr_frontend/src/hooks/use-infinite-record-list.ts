@@ -28,22 +28,25 @@ type PageKey = readonly [string, string, number, "record-infinite"];
 export function useInfiniteRecordList<T extends { id: string | number }>({
   url,
   filters,
+  pageSize = RECORD_LIST_PAGE_SIZE,
   enabled = true,
   storageKey,
   fetchPage,
 }: {
   url: string;
   filters: Filters;
+  pageSize?: number;
   enabled?: boolean;
   storageKey: string;
   fetchPage?: (page: number, limit: number) => Promise<RecordListPage<T>>;
 }) {
   const pathname = usePathname();
+  const params: Filters = { ...filters, limit: pageSize };
   const filterKey = JSON.stringify(
     Object.fromEntries(
-      Object.keys(filters)
+      Object.keys(params)
         .sort()
-        .map((key) => [key, filters[key]]),
+        .map((key) => [key, params[key]]),
     ),
   );
   const queryKey = JSON.stringify([url, filterKey]);
@@ -66,12 +69,11 @@ export function useInfiniteRecordList<T extends { id: string | number }>({
         return [url, filterKey, index + 1, "record-infinite"];
       },
       async ([endpoint, serializedFilters, page]: PageKey) => {
-        if (fetchPage) return fetchPage(page, RECORD_LIST_PAGE_SIZE);
+        if (fetchPage) return fetchPage(page, pageSize);
         const response = await axiosClient.get<RecordListPage<T>>(endpoint, {
           params: {
             ...JSON.parse(serializedFilters),
             page,
-            limit: RECORD_LIST_PAGE_SIZE,
           },
         });
         return response.data;

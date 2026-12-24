@@ -125,6 +125,7 @@ export default function SentSamplingRequestsPage() {
   } = useInfiniteRecordList<SentRequest>({
     url: API_ROUTES.productionOrders.sentSamplingRequests,
     filters: { search: search || undefined },
+    pageSize: 30,
     storageKey: "sentSamplingRequestsScroll",
   });
   return (

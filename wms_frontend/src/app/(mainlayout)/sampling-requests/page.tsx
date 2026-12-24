@@ -129,6 +129,7 @@ export default function SamplingRequestsPage() {
   } = useInfiniteRecordList<SentRequest>({
     url,
     filters: { search: search || undefined },
+    pageSize: 30,
     storageKey: "sentSamplingRequestsScroll",
     cacheScope: `${access.cacheScope}:${products}`,
     revalidateOnMount: true,
