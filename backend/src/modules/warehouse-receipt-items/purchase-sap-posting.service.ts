@@ -290,6 +290,7 @@ export class PurchaseSapPostingService {
     userId: number,
     session: Session,
     edits?: PurchaseLineDto[],
+    postingDate?: string,
   ) {
     const row = await this.selection(docEntry);
     if (row.sap_state) return this.reconcile(docEntry, session);
@@ -297,7 +298,7 @@ export class PurchaseSapPostingService {
       draft,
       original,
       changes,
-      snapshot,
+      snapshot: prepared,
       plan,
       token: current,
     } = await this.prepare(row, session, edits).catch(fail);
@@ -305,6 +306,9 @@ export class PurchaseSapPostingService {
       throw new ConflictException(
         'Dữ liệu đã thay đổi. Hãy xem lại lô trước khi xác nhận.',
       );
+    const changeDate =
+      postingDate && postingDate !== prepared.postingDate?.slice(0, 10);
+    const snapshot = changeDate ? { ...prepared, postingDate } : prepared;
     const reference =
       row.sap_reference ?? 'P' + randomBytes(5).toString('hex').toUpperCase();
     const where = { doc_entry: docEntry, revision: row.revision };
@@ -361,6 +365,7 @@ export class PurchaseSapPostingService {
         docEntry,
         {
           Reference2: reference,
+          ...(changeDate && { DocDate: postingDate }),
           DocumentLines: plan.map((line) => line.patch),
         },
         session,

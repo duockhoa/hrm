@@ -46,6 +46,7 @@ export default function PurchaseSapDialog({
   const [login, setLogin] = useState(false);
   const [error, setError] = useState("");
   const [preview, setPreview] = useState<PurchasePreview>();
+  const [postingDate, setPostingDate] = useState("");
   const pending = Boolean(draft.sapState);
   const missing = draft.lines.filter((_, index) =>
     lines[index].lots.some((lot) => !lot.receiptId),
@@ -67,7 +68,7 @@ export default function PurchaseSapDialog({
         const message = response?.data?.message;
         if (Array.isArray(message)) {
           setError(
-            "Hãy kiểm tra lại số lượng, số lô, hạn dùng và các ghi chú.",
+            "Hãy kiểm tra lại ngày nhập, số lượng, số lô, hạn dùng và các ghi chú.",
           );
           return;
         }
@@ -93,6 +94,7 @@ export default function PurchaseSapDialog({
       setError("Phân bổ đã thay đổi. Hãy mở lại phiếu để kiểm tra.");
       return;
     }
+    setPostingDate(data.postingDate?.slice(0, 10) ?? "");
     setPreview(data);
   }
 
@@ -109,7 +111,7 @@ export default function PurchaseSapDialog({
   }
 
   function confirm() {
-    if (busy || (!preview && !pending)) return;
+    if (busy || (!pending && (!preview || !postingDate))) return;
     void run(
       pending ? "Đang đối soát…" : "Đang ghi nhận trên SAP…",
       async () => {
@@ -118,6 +120,7 @@ export default function PurchaseSapDialog({
             draft.docEntry,
             pending ? undefined : preview?.token,
             lines,
+            postingDate,
           );
           if (result.state === "posted")
             toast.success(
@@ -172,7 +175,7 @@ export default function PurchaseSapDialog({
           <DialogDescription>
             Phiếu nháp #{preview?.docNum ?? draft.docNum} · SAP {draft.docEntry}{" "}
             · {preview?.supplierCode ?? draft.supplierCode} ·{" "}
-            {formatExpiryDate(preview?.postingDate ?? draft.postingDate)}
+            Ngày nháp {formatExpiryDate(preview?.postingDate ?? draft.postingDate)}
           </DialogDescription>
         </DialogHeader>
         {login ? (
@@ -225,6 +228,19 @@ export default function PurchaseSapDialog({
             nhận.
           </p>
         )}
+        {preview && !pending && (
+          <label className="flex items-center gap-3 text-sm font-medium">
+            Ngày nhập kho
+            <Input
+              type="date"
+              className="w-44"
+              required
+              disabled={!!busy}
+              value={postingDate}
+              onChange={(event) => setPostingDate(event.target.value)}
+            />
+          </label>
+        )}
         {preview && <PurchaseSapFields lines={lines} preview={preview} />}
         {preview && (
           <p className="text-sm text-muted-foreground">
@@ -262,7 +278,7 @@ export default function PurchaseSapDialog({
             </Button>
           )}
           {!login && (pending || preview) && (
-            <Button disabled={!!busy} onClick={confirm}>
+            <Button disabled={!!busy || (!pending && !postingDate)} onClick={confirm}>
               {pending ? "Kiểm tra kết quả" : "Xác nhận nhập kho SAP"}
             </Button>
           )}

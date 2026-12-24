@@ -13,7 +13,7 @@ import {
   ValidationPipe,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { IsHash } from 'class-validator';
+import { IsDateString, IsHash, Matches, ValidateIf } from 'class-validator';
 import type { Request, Response } from 'express';
 import {
   warehouseReceiptScopeForUser,
@@ -41,6 +41,11 @@ const validation = new ValidationPipe({
 class ConfirmPurchaseDto extends PurchasePreviewDto {
   @IsHash('sha256')
   token!: string;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @IsDateString({ strict: true })
+  postingDate?: string;
 }
 
 function userId(req: UserRequest) {
@@ -129,6 +134,7 @@ export class PurchaseSapPostingController {
         Number(req.user.id),
         session,
         dto.lines,
+        dto.postingDate,
       ),
     );
   }

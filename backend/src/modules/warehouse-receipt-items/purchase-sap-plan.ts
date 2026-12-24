@@ -330,7 +330,7 @@ export function matchesDocument(
         actual.foreignTotal === source.foreignTotal &&
         actual.vat === source.vat &&
         actual.foreignVat === source.foreignVat)) &&
-    actual.postingDate === source.postingDate &&
+    date(actual.postingDate) === date(source.postingDate) &&
     actual.dueDate === source.dueDate &&
     actual.documentDate === source.documentDate &&
     source.lines.every((original, index) => {

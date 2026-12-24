@@ -110,7 +110,7 @@ export type PurchasePreview = {
   revision: number;
   docNum: number;
   supplierCode: string;
-  postingDate: string;
+  postingDate: string | null;
   lines: {
     lineNumber: number;
     itemCode: string;
@@ -151,7 +151,12 @@ export const purchaseSap = {
         credentials,
       )
     ).data,
-  submit: async (entry: number, token?: string, lines?: PurchaseLineEdit[]) =>
+  submit: async (
+    entry: number,
+    token?: string,
+    lines?: PurchaseLineEdit[],
+    postingDate?: string,
+  ) =>
     (
       await axiosClient.post<{
         state: "patching" | "posting" | "posted" | "reset";
@@ -160,7 +165,7 @@ export const purchaseSap = {
         docEntry?: number;
       }>(
         `${draftsUrl}/${entry}/sap-${token ? "post" : "reconcile"}`,
-        token ? { token, lines } : {},
+        token ? { token, lines, postingDate } : {},
         credentials,
       )
     ).data,

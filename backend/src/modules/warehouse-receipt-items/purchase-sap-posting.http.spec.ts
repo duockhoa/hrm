@@ -6,6 +6,7 @@ import request from 'supertest';
 import type { Server } from 'node:http';
 import type { PlanLines } from './purchase-sap-plan';
 type Payload = {
+  DocDate?: string;
   Reference2: string;
   DocumentLines: PlanLines[number]['patch'][];
 };
@@ -53,6 +54,7 @@ describe('Purchase goods receipt posting', () => {
   const source = {
     DocEntry: 10866,
     DocNum: 4991,
+    DocDate: '2026-12-20T00:00:00Z',
     DocObjectCode: 'oPurchaseDeliveryNotes',
     CardCode: 'SUPPLIER',
     DocumentStatus: 'bost_Open',
@@ -187,6 +189,7 @@ describe('Purchase goods receipt posting', () => {
       draft = {
         ...draft,
         Reference2: body.Reference2,
+        DocDate: body.DocDate ? body.DocDate + 'T00:00:00Z' : draft.DocDate,
         DocumentLines: [{ ...line, ...body.DocumentLines[0] }],
       } as unknown as typeof source;
     });
@@ -214,6 +217,30 @@ describe('Purchase goods receipt posting', () => {
       .post(base + '/sap-post')
       .set('Cookie', cookie)
       .send({ token });
+
+  it('validates the posting date and verifies it after SAP updates the draft', async () => {
+    const { token, postingDate } = (await preview().expect(201))
+      .body as Preview;
+    expect(postingDate).toBe(source.DocDate);
+    await submit(token).send({ postingDate: '2026-02-30' }).expect(400);
+    expect(patch).not.toHaveBeenCalled();
+    const result = await submit(token)
+      .send({ postingDate: '2026-12-24' })
+      .expect(201);
+    expect(patch.mock.calls[0][1].DocDate).toBe('2026-12-24');
+    expect(result.body).toMatchObject({ state: 'posted' });
+  });
+
+  it('stops before conversion when SAP keeps the old posting date', async () => {
+    const { token } = (await preview().expect(201)).body as Preview;
+    const applyPatch = patch.getMockImplementation()!;
+    patch.mockImplementationOnce((url, body) =>
+      applyPatch(url, { ...body, DocDate: undefined }),
+    );
+    await submit(token).send({ postingDate: '2026-12-24' }).expect(409);
+    expect(post).not.toHaveBeenCalled();
+    expect(row.sap_state).toBeNull();
+  });
 
   it('checks personal session and both WMS permissions', async () => {
     await request(app.getHttpServer() as Server)
