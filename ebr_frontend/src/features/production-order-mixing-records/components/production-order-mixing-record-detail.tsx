@@ -189,25 +189,27 @@ export default function ProductionOrderMixingRecordDetail({
   };
 
   return (
-    <section className="w-full max-w-4xl overflow-hidden rounded border bg-white shadow-md text-sm">
+    <section className="w-full max-w-4xl overflow-clip rounded border bg-white shadow-md text-sm">
       {!connected ? (
         <div className="flex items-center justify-between gap-2 border-b bg-amber-50 px-4 py-2 text-sm text-amber-800">
           <span>Chưa kết nối cập nhật trực tiếp.</span>
           <Button type="button" variant="ghost" size="sm" onClick={requestRefresh}>Làm mới</Button>
         </div>
       ) : null}
-      <div className="flex items-start gap-2 border-b p-4">
+      <div className="sticky top-0 z-20 ml-4 flex h-0 w-fit items-start">
         <Button
           type="button"
           variant="ghost"
           size="icon"
-          className="mt-0.5 shrink-0"
+          className="mt-4.5 rounded-full bg-white/90 shadow-sm backdrop-blur-sm hover:bg-blue-50 hover:text-blue-700"
           onClick={onClose}
           title="Quay lại danh sách phiếu pha chế"
           aria-label="Quay lại danh sách phiếu pha chế"
         >
           <ArrowLeft className="size-5" />
         </Button>
+      </div>
+      <div className="flex items-start gap-2 border-b p-4 pl-15">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <h2 className="text-xl font-bold leading-tight text-blue-500">
