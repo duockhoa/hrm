@@ -18,6 +18,6 @@ import { EmailModule } from '../email/email.module';
     CloudinaryService,
   ],
   imports: [EmailModule],
-  exports: [UsersService],
+  exports: [UsersService, PrismaService],
 })
 export class UsersModule {}

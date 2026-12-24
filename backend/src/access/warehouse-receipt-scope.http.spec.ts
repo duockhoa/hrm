@@ -3,6 +3,8 @@ import { Test } from '@nestjs/testing';
 import { PrismaClient } from '@prisma/client';
 import request from 'supertest';
 import { jwtAuthGuard } from '../guards/jwt-auth.guard';
+import { NetworkPolicyGuard } from '../guards/network-policy.guard';
+import { GlobalSearchController } from '../modules/global-search/global-search.controller';
 import { AuthenticationMiddleware } from '../middleware/authentication/authentication.middleware';
 import { PrismaService } from '../prisma.service';
 import { WarehouseReceiptItemsController } from '../modules/warehouse-receipt-items/warehouse-receipt-items.controller';
@@ -25,6 +27,8 @@ function matches(row: any, where: any = {}): boolean {
     if (value && typeof value === 'object') {
       if ('is' in value) return !!row[field] && matches(row[field], value.is);
       if ('in' in value) return value.in.includes(row[field]);
+      if ('startsWith' in value)
+        return String(row[field] ?? '').startsWith(value.startsWith);
       if ('contains' in value)
         return String(row[field] ?? '').includes(value.contains);
       if ('equals' in value) return String(row[field]) === String(value.equals);
@@ -42,6 +46,8 @@ describe('Warehouse receipt access over HTTP', () => {
       entered_by_id: 5,
       item_code: 'NL001',
       lot_number: 'OWN',
+      item: { item_code: 'NL001', item_name: 'Material' },
+      purchaseReceiptAllocations: [],
       received_at: new Date(),
       attachments: [],
     },
@@ -50,6 +56,8 @@ describe('Warehouse receipt access over HTTP', () => {
       entered_by_id: 6,
       item_code: 'NL001',
       lot_number: 'SECRET',
+      item: { item_code: 'NL001', item_name: 'Material' },
+      purchaseReceiptAllocations: [],
       received_at: new Date(),
       attachments: [],
     },
@@ -108,6 +116,8 @@ describe('Warehouse receipt access over HTTP', () => {
       },
     });
   const prisma = {
+    applications: { findMany: async () => [{ key: 'wms' }] },
+    purchaseGoodsReceiptDraftAllocations: { groupBy: async () => [] },
     warehouseReceiptItems: client.warehouseReceiptItems,
     warehouseReceiptItemAttachments: client.warehouseReceiptItemAttachments,
     warehouseReceiptItemSamplingRequestDrafts:
@@ -122,6 +132,7 @@ describe('Warehouse receipt access over HTTP', () => {
   beforeAll(async () => {
     const module = await Test.createTestingModule({
       controllers: [
+        GlobalSearchController,
         WarehouseReceiptItemsController,
         WarehouseReceiptAttachmentsController,
         WarehouseReceiptSamplingDraftsController,
@@ -134,6 +145,8 @@ describe('Warehouse receipt access over HTTP', () => {
         { provide: WarehouseReceiptSamplingSendService, useValue: sender },
       ],
     })
+      .overrideGuard(NetworkPolicyGuard)
+      .useValue({ canActivate: () => true })
       .overrideGuard(jwtAuthGuard)
       .useValue({
         canActivate(context) {
@@ -170,6 +183,17 @@ describe('Warehouse receipt access over HTTP', () => {
       .expect(200);
     expect(next.body.data).toEqual([]);
     expect(next.body.total).toBe(1);
+  });
+  it('checks receipt access in global search and when reopening recent IDs', async () => {
+    const url = '/global-search?app=wms&';
+    for (const query of ['q=NL001', 'recent=2,1']) {
+      const result = await request(app.getHttpServer()).get(url + query).expect(200);
+      expect(result.body.map((hit) => hit.path)).toEqual(['/home/1']);
+    }
+    await request(app.getHttpServer()).get(url + 'q=SECRET').expect(200, []);
+    permissions.push('warehouse-receipt-items.read-all');
+    const all = await request(app.getHttpServer()).get(url + 'recent=2,1').expect(200);
+    expect(all.body.map((hit) => hit.path)).toEqual(['/home/2', '/home/1']);
   });
   it('cannot discover hidden records by search or direct ID', async () => {
     const result = await request(app.getHttpServer())

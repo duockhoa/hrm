@@ -1,5 +1,6 @@
 import { Module, RequestMethod } from '@nestjs/common';
 import { AppController } from './app.controller';
+import { GlobalSearchController } from './modules/global-search/global-search.controller';
 import { AppService } from './app.service';
 import { UsersModule } from './modules/users/users.module';
 import { MiddlewareConsumer } from '@nestjs/common';
@@ -97,7 +98,7 @@ import { ThumbnailProcessingModule } from './common/thumbnails/thumbnail-process
     McpModule,
     NetworkPoliciesModule,
   ],
-  controllers: [AppController],
+  controllers: [AppController, GlobalSearchController],
   providers: [AppService],
 })
 export class AppModule {

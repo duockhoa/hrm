@@ -111,7 +111,7 @@ export default function MainLayout({
       <div
         className={`flex h-dvh flex-col overflow-hidden ${isReceiptPage ? "fixed inset-0" : ""}`}
       >
-        <Header />
+        <Header menu={menuItems} />
         <div className="flex min-h-0 flex-1 overflow-hidden">
           <Sidebar isOpen={isOpen} data={menuItems} isMobile={isMobile} />
           <div

@@ -375,6 +375,19 @@ Body:
 
 `newPassword` toi thieu 6 ky tu. OTP chi dung duoc mot lan va het han theo `PASSWORD_RESET_OTP_EXPIRES_IN_MINUTES` hoac mac dinh 5 phut.
 
+## Tìm nhanh toàn hệ thống
+
+`GET /global-search?app=hsl&q=BTP00172` nhận từ khóa dài 3–80 ký tự. `app` là ứng dụng hiện tại (`hsl`, `wms` hoặc `hrm`). API kiểm tra tài khoản, chính sách mạng và ứng dụng được cấp. Kết quả gồm tối đa 5 dòng mỗi nhóm, ưu tiên ứng dụng hiện tại.
+
+| Nhóm | Điều kiện |
+| --- | --- |
+| Lô sản xuất | EBR, quyền danh sách và đọc lệnh sản xuất, theo phạm vi lô |
+| Kiểm hàng nhập kho | WMS, quyền xem phiếu cá nhân hoặc toàn kho |
+| Danh mục hàng | EBR hoặc WMS, quyền danh sách và đọc hàng hóa. WMS chỉ mở danh mục nguyên liệu |
+| Nhân sự | HRM, quyền danh sách và đọc nhân sự |
+
+Để tải lại các mục vừa xem, dùng `GET /global-search?app=wms&recent=12,9` với tối đa 5 ID của ứng dụng hiện tại, không gửi kèm `q`. Máy chủ kiểm tra lại quyền và giữ thứ tự ID. Trình duyệt chỉ lưu các ID này trong phiên theo từng tài khoản, không lưu nội dung hồ sơ.
+
 ## Users
 
 Tất cả API trong nhóm này cần `Auth: Bearer`. Các API quản trị yêu cầu thêm key quyền tương ứng; quyền được lấy từ role của user. Nếu thiếu key, API trả về `403 Forbidden`.

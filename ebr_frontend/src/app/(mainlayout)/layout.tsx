@@ -186,7 +186,7 @@ export default function MainLayout({
   return (
     <ApplicationAccessGuard>
       <div className="flex h-dvh flex-col overflow-hidden">
-        <Header />
+        <Header menu={menuData} />
         <div className="flex min-h-0 flex-1 overflow-hidden">
           <Sidebar isOpen={isOpen} data={menuData} isMobile={isMobile} />
           <div

@@ -135,7 +135,7 @@ function MainLayoutContent({
 
   return (
     <div className="flex h-screen flex-col">
-      <Header />
+      <Header menu={visibleMenu} />
       <div className="flex flex-1 overflow-hidden">
         <Sidebar isOpen={isOpen} data={visibleMenu} isMobile={isMobile} />
         <div className="flex-1 overflow-auto p-2 bg-blue-50">{children}</div>
