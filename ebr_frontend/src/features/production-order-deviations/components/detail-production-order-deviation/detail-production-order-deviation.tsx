@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { DeviationVisibilitySelect } from "../deviation-visibility";
 import { createPortal } from "react-dom";
 import useSWR, { mutate as mutateGlobal } from "swr";
 import {
@@ -62,6 +63,7 @@ type DeviationImage =
     };
 
 type ProductionOrderDeviation = {
+  is_private?: boolean;
   id?: number | string;
   production_order_id?: number | string | null;
   productionOrder?: DeviationProductionOrder | null;
@@ -651,6 +653,7 @@ function DeviationEditForm({
     data.deviation_content ?? "",
   );
   const [handlingPlan, setHandlingPlan] = useState(data.handling_plan ?? "");
+  const [isPrivate, setIsPrivate] = useState(data.is_private ?? false);
   const [handlingResult, setHandlingResult] = useState(
     data.handling_result ?? "",
   );
@@ -675,6 +678,7 @@ function DeviationEditForm({
         data.id,
         {
           deviation_content: deviationContent.trim(),
+          ...(isPrivate !== data.is_private && { is_private: isPrivate }),
           handling_plan: handlingPlan.trim() || null,
           handling_result: handlingResult.trim() || null,
         },
@@ -698,6 +702,11 @@ function DeviationEditForm({
           <p className="text-center text-xl font-semibold uppercase text-gray-900">
             Sửa sai lệch
           </p>
+          <DeviationVisibilitySelect
+            value={isPrivate}
+            onChange={setIsPrivate}
+            disabled={isSubmitting}
+          />
 
           <div className="space-y-2">
             <Label htmlFor="deviation-content">Nội dung sai lệch</Label>
@@ -1047,6 +1056,10 @@ export default function ProductionOrderDeviationDetail({
         <FieldDisplay
           lable="Mã lệnh sản xuất"
           value={formatText(data.production_order_id)}
+        />
+        <FieldDisplay
+          lable="Chế độ hiển thị"
+          value={data.is_private ? "Riêng tư" : "Thông thường"}
         />
         <FieldDisplay
           lable="Nội dung sai lệch"

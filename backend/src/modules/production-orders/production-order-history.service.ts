@@ -104,6 +104,9 @@ export class ProductionOrderHistoryService {
           'Loại phiếu không hỗ trợ lịch sử theo lệnh',
         );
       await this.ensureOrderExists(recordId);
+      if (config.model === 'ProductionOrderDeviations') {
+        return this.audit.findForEntities(await this.collectLotDeviations(recordId), page);
+      }
       rootIds = await this.childIds(config.model, 'production_order_id', [
         recordId,
       ]);

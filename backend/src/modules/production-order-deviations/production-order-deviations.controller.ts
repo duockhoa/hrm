@@ -10,6 +10,7 @@ import {
   Post,
   Put,
   Query,
+  Req,
   Res,
   StreamableFile,
   UploadedFiles,
@@ -24,6 +25,8 @@ import { jwtAuthGuard } from 'src/guards/jwt-auth.guard';
 import { PermissionsGuard } from 'src/guards/permissions.guard';
 import { NetworkPolicyGuard } from 'src/guards/network-policy.guard';
 import type { Response } from 'express';
+import { hasDeviationPermission } from '../../access/deviation-visibility';
+import type { AuditRequest } from '../../audit/audit-context';
 import { CreateProductionOrderDeviationDto } from './dto/create-production-order-deviation.dto';
 import { UpdateProductionOrderDeviationDto } from './dto/update-production-order-deviation.dto';
 import {
@@ -41,6 +44,16 @@ type DeviationImageUploadFields = {
   deviation_image?: Express.Multer.File[];
 };
 
+type DeviationRequest = {
+  user: NonNullable<AuditRequest['user']> & { id: number };
+};
+
+function ownOnly(request: DeviationRequest, permission: string) {
+  return hasDeviationPermission(request.user, permission)
+    ? undefined
+    : request.user.id;
+}
+
 const getUploadedDeviationImages = (
   uploadedFiles?: DeviationImageUploadFields,
 ) => [
@@ -56,17 +69,28 @@ export class ProductionOrderDeviationsController {
   ) {}
 
   @Get()
-  @Permissions(PRODUCTION_ORDER_DEVIATION_PERMISSIONS.LIST)
+  @Permissions(
+    PRODUCTION_ORDER_DEVIATION_PERMISSIONS.LIST,
+    PRODUCTION_ORDER_DEVIATION_PERMISSIONS.CREATE,
+  )
   async findAll(
+    @Req() request: DeviationRequest,
     @Query(new ValidationPipe({ transform: true, whitelist: true }))
     query: GetProductionOrderDeviationsDto = {},
   ) {
-    return this.productionOrderDeviationsService.findAll(query);
+    const owner = ownOnly(request, PRODUCTION_ORDER_DEVIATION_PERMISSIONS.LIST);
+    return this.productionOrderDeviationsService.findAll(
+      owner === undefined ? query : { ...query, reporter_id: owner },
+    );
   }
 
   @Get('images/:filename')
-  @Permissions(PRODUCTION_ORDER_DEVIATION_PERMISSIONS.READ)
+  @Permissions(
+    PRODUCTION_ORDER_DEVIATION_PERMISSIONS.READ,
+    PRODUCTION_ORDER_DEVIATION_PERMISSIONS.CREATE,
+  )
   async getDeviationImage(
+    @Req() request: DeviationRequest,
     @Param('filename') filename: string,
     @Query('original') original: string | undefined,
     @Res({ passthrough: true }) response: Response,
@@ -74,6 +98,7 @@ export class ProductionOrderDeviationsController {
     const imageFile = await this.productionOrderDeviationsService.findImageFile(
       filename,
       original === 'true',
+      ownOnly(request, PRODUCTION_ORDER_DEVIATION_PERMISSIONS.READ),
     );
 
     if (!imageFile) {
@@ -90,9 +115,18 @@ export class ProductionOrderDeviationsController {
   }
 
   @Get(':id')
-  @Permissions(PRODUCTION_ORDER_DEVIATION_PERMISSIONS.READ)
-  async findById(@Param('id', ParseIntPipe) id: number) {
-    return this.productionOrderDeviationsService.findById(id);
+  @Permissions(
+    PRODUCTION_ORDER_DEVIATION_PERMISSIONS.READ,
+    PRODUCTION_ORDER_DEVIATION_PERMISSIONS.CREATE,
+  )
+  async findById(
+    @Req() request: DeviationRequest,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.productionOrderDeviationsService.findById(
+      id,
+      ownOnly(request, PRODUCTION_ORDER_DEVIATION_PERMISSIONS.READ),
+    );
   }
 
   @Post()
@@ -107,6 +141,7 @@ export class ProductionOrderDeviationsController {
     ),
   )
   async create(
+    @Req() request: DeviationRequest,
     @Body()
     createProductionOrderDeviationDto: CreateProductionOrderDeviationDto,
     @UploadedFiles() uploadedFiles?: DeviationImageUploadFields,
@@ -121,18 +156,16 @@ export class ProductionOrderDeviationsController {
     }
 
     const uploadedImagePaths = getDeviationImagePaths(deviationImages);
-    const requestImageInput =
-      createProductionOrderDeviationDto.deviation_images !== undefined
-        ? createProductionOrderDeviationDto.deviation_images
-        : createProductionOrderDeviationDto.deviation_image;
-
     try {
+      if (
+        createProductionOrderDeviationDto.deviation_image ||
+        createProductionOrderDeviationDto.deviation_images?.length
+      )
+        throw new BadRequestException('Vui lòng tải tệp ảnh lên trực tiếp.');
       return await this.productionOrderDeviationsService.create({
         ...createProductionOrderDeviationDto,
-        deviation_images:
-          uploadedImagePaths && uploadedImagePaths.length > 0
-            ? uploadedImagePaths
-            : requestImageInput,
+        reporter_id: request.user.id,
+        deviation_images: uploadedImagePaths,
       });
     } catch (error) {
       await removeUploadedDeviationImages(deviationImages);
@@ -173,6 +206,8 @@ export class ProductionOrderDeviationsController {
         : updateProductionOrderDeviationDto.deviation_image;
 
     try {
+      if (requestImageInput?.length)
+        throw new BadRequestException('Vui lòng tải tệp ảnh lên trực tiếp.');
       return await this.productionOrderDeviationsService.update(id, {
         ...updateProductionOrderDeviationDto,
         deviation_images:

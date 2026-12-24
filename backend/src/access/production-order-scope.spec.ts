@@ -15,6 +15,18 @@ import { forVerificationParticipant } from './verification-participant-access';
 import { warehouseReceiptScopeExtension } from './warehouse-receipt-scope.extension';
 
 describe('production order visibility policy', () => {
+  it('filters exported deviations and counts without a personal identity', () => {
+    const scoped = auditContext.run({ request: {}, requestId: 'export' }, () =>
+      scopeProductionOrderQuery('ProductionOrders', {
+        select: { deviations: true, _count: { select: { deviations: true } } },
+      }, null),
+    );
+    const visible = { where: { AND: [{ is_private: false }] } };
+    expect(scoped).toMatchObject({
+      select: { deviations: visible, _count: { select: { deviations: visible } } },
+    });
+  });
+
   const role = (limit: number | null) => ({
     production_order_read_limit: limit,
   });
@@ -283,6 +295,10 @@ describe('Prisma scope extension', () => {
   });
 
   it('adds visibility before list pagination, count and lookup by ID', async () => {
+    const visible = {
+      production_order_id: { in: [301, 300] },
+      OR: [{ is_private: false }, { reporter_id: 7 }],
+    };
     await run(() =>
       client.productionOrderDeviations.findMany({
         where: { deleted_at: null },
@@ -293,14 +309,14 @@ describe('Prisma scope extension', () => {
     expect(query.mock.calls.at(-1)?.[0].args).toMatchObject({
       where: {
         deleted_at: null,
-        AND: [{ production_order_id: { in: [301, 300] } }],
+        AND: [visible],
       },
       skip: 20,
       take: 20,
     });
     await run(() => client.productionOrderDeviations.count());
     expect(query.mock.calls.at(-1)?.[0].args).toMatchObject({
-      where: { AND: [{ production_order_id: { in: [301, 300] } }] },
+      where: { AND: [visible] },
     });
     await run(() => client.productionOrders.findUnique({ where: { id: 1 } }));
     expect(query.mock.calls.at(-1)?.[0].args).toMatchObject({

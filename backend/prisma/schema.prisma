@@ -1824,6 +1824,7 @@ model ProductionSpecifications {
 
 model ProductionOrderDeviations {
   id                      Int                              @id @default(autoincrement())
+  is_private              Boolean                          @default(false)
   production_order_id     Int
   productionOrder         ProductionOrders                 @relation(fields: [production_order_id], references: [id], onDelete: Cascade)
   deviation_content       String                           @db.Text

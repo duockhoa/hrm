@@ -6,6 +6,7 @@ import { PRODUCTION_ORDER_DEVIATION_PERMISSIONS } from './production-order-devia
 import { ProductionOrderDeviationsService } from './production-order-deviations.service';
 
 describe('ProductionOrderDeviationsController', () => {
+  const request = { user: { id: 1, permissions: [PRODUCTION_ORDER_DEVIATION_PERMISSIONS.LIST] } };
   let controller: ProductionOrderDeviationsController;
   let productionOrderDeviationsService: {
     findAll: jest.Mock;
@@ -51,12 +52,14 @@ describe('ProductionOrderDeviationsController', () => {
   it('declares permission keys for production-order deviation routes', () => {
     expect(Reflect.getMetadata(PERMISSIONS_KEY, controller.findAll)).toEqual([
       PRODUCTION_ORDER_DEVIATION_PERMISSIONS.LIST,
+      PRODUCTION_ORDER_DEVIATION_PERMISSIONS.CREATE,
     ]);
     expect(
       Reflect.getMetadata(PERMISSIONS_KEY, controller.getDeviationImage),
-    ).toEqual([PRODUCTION_ORDER_DEVIATION_PERMISSIONS.READ]);
+    ).toEqual([PRODUCTION_ORDER_DEVIATION_PERMISSIONS.READ, PRODUCTION_ORDER_DEVIATION_PERMISSIONS.CREATE]);
     expect(Reflect.getMetadata(PERMISSIONS_KEY, controller.findById)).toEqual([
       PRODUCTION_ORDER_DEVIATION_PERMISSIONS.READ,
+      PRODUCTION_ORDER_DEVIATION_PERMISSIONS.CREATE,
     ]);
     expect(Reflect.getMetadata(PERMISSIONS_KEY, controller.create)).toEqual([
       PRODUCTION_ORDER_DEVIATION_PERMISSIONS.CREATE,
@@ -72,7 +75,7 @@ describe('ProductionOrderDeviationsController', () => {
   it('passes production order id query to service when listing', async () => {
     productionOrderDeviationsService.findAll.mockResolvedValue([]);
 
-    await expect(controller.findAll({ production_order_id: 2031 })).resolves.toEqual([]);
+    await expect(controller.findAll(request, { production_order_id: 2031 })).resolves.toEqual([]);
     expect(productionOrderDeviationsService.findAll).toHaveBeenCalledWith(
       { production_order_id: 2031 },
     );
@@ -82,7 +85,7 @@ describe('ProductionOrderDeviationsController', () => {
     const query = { search: 'aspirin 001', reporter_id: 7, page: 2, limit: 20 };
     const result = { data: [], total: 0, page: 2, limit: 20 };
     productionOrderDeviationsService.findAll.mockResolvedValue(result);
-    await expect(controller.findAll(query)).resolves.toBe(result);
+    await expect(controller.findAll(request, query)).resolves.toBe(result);
     expect(productionOrderDeviationsService.findAll).toHaveBeenCalledWith(query);
   });
 
@@ -99,11 +102,12 @@ describe('ProductionOrderDeviationsController', () => {
 
     await expect(
       controller.create(
+        { user: { id: 7 } },
         {
           production_order_id: '2031',
           deviation_content: 'Sai lech khoi luong',
           handling_plan: 'Kiem tra lai',
-          reporter_id: '7',
+          reporter_id: '999',
         },
         {
           deviation_images: [
@@ -122,7 +126,7 @@ describe('ProductionOrderDeviationsController', () => {
       production_order_id: '2031',
       deviation_content: 'Sai lech khoi luong',
       handling_plan: 'Kiem tra lai',
-      reporter_id: '7',
+      reporter_id: 7,
       deviation_images: [
         '/production-order-deviations/images/deviation-image.jpg',
         '/production-order-deviations/images/deviation-image-2.jpg',

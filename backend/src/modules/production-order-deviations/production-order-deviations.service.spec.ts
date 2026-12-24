@@ -182,6 +182,7 @@ describe('ProductionOrderDeviationsService', () => {
     expect(prismaService.productionOrderDeviations.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: {
+          is_private: false,
           production_order_id: 2031,
           deviation_content: 'Sai lech khoi luong',
           handling_plan: 'Kiem tra lai cong doan',
@@ -258,6 +259,23 @@ describe('ProductionOrderDeviationsService', () => {
         }),
       }),
     );
+  });
+
+  it('keeps private submissions out of distribution emails and preserves the creator', async () => {
+    prismaService.productionOrders.findUnique.mockResolvedValue({ id: 2031 });
+    prismaService.users.findFirst.mockResolvedValue({ id: 7 });
+    prismaService.productionOrderDeviations.create.mockResolvedValue({ id: 1 });
+    prismaService.productionOrderDeviations.findFirst.mockResolvedValue({
+      id: 1, is_private: true, reporter_id: 7, images: [],
+    });
+    await service.create({
+      production_order_id: 2031, deviation_content: 'Test', reporter_id: 7, is_private: 'true',
+    });
+    expect(prismaService.productionOrderDeviations.create.mock.calls[0][0].data.is_private).toBe(true);
+    expect(notificationService.notifyCreated).not.toHaveBeenCalled();
+    await service.update(1, { is_private: 'false', reporter_id: 9 });
+    expect(prismaService.productionOrderDeviations.update.mock.calls[0][0].data).toEqual({ is_private: false });
+    await expect(service.update(1, { is_private: 'invalid' })).rejects.toBeInstanceOf(BadRequestException);
   });
 
   it('rejects empty updates', async () => {

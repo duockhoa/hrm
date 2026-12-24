@@ -17,6 +17,7 @@ import {
 } from './mcp-analytics-common';
 import { PRODUCTION_ORDER_PERMISSIONS as P } from '../production-orders/production-orders.permissions';
 import { PRODUCTION_ORDER_DEVIATION_PERMISSIONS as D } from '../production-order-deviations/production-order-deviations.permissions';
+import { deviationVisibilitySql } from '../../access/deviation-visibility';
 
 export const productionStatisticMetrics = [
   'orders',
@@ -164,6 +165,7 @@ export function buildProductionStatistics(
         COALESCE(SUM(d.id IS NOT NULL AND d.approver_id IS NULL),0) AS pending_approval_count,
         COALESCE(SUM(d.approver_id IS NOT NULL),0) AS approved_count
         FROM selected_orders p LEFT JOIN production_order_deviations d ON d.production_order_id=p.id AND d.deleted_at IS NULL
+        AND ${deviationVisibilitySql('d')}
         GROUP BY p.group_key`,
         [
           'order_count',

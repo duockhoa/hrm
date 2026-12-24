@@ -1,4 +1,5 @@
 import { ForbiddenException } from '@nestjs/common';
+import { deviationVisibility, deviationVisibilitySql, restrictedDeviationViewer } from '../../access/deviation-visibility';
 import { Prisma } from '@prisma/client';
 import * as z from 'zod/v4';
 import { recordSections } from './mcp-record-sections';
@@ -232,6 +233,13 @@ function groupConditions(key: string, input: OrderSearchInput) {
   if (key === 'deviations' || key === 'equipment_monitoring_records') {
     prisma.deleted_at = null;
     sql.push(Prisma.sql`r.deleted_at IS NULL`);
+  }
+  if (key === 'deviations') {
+    const viewer = restrictedDeviationViewer();
+    if (viewer !== null) {
+      Object.assign(prisma, deviationVisibility(viewer));
+      sql.push(deviationVisibilitySql('r'));
+    }
   }
   if (key === 'attachments') {
     prisma.files = { some: {} };

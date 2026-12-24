@@ -11,6 +11,7 @@ type DeviationImagesValue =
   | null;
 
 export type ProductionOrderDeviationPayload = {
+  is_private?: boolean;
   production_order_id: Id;
   deviation_content: string;
   handling_plan?: string | null;
@@ -67,7 +68,7 @@ const hasUploadFile = (
 const appendScalar = (
   formData: FormData,
   key: string,
-  value: Id | NullableId | string | undefined,
+  value: Id | NullableId | boolean | undefined,
 ) => {
   if (value === undefined || value === null) {
     return;
@@ -83,6 +84,7 @@ const buildDeviationFormData = (
 
   appendScalar(formData, "production_order_id", payload.production_order_id);
   appendScalar(formData, "deviation_content", payload.deviation_content);
+  appendScalar(formData, "is_private", payload.is_private);
   appendScalar(formData, "handling_plan", payload.handling_plan);
   appendScalar(formData, "handling_result", payload.handling_result ?? undefined);
   appendScalar(formData, "cause", payload.cause ?? undefined);

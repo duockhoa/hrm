@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/resizable";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { DeviationVisibility } from "@/features/production-order-deviations/components/deviation-visibility";
 import { useTableSkeletonRowCount } from "@/hooks/use-table-skeleton-row-count";
 import {
   TableBody,
@@ -55,6 +56,7 @@ type DeviationProductionOrder = {
 type ProductionOrderDeviation = {
   id: string | number;
   production_order_id?: string | number | null;
+  is_private?: boolean;
   deviation_content?: string | null;
   handling_plan?: string | null;
   handling_result?: string | null;
@@ -194,7 +196,7 @@ function DeviationsTableSkeleton() {
     <>
       {Array.from({ length: rowCount }).map((_, rowIndex) => (
         <TableRow key={rowIndex}>
-          {Array.from({ length: 8 }).map((__, cellIndex) => (
+          {Array.from({ length: 9 }).map((__, cellIndex) => (
             <TableCell key={cellIndex} className="border-r">
               <Skeleton className="h-4 w-full min-w-16" />
             </TableCell>
@@ -307,6 +309,9 @@ export default function ProductionOrderDeviationsPage() {
               <TableHead className="w-32 border-r px-3 font-bold text-gray-900">
                 Số lô
               </TableHead>
+              <TableHead className="w-36 border-r px-3 font-bold text-gray-900">
+                Chế độ hiển thị
+              </TableHead>
               <TableHead className="w-80 border-r px-3 font-bold text-gray-900">
                 Nội dung sai lệch
               </TableHead>
@@ -335,7 +340,7 @@ export default function ProductionOrderDeviationsPage() {
                 <Fragment key={group.key}>
                   <TableRow className="bg-gray-50 hover:bg-gray-50">
                     <TableCell
-                      colSpan={8}
+                      colSpan={9}
                       className="border-r px-3 font-semibold text-gray-900"
                     >
                       {group.label}
@@ -386,6 +391,9 @@ export default function ProductionOrderDeviationsPage() {
                         <TableCell className="border-r px-3">
                           {getLotLabel(deviation)}
                         </TableCell>
+                        <TableCell className="border-r px-3">
+                          <DeviationVisibility isPrivate={deviation.is_private} />
+                        </TableCell>
                         <TableCell className="max-w-80 whitespace-normal break-words border-r px-3">
                           {deviation.deviation_content}
                         </TableCell>
@@ -418,7 +426,7 @@ export default function ProductionOrderDeviationsPage() {
             ) : !error ? (
               <TableRow>
                 <TableCell
-                  colSpan={8}
+                  colSpan={9}
                   className="h-32 text-center text-sm text-gray-500"
                 >
                   {isSearching

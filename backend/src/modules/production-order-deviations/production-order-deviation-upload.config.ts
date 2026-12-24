@@ -22,7 +22,7 @@ export const ensureProductionOrderDeviationUploadDir = () => {
   mkdirSync(PRODUCTION_ORDER_DEVIATION_UPLOAD_DIR, { recursive: true });
 };
 
-const MAX_DEVIATION_IMAGE_SIZE_IN_BYTES = 5 * 1024 * 1024;
+const MAX_DEVIATION_IMAGE_SIZE_IN_BYTES = 20 * 1024 * 1024;
 const IMAGE_EXTENSIONS_BY_MIME_TYPE = new Map([
   ['image/jpeg', '.jpg'],
   ['image/png', '.png'],
@@ -70,7 +70,8 @@ export const productionOrderDeviationImageUploadOptions = {
     callback(null, true);
   },
   limits: {
-    fileSize: MAX_DEVIATION_IMAGE_SIZE_IN_BYTES,
+    // Busboy emits "limit" as soon as this size is reached.
+    fileSize: MAX_DEVIATION_IMAGE_SIZE_IN_BYTES + 1,
   },
 };
 

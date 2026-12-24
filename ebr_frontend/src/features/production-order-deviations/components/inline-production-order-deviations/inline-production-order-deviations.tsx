@@ -1,6 +1,7 @@
 "use client";
 
 import AuthenticatedImage from "@/components/authenticated-image/authenticated-image";
+import { DeviationVisibility } from "../deviation-visibility";
 import { Skeleton } from "@/components/ui/skeleton";
 import { API_ROUTES } from "@/lib/api-routes";
 
@@ -22,6 +23,7 @@ type DeviationImage =
 
 type ProductionOrderDeviation = {
   id?: number | string;
+  is_private?: boolean;
   deviation_content?: string | null;
   handling_plan?: string | null;
   created_at?: string | null;
@@ -205,6 +207,7 @@ export default function InlineProductionOrderDeviations({
                 </div>
                 <div className="flex min-w-28 flex-col items-end gap-2 text-right text-sm text-gray-700">
                   <p>{formatDateTime(deviation.created_at)}</p>
+                  <DeviationVisibility isPrivate={deviation.is_private} />
                   <p className="max-w-36 break-words">
                     {getUserLabel(deviation.reporter)}
                   </p>

@@ -3,7 +3,7 @@ import { Test } from '@nestjs/testing';
 import { PrismaClient } from '@prisma/client';
 import request from 'supertest';
 import { jwtAuthGuard } from '../guards/jwt-auth.guard';
-import { PermissionsGuard } from '../guards/permissions.guard';
+import { NetworkPolicyGuard } from '../guards/network-policy.guard';
 import { AuthenticationMiddleware } from '../middleware/authentication/authentication.middleware';
 import { PrismaService } from '../prisma.service';
 import { ProductionOrderDeviationsController } from '../modules/production-order-deviations/production-order-deviations.controller';
@@ -19,6 +19,7 @@ function matches(
 ): boolean {
   return Object.entries(where).every(([field, value]) => {
     if (value === undefined) return true;
+    if (field === 'OR') return value.some((part) => matches(row, part));
     if (field === 'AND')
       return (Array.isArray(value) ? value : [value]).every((part) =>
         matches(row, part),
@@ -34,6 +35,9 @@ function matches(
 describe('deviation visibility over HTTP', () => {
   let app: INestApplication;
   let roleLimit: number | null = 300;
+  let userId = 1;
+  let canReadPrivate = false;
+  let creatorOnly = false;
   const imageResolver = jest
     .spyOn(deviationUploads, 'resolveDeviationImageFile')
     .mockResolvedValue(null);
@@ -41,6 +45,8 @@ describe('deviation visibility over HTTP', () => {
   const deviations = [
     {
       id: 10,
+      is_private: false,
+      reporter_id: 2,
       production_order_id: 1,
       deleted_at: null,
       created_at: '2026-10-18',
@@ -48,6 +54,8 @@ describe('deviation visibility over HTTP', () => {
     },
     {
       id: 11,
+      is_private: false,
+      reporter_id: 2,
       production_order_id: 2,
       deleted_at: null,
       created_at: '2026-10-17',
@@ -118,11 +126,30 @@ describe('deviation visibility over HTTP', () => {
       .overrideGuard(jwtAuthGuard)
       .useValue({
         canActivate(context) {
-          context.switchToHttp().getRequest().user = { id: 1 };
+          context.switchToHttp().getRequest().user = {
+            id: userId,
+            userRoles: [
+              {
+                roles: {
+                  rolePermissions: [
+                    'create',
+                    'update',
+                    'delete',
+                    ...(creatorOnly ? [] : ['list', 'read']),
+                    ...(canReadPrivate ? ['read-private'] : []),
+                  ].map((name) => ({
+                    permissions: {
+                      name: 'production-order-deviations.' + name,
+                    },
+                  })),
+                },
+              },
+            ],
+          };
           return true;
         },
       })
-      .overrideGuard(PermissionsGuard)
+      .overrideGuard(NetworkPolicyGuard)
       .useValue({ canActivate: () => true })
       .compile();
     app = module.createNestApplication();
@@ -133,6 +160,10 @@ describe('deviation visibility over HTTP', () => {
   });
   beforeEach(() => {
     roleLimit = 300;
+    userId = 1;
+    canReadPrivate = false;
+    creatorOnly = false;
+    deviations[0].is_private = false;
     imageResolver.mockClear();
   });
   afterAll(async () => {
@@ -161,6 +192,68 @@ describe('deviation visibility over HTTP', () => {
       .expect(404);
     await request(app.getHttpServer())
       .get('/production-order-deviations/11')
+      .expect(200);
+  });
+
+  it('protects private records and images even for unlimited lot access', async () => {
+    roleLimit = null;
+    deviations[0].is_private = true;
+    const server = app.getHttpServer();
+    const base = '/production-order-deviations';
+    const result = await request(server).get(base).expect(200);
+    expect(result.body.map((row) => row.id)).toEqual([11]);
+    await request(server)
+      .get(base + '/10')
+      .expect(404);
+    await request(server)
+      .put(base + '/10')
+      .send({ is_private: false })
+      .expect(404);
+    await request(server)
+      .delete(base + '/10')
+      .expect(404);
+    await request(server)
+      .get(base + '/images/old.png')
+      .expect(404);
+    expect(imageResolver).not.toHaveBeenCalled();
+    userId = 2;
+    await request(server)
+      .get(base + '/10')
+      .expect(200);
+    await request(server)
+      .get(base + '/images/old.png')
+      .expect(404);
+    expect(imageResolver).toHaveBeenCalledTimes(1);
+    userId = 1;
+    canReadPrivate = true;
+    await request(server)
+      .get(base + '/10')
+      .expect(200);
+    roleLimit = 300;
+    await request(server)
+      .get(base + '/10')
+      .expect(404);
+  });
+
+  it('limits creators without list/read access to their own ordinary and private records', async () => {
+    roleLimit = null;
+    deviations[0].is_private = true;
+    creatorOnly = true;
+    const server = app.getHttpServer();
+    const base = '/production-order-deviations';
+    const result = await request(server)
+      .get(base + '?reporter_id=2')
+      .expect(200);
+    expect(result.body).toEqual([]);
+    await request(server)
+      .get(base + '/11')
+      .expect(404);
+    userId = 2;
+    await request(server)
+      .get(base + '/10')
+      .expect(200);
+    await request(server)
+      .get(base + '/11')
       .expect(200);
   });
 

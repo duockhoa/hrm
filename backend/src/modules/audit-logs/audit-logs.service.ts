@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from 'src/prisma.service';
+import { restrictedDeviationViewer } from '../../access/deviation-visibility';
 import { GetAuditLogsDto } from './dto/get-audit-logs.dto';
 import { GetAuditLogPageDto } from './dto/get-audit-log-page.dto';
 
@@ -46,6 +47,37 @@ export class AuditLogsService {
       }),
     };
 
+    // Historical UPDATE entries may contain only a changed field. Check the
+    // current deviation and image access before paginating the audit trail.
+    if (restrictedDeviationViewer() !== null) {
+      const deviations = await this.prisma.productionOrderDeviations.findMany({
+        select: { id: true, images: { select: { id: true } } },
+      });
+      where.AND = {
+        OR: [
+          {
+            entity_type: {
+              notIn: [
+                'production_order_deviations',
+                'production_order_deviation_images',
+              ],
+            },
+          },
+          {
+            entity_type: 'production_order_deviations',
+            entity_id: { in: deviations.map(({ id }) => BigInt(id)) },
+          },
+          {
+            entity_type: 'production_order_deviation_images',
+            entity_id: {
+              in: deviations.flatMap(({ images }) =>
+                images.map(({ id }) => BigInt(id)),
+              ),
+            },
+          },
+        ],
+      };
+    }
     return this.findMatching(where, page, limit);
   }
 

@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from 'src/prisma.service';
+import { restrictedDeviationViewer } from '../../access/deviation-visibility';
 import { recordPagination } from '../../common/utils/record-list-query';
 import { GetProductionOrderDeviationsDto } from './dto/get-production-order-deviations.dto';
 import { productionOrderDeviationListWhere } from './production-order-deviation-list-query';
@@ -105,7 +106,7 @@ export class ProductionOrderDeviationsService {
       : data;
   }
 
-  async findImageFile(filename: string, original = false) {
+  async findImageFile(filename: string, original = false, owner?: number) {
     const imagePaths = getDeviationImageLookupPaths(filename);
 
     if (imagePaths.length === 0) {
@@ -121,6 +122,7 @@ export class ProductionOrderDeviationsService {
           deleted_at: null,
           deviation: {
             is: {
+              reporter_id: owner,
               deleted_at: null,
             },
           },
@@ -137,11 +139,12 @@ export class ProductionOrderDeviationsService {
     return resolveDeviationImageFile(filename, original);
   }
 
-  async findById(id: number) {
+  async findById(id: number, owner?: number) {
     const deviation =
       await this.prismaService.productionOrderDeviations.findFirst({
         where: {
           id,
+          reporter_id: owner,
           deleted_at: null,
         },
         include: productionOrderDeviationInclude,
@@ -191,7 +194,8 @@ export class ProductionOrderDeviationsService {
       throw new NotFoundException('Production order deviation not found');
     }
 
-    await this.notificationService.notifyCreated(deviation);
+    if (!deviation.is_private)
+      await this.notificationService.notifyCreated(deviation);
 
     return this.withAuthenticatedImagePaths(deviation);
   }
@@ -207,9 +211,15 @@ export class ProductionOrderDeviationsService {
       );
     }
 
-    if (data.reporter_id !== undefined) {
-      await this.ensureUserExists(data.reporter_id as number, 'Reporter');
-    }
+    const viewer = restrictedDeviationViewer();
+    if (
+      data.is_private === true &&
+      viewer !== null &&
+      viewer !== existingDeviation.reporter_id
+    )
+      throw new BadRequestException(
+        'Bạn không thể đặt sai lệch của người khác thành riêng tư.',
+      );
 
     if (data.approver_id !== null && data.approver_id !== undefined) {
       await this.ensureUserExists(data.approver_id as number, 'Approver');
@@ -338,6 +348,12 @@ export class ProductionOrderDeviationsService {
     }
   }
 
+  private parsePrivacy(value: unknown) {
+    if (value === true || value === 'true') return true;
+    if (value === false || value === 'false') return false;
+    throw new BadRequestException('Chế độ hiển thị không hợp lệ.');
+  }
+
   private buildCreateData(dto: CreateProductionOrderDeviationDto): {
     data: Prisma.ProductionOrderDeviationsUncheckedCreateInput;
     imagePaths: string[];
@@ -349,6 +365,10 @@ export class ProductionOrderDeviationsService {
 
     return {
       data: {
+        is_private:
+          dto.is_private === undefined
+            ? false
+            : this.parsePrivacy(dto.is_private),
         production_order_id: this.normalizeRequiredInt(
           dto.production_order_id,
           'production_order_id',
@@ -505,12 +525,8 @@ export class ProductionOrderDeviationsService {
       );
     }
 
-    if (dto.reporter_id !== undefined) {
-      data.reporter_id = this.normalizeRequiredInt(
-        dto.reporter_id,
-        'reporter_id',
-      );
-    }
+    if (dto.is_private !== undefined)
+      data.is_private = this.parsePrivacy(dto.is_private);
 
     if (Object.keys(data).length === 0 && imagePaths === undefined) {
       throw new BadRequestException('No update data provided');

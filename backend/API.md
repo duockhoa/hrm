@@ -8525,9 +8525,12 @@ Tất cả API trong nhóm này cần `Auth: Bearer` và permission tương ứn
 | ------------------------------------ | ------------------------------------------------------------------------------------------- |
 | `production-order-deviations.list`   | `GET /production-order-deviations`                                                          |
 | `production-order-deviations.read`   | `GET /production-order-deviations/:id`, `GET /production-order-deviations/images/:filename` |
+| `production-order-deviations.read-private` | Xem thêm sai lệch riêng tư của người khác trong phạm vi lô được phép |
 | `production-order-deviations.create` | `POST /production-order-deviations`                                                         |
 | `production-order-deviations.update` | `PUT /production-order-deviations/:id`                                                      |
 | `production-order-deviations.delete` | `DELETE /production-order-deviations/:id`                                                   |
+
+Người có quyền tạo được xem phiếu và ảnh của chính mình ngay cả khi thiếu quyền danh sách hoặc chi tiết. Máy chủ lấy `reporter_id` từ tài khoản đăng nhập và giữ nguyên khi cập nhật. Trường `is_private` nhận `true` (Riêng tư) hoặc `false` (Thông thường, mặc định). Khi cập nhật, bỏ qua trường này để giữ chế độ hiện tại. Phiếu riêng tư không gửi email đến danh sách nhận chung.
 
 ### Lấy danh sách sai lệch
 
@@ -8553,7 +8556,7 @@ GET /production-order-deviations/:id
 POST /production-order-deviations
 ```
 
-Cách 1: JSON body với đường dẫn ảnh có sẵn:
+Cách 1: JSON không đính kèm ảnh
 
 ```json
 {
@@ -8570,8 +8573,7 @@ Cách 1: JSON body với đường dẫn ảnh có sẵn:
   "destroyed_quantity": 4.5,
   "destroyed_quantity_unit": "kg",
   "approver_id": 2,
-  "reporter_id": 7,
-  "deviation_images": ["/production-order-deviations/images/example.jpg"]
+  "is_private": true
 }
 ```
 
@@ -8591,7 +8593,7 @@ handled_quantity_unit=kg
 destroyed_quantity=4.5
 destroyed_quantity_unit=kg
 approver_id=2
-reporter_id=7
+is_private=false
 deviation_images=<file>
 deviation_images=<file>
 ```
@@ -8601,7 +8603,7 @@ Ghi chú upload:
 - Field upload hỗ trợ `deviation_images` hoặc `deviation_image`.
 - Tối đa 10 ảnh.
 - File hợp lệ: JPG, PNG, WEBP, GIF.
-- Dung lượng tối đa mỗi file: 5 MB.
+- Mỗi ảnh tối đa 20 MB. Tải tệp trực tiếp thay vì gửi đường dẫn ảnh.
 - `handling_plan`, `handling_result`, `cause`, `cause_classification`, `affected_quantity`, `affected_quantity_unit`, `handled_quantity`, `handled_quantity_unit`, `destroyed_quantity`, `destroyed_quantity_unit` không bắt buộc.
 - `affected_quantity`, `handled_quantity`, `destroyed_quantity` nhận số hoặc chuỗi số, hỗ trợ dấu phẩy thập phân, tối đa 3 chữ số sau dấu thập phân.
 

@@ -1,5 +1,9 @@
 import { Prisma } from '@prisma/client';
 import { getProductionOrderScope } from './production-order-scope';
+import {
+  deviationVisibility,
+  restrictedDeviationViewer,
+} from './deviation-visibility';
 import { verificationParticipantWhere } from './verification-participant-access';
 
 type QueryArgs = Record<string, any>;
@@ -88,10 +92,28 @@ function intersect(where: QueryArgs | undefined, scope: QueryArgs): QueryArgs {
   };
 }
 
+function modelFilter(model: string, ids: number[] | null) {
+  const scope = ids === null ? null : productionOrderModelWhere(model, ids);
+  if (
+    model !== 'ProductionOrderDeviations' &&
+    model !== 'ProductionOrderDeviationImages'
+  )
+    return scope;
+  const viewer = restrictedDeviationViewer();
+  if (viewer === null) return scope;
+  const visible = {
+    ...(ids !== null && { production_order_id: { in: ids } }),
+    ...deviationVisibility(viewer),
+  };
+  return model === 'ProductionOrderDeviations'
+    ? visible
+    : { deviation: { is: visible } };
+}
+
 function scopeProjection(
   model: string,
   args: QueryArgs,
-  ids: number[],
+  ids: number[] | null,
 ): QueryArgs {
   const result = { ...args };
   for (const key of ['include', 'select']) {
@@ -101,7 +123,7 @@ function scopeProjection(
       if (field.kind !== 'object' || !projection[field.name]) continue;
       const value = projection[field.name];
       let nested = value === true ? {} : value;
-      const filter = productionOrderModelWhere(field.type, ids);
+      const filter = modelFilter(field.type, ids);
       // Prisma accepts where on list and optional to-one relation selections.
       if (filter && (field.isList || !field.isRequired)) {
         nested = { ...nested, where: intersect(nested.where, filter) };
@@ -119,7 +141,7 @@ function scopeProjection(
           : { ...projection._count.select };
       for (const field of models.get(model)?.fields ?? []) {
         if (!counts[field.name] || !field.isList) continue;
-        const filter = productionOrderModelWhere(field.type, ids);
+        const filter = modelFilter(field.type, ids);
         if (filter)
           counts[field.name] = {
             where: intersect(counts[field.name]?.where, filter),
@@ -135,10 +157,10 @@ function scopeProjection(
 export function scopeProductionOrderQuery(
   model: string,
   args: QueryArgs,
-  ids: number[],
+  ids: number[] | null,
 ) {
   const scoped = scopeProjection(model, args, ids);
-  const filter = productionOrderModelWhere(model, ids);
+  const filter = modelFilter(model, ids);
   return filter ? { ...scoped, where: intersect(args.where, filter) } : scoped;
 }
 
@@ -181,7 +203,8 @@ export const productionOrderScopeExtension = Prisma.defineExtension((client) =>
             return query(args);
           }
           const scope = await getProductionOrderScope(client);
-          if (scope.orderIds === null) return query(args);
+          if (scope.orderIds === null && restrictedDeviationViewer() === null)
+            return query(args);
           return (query as (value: any) => any)(
             scopeProductionOrderQuery(model, queryArgs, scope.orderIds),
           );

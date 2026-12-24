@@ -1,4 +1,5 @@
 export class CreateProductionOrderDeviationDto {
+  is_private?: boolean | string;
   production_order_id!: number | string;
   deviation_content!: string;
   deviation_images?: string | string[] | null;

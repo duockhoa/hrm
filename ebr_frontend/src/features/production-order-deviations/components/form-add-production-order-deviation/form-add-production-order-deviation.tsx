@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { DeviationVisibilitySelect } from "../deviation-visibility";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Camera, ImageUp } from "lucide-react";
 import { useForm } from "react-hook-form";
@@ -39,6 +40,7 @@ const DEVIATION_IMAGE_ACCEPT = "image/jpeg,image/png,image/webp,image/gif";
 const NO_APPROVER_VALUE = "none";
 
 const formSchema = z.object({
+  is_private: z.boolean(),
   deviation_content: z
     .string()
     .trim()
@@ -96,6 +98,7 @@ export default function FormAddProductionOrderDeviation({
     resolver: zodResolver(formSchema),
     defaultValues: {
       deviation_content: "",
+      is_private: false,
       handling_plan: "",
       approver_id: NO_APPROVER_VALUE,
       deviation_images: [],
@@ -137,9 +140,9 @@ export default function FormAddProductionOrderDeviation({
         toast.error(`Ảnh "${file.name}" phải là JPG, PNG, WEBP hoặc GIF.`);
         return;
       }
-      if (!file.size || file.size > 5 * 1024 * 1024) {
+      if (!file.size || file.size > 20 * 1024 * 1024) {
         toast.error(
-          `Ảnh "${file.name}" phải có dữ liệu và không vượt quá 5 MB.`,
+          `Ảnh "${file.name}" phải có dữ liệu và không vượt quá 20 MB.`,
         );
         return;
       }
@@ -166,6 +169,7 @@ export default function FormAddProductionOrderDeviation({
       await productionOrderDeviationsService.createProductionOrderDeviation({
         production_order_id: productionOrderId,
         deviation_content: values.deviation_content,
+        is_private: values.is_private,
         handling_plan: values.handling_plan?.trim() || null,
         reporter_id: user.id,
         approver_id:
@@ -230,6 +234,18 @@ export default function FormAddProductionOrderDeviation({
                   </FormControl>
                   <FormMessage />
                 </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name="is_private"
+              render={({ field }) => (
+                <DeviationVisibilitySelect
+                  value={field.value}
+                  onChange={field.onChange}
+                  disabled={form.formState.isSubmitting}
+                />
               )}
             />
 
@@ -362,10 +378,6 @@ export default function FormAddProductionOrderDeviation({
                       </p>
                     </div>
                   ) : null}
-                  <p className="text-xs text-gray-500">
-                    JPG, PNG, WEBP hoặc GIF; tối đa 5 MB/ảnh và{" "}
-                    {MAX_DEVIATION_IMAGE_COUNT} ảnh mới mỗi lần lưu.
-                  </p>
                   {field.value.length > 0 && (
                     <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                       {field.value.map((file, index) => (
