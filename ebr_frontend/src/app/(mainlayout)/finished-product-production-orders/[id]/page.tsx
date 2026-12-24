@@ -427,7 +427,7 @@ export default function DetailLotPage() {
 
         <ResizablePanel
           defaultSize={isMobile ? 100 : isTablet ? 75 : 70}
-          className="min-h-0 min-w-0 overflow-auto p-2 md:p-4"
+          className="min-h-0 min-w-0 overflow-auto p-2 [scrollbar-gutter:stable] md:p-4"
           minSize={0}
         >
           {selectedMixingRecord ? (
