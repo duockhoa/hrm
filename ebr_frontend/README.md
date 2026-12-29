@@ -1,36 +1,56 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# EBR · Hồ sơ lô điện tử
 
-## Getting Started
+EBR hỗ trợ theo dõi lệnh sản xuất, ghi nhận kết quả cân và trộn, quản lý sai lệch và lập báo cáo lô. Khi cấp quyền trong HRM, chọn khóa ứng dụng `hsl`.
 
-First, run the development server:
+## Chạy cục bộ
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+Khởi động [backend](../backend/README.md) tại `http://localhost:3012`. Dùng Node.js 24 và npm. Trong thư mục `ebr_frontend/`, tạo hoặc cập nhật `.env.local` với các giá trị sau.
+
+```dotenv
+NEXT_PUBLIC_BACKEND_API_URL=http://localhost:3012
+NEXT_PUBLIC_ALL_APPLICATIONS_URL=http://localhost:3000
+NEXT_PUBLIC_COOKIE_DOMAIN=
+COOKIE_HTTP_ONLY=true
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+`NEXT_PUBLIC_ALL_APPLICATIONS_URL` trỏ tới trang chọn ứng dụng của HRM. Khi chạy trên localhost, để trống miền cookie và dùng cùng tên máy cho các giao diện.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```powershell
+npm install
+npm run dev
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Mở [EBR trên localhost](http://localhost:3002/login). Nếu đã chạy EBR bằng Docker, dừng dịch vụ `ebr_frontend` trước khi dùng cùng cổng.
 
-## Learn More
+## Tra cứu hồ sơ lô
 
-To learn more about Next.js, take a look at the following resources:
+| Nghiệp vụ | Đường dẫn |
+| --- | --- |
+| Lệnh sản xuất và hồ sơ chi tiết | `/product-orders`, `/product-orders/[id]` |
+| Lệnh sản xuất thành phẩm | `/finished-product-production-orders` |
+| Công việc đang chờ cân, trộn | `/pending-weighing-records`, `/pending-mixing-records` |
+| Sai lệch và kiểm tra ngày | `/production-order-deviations`, `/production-order-date-checks` |
+| Nguyên liệu, bán thành phẩm, thành phẩm | `/raw-materials`, `/semi-finished-products`, `/finished-products` |
+| Vận hành thiết bị và vệ sinh | `/equipment-operation-records`, `/cleaning-checklists` |
+| Theo dõi chênh áp và yêu cầu bảo trì | `/pressure-differentials`, `/maintenance-requests` |
+| Báo cáo | `/reports` |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Thay `[id]` bằng ID của bản ghi. Khi kiểm tra một lệnh, mở lệnh từ danh sách để giữ đúng ngữ cảnh. Đối chiếu các phần bắt buộc và tiêu chuẩn được lưu cho lệnh trước khi kết luận dữ liệu khác với danh mục hiện tại.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- [Phạm vi xem lệnh](../backend/docs/production-order-read-scope.md) giải thích trường hợp hai tài khoản thấy danh sách khác nhau.
+- [Các phần bắt buộc](../backend/docs/production-order-required-sections.md) và [tiêu chuẩn theo lệnh](../backend/docs/production-order-specification-snapshot.md) mô tả dữ liệu dùng để đối chiếu hồ sơ.
+- [Hồ sơ cân](../backend/docs/production-order-weighing-records.md) và [báo cáo PDF](../backend/docs/production-order-batch-report-pdf.md) mô tả cách backend xử lý dữ liệu.
 
-## Deploy on Vercel
+## Kiểm tra kết nối và tích hợp
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Với tài khoản thử nghiệm có quyền, mở cùng hồ sơ trên hai tab. Lưu một thay đổi trên dữ liệu thử rồi kiểm tra tab còn lại. Nếu dữ liệu chỉ cập nhật sau khi tải lại trang, kiểm tra kết nối Socket.IO và cấu hình chuyển tiếp WebSocket của reverse proxy.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+`/connection-history` hiển thị lịch sử kết nối EBR cho người có quyền `users.list`. EBR ghi nhận kết nối qua namespace `/ebr-presence`. Xem [cơ chế ghi nhận phiên](../backend/src/modules/app-connection-sessions/README.md).
+
+Khi thử chức năng bảo trì, đặt `NEXT_PUBLIC_QLTB_API_URL` trong `.env.local` để chọn API quản lý thiết bị. Nếu bỏ trống, [dịch vụ bảo trì](src/services/maintenance-requests.service.ts) dùng địa chỉ mặc định của đơn vị.
+
+## Phát triển và kiểm tra bản dựng
+
+- [src/app](src/app) chứa các trang theo Next.js App Router. Tên thư mục trong ngoặc tròn dùng để nhóm layout và không xuất hiện trong URL.
+- [src/services](src/services) chứa các hàm gọi API. [Axios client](src/lib/axios-client.ts) xử lý yêu cầu HTTP và [proxy](src/proxy.ts) kiểm tra phiên khi điều hướng.
+- Chạy `npm run lint` để kiểm tra mã và `npm run build` để tạo bản dựng. Nếu đổi `NEXT_PUBLIC_*`, khởi động lại tiến trình phát triển hoặc build lại bản triển khai. Xem [hướng dẫn Docker Compose](../README.md).

@@ -1,139 +1,92 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# Backend dùng chung cho HRM, EBR và WMS
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+API NestJS xử lý đăng nhập, phân quyền, hồ sơ lô sản xuất và nghiệp vụ kho. Prisma kết nối MySQL. Các gateway Socket.IO cập nhật trạng thái kết nối và đồng bộ dữ liệu cân, trộn giữa các màn hình.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+## Chạy trên máy phát triển
 
-## Description
+Dùng Node.js 24, npm và MySQL 8.4. Nếu dùng MySQL của dự án, chạy `docker compose up -d mysql` từ thư mục gốc. Các lệnh bên dưới chạy trong `backend/` bằng PowerShell.
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
-
-## Project setup
-
-```bash
-$ npm install
+```powershell
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-## Compile and run the project
+Mở `.env` và kiểm tra các giá trị sau trước khi chạy Prisma.
 
-```bash
-# development
-$ npm run start
+| Biến | Cách đặt |
+| --- | --- |
+| `DATABASE_URL` | Dạng `mysql://USER:PASSWORD@127.0.0.1:3306/hrm`. Dùng cổng `MYSQL_PORT` và thông tin MySQL trong `.env` ở gốc nếu chạy MySQL bằng Compose. Mã hóa các ký tự đặc biệt trong phần tên và mật khẩu của URL. |
+| `PORT`, `SWAGGER_PORT` | Đặt lần lượt `3012` và `50000` để khớp giao diện và tài liệu. Nếu bỏ `PORT`, API dùng `3000`, trùng cổng HRM. |
+| `JWT_SECRET` | Khóa ký riêng cho môi trường, dùng chung giữa các tiến trình backend phục vụ cùng hệ thống. |
+| `JWT_EXPIRES_IN`, `JWT_REFRESH_EXPIRES_IN` | Thời hạn access token và refresh token tính bằng giây. |
+| `MCP_OAUTH_ISSUER` | Khi chạy production, dùng origin HTTPS công khai của backend, không kèm đường dẫn. Khi phát triển có thể bỏ biến này để dùng localhost. |
+| `TRUSTED_PROXY_CIDRS` | Các dải IP của reverse proxy được phép chuyển tiếp IP người dùng. Xem [chính sách mạng](src/modules/network-policies/README.md). |
 
-# watch mode
-$ npm run start:dev
+Kiểm tra `DATABASE_URL` đang trỏ tới cơ sở dữ liệu phát triển. Lệnh `migrate deploy` sẽ áp dụng các migration còn thiếu vào cơ sở dữ liệu đó.
 
-# production mode
-$ npm run start:prod
+```powershell
+npm install
+npx prisma generate
+npx prisma migrate status
+npx prisma migrate deploy
+npm run start:dev
 ```
 
-## SAP B1 Service Layer
+Lần đầu chạy, `migrate status` có thể báo còn migration đang chờ. Nếu có migration thất bại hoặc lịch sử bị lệch, kiểm tra [thư mục migration](prisma/migrations) trước khi tiếp tục. Sau khi sửa [schema](prisma/schema.prisma), chạy lại `npx prisma generate` để cập nhật Prisma Client.
 
-Backend calls SAP B1 Service Layer directly through `SapB1ServiceLayerClient`.
-Configure these environment variables before enabling SAP sync/export features:
+Kiểm tra [API](http://localhost:3012/) và [Swagger UI](http://localhost:50000/api-docs). Xem [API.md](API.md) để tra cứu định dạng yêu cầu và phản hồi.
 
-```bash
-SAP_SERVICE_LAYER_URL=https://your-sap-host:50000/b1s/v2/
-SAP_COMPANY_DB=...
-SAP_USERNAME=...
-SAP_PASSWORD=...
-SAP_SESSION_TIMEOUT_MINUTES=25
-SAP_REQUEST_TIMEOUT_MS=30000
-SAP_B1_PAGE_SIZE=10000
-SAP_REJECT_UNAUTHORIZED=false
-```
+## Tài khoản và phiên đăng nhập
 
-`SAP_REJECT_UNAUTHORIZED=false` preserves the previous connector behavior for
-self-signed SAP certificates. Use `true` when the SAP certificate chain is
-trusted by the backend runtime.
-WMS personal SAP login and subsequent API calls use this same TLS setting.
+1. Tạo tài khoản qua `POST /users` bằng tài khoản có quyền `users.create`. Cấp ứng dụng và vai trò phù hợp với công việc.
+2. `POST /auth/login` cấp hai token. Dùng access token trong `Authorization: Bearer <accessToken>`. Khi cần gia hạn, gửi refresh token đến `POST /auth/refresh-token`.
+3. `POST /auth/logout` thu hồi phiên tương ứng. Đặt lại mật khẩu bằng OTP thành công sẽ kết thúc các phiên của tài khoản.
 
-## Image thumbnails
+Khi gặp HTTP `429`, đọc `Retry-After` để biết số giây cần chờ. Bộ đếm áp dụng theo tài khoản và IP trên từng tiến trình. Hai đường dẫn gửi OTP dùng chung hạn mức. Xác minh OTP và đặt lại mật khẩu cũng dùng chung hạn mức. Xem [giới hạn hiện hành](src/modules/auth/auth-rate.guard.ts).
 
-New local image uploads keep the original file and create a WebP thumbnail with
-a maximum width or height of 640 pixels. Image endpoints prefer the thumbnail
-and fall back to the original file when a thumbnail is unavailable.
+## Tìm mã nguồn theo công việc
 
-Generate missing thumbnails for images already stored under `uploads/`:
+| Công việc | Điểm bắt đầu |
+| --- | --- |
+| Xác thực và quản lý người dùng | [auth](src/modules/auth), [users](src/modules/users), [guards](src/guards) |
+| Kiểm tra dữ liệu mà người dùng được xem | [Phạm vi truy cập](src/access), [quy tắc đọc lệnh sản xuất](docs/production-order-read-scope.md) |
+| Theo dõi kết nối và thao tác | [Lịch sử kết nối](src/modules/app-connection-sessions/README.md), [audit](src/audit) |
+| Hồ sơ lô | [Các phần bắt buộc](docs/production-order-required-sections.md), [bản chụp tiêu chuẩn](docs/production-order-specification-snapshot.md), [xuất PDF](docs/production-order-batch-report-pdf.md) |
+| Kho | [Dòng phiếu nhập](docs/warehouse-receipt-items.md), [tệp đính kèm](docs/warehouse-receipt-attachments.md), [yêu cầu lấy mẫu](docs/warehouse-receipt-item-sampling-requests.md) |
+| Tích hợp MCP | [Danh sách công cụ và cấu hình](src/modules/mcp/README.md), [OAuth và PKCE](src/modules/mcp-oauth/README.md) |
 
-```bash
+## Tích hợp theo nghiệp vụ
+
+### SAP Business One
+
+`SapB1ServiceLayerClient` gọi trực tiếp Service Layer. Đặt `SAP_SERVICE_LAYER_URL` theo dạng `https://sap.example.com:50000/b1s/v2/`, sau đó cấu hình `SAP_COMPANY_DB`, `SAP_USERNAME` và `SAP_PASSWORD`.
+
+Các giá trị tham khảo trong cấu hình kết nối gồm `SAP_SESSION_TIMEOUT_MINUTES=25`, `SAP_REQUEST_TIMEOUT_MS=30000` và `SAP_B1_PAGE_SIZE=10000`. Kiểm tra `SAP_B1_LOT_LIST_SYNC_CRON` trước khi chạy đồng bộ. `SAP_REJECT_UNAUTHORIZED=true` yêu cầu chuỗi chứng chỉ hợp lệ. Giá trị `false` tắt xác minh chứng chỉ, kể cả khi người dùng WMS đăng nhập SAP cá nhân.
+
+### Email và OTP
+
+Kiểm tra `APPS_SCRIPT_EMAIL_API_URL`, `APPS_SCRIPT_EMAIL_TIMEOUT_MS` và `EMAIL_SENDER_NAME` khi thư không đến. `PASSWORD_RESET_OTP_EXPIRES_IN_MINUTES` quy định thời hạn mã theo phút. Xem thêm [cấu hình người nhận email](docs/email-recipient-settings.md).
+
+### Tệp tải lên và ảnh thu nhỏ
+
+`UPLOAD_STORAGE_DRIVER=local` lưu tệp trong `uploads/`. Ảnh mới giữ bản gốc và có bản WebP với cạnh dài tối đa 640 px. API ưu tiên bản thu nhỏ và dùng bản gốc nếu bản thu nhỏ chưa sẵn sàng.
+
+```powershell
+npm run thumbnails:generate -- --dry-run
 npm run thumbnails:generate
 ```
 
-Use `--dry-run` to preview the files or `--force` to regenerate existing
-thumbnails:
+Lệnh đầu liệt kê công việc dự kiến, lệnh sau tạo ảnh còn thiếu. Thêm `-- --force` để tạo lại các ảnh đã có. Xem [xử lý ảnh nền](docs/background-image-thumbnails.md) và [kế hoạch chuyển sang R2](docs/cloudflare-r2-uploads-migration-plan.md).
 
-```bash
-npm run thumbnails:generate -- --dry-run
-npm run thumbnails:generate -- --force
-```
+## Kiểm thử và build
 
-## Run tests
+| Lệnh | Mục đích |
+| --- | --- |
+| `npm test -- --runInBand modules/auth/` | Kiểm tra đăng nhập, JWT và đặt lại mật khẩu |
+| `npm test` | Chạy bộ kiểm thử Jest trong `src/` |
+| `npm run test:e2e` | Chạy theo cấu hình `test/jest-e2e.json` |
+| `npm run test:cov` | Tạo báo cáo độ bao phủ |
+| `npm run lint` | Chạy ESLint có `--fix`, có thể chỉnh sửa tệp |
+| `npm run build` | Biên dịch NestJS vào `dist/` |
+| `npm run start:prod` | Chạy bản đã biên dịch |
 
-```bash
-# unit tests
-$ npm run test
-
-# e2e tests
-$ npm run test:e2e
-
-# test coverage
-$ npm run test:cov
-```
-
-## Deployment
-
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
-
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
-
-```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
-```
-
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
-
-## Resources
-
-Check out a few resources that may come in handy when working with NestJS:
-
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
-
-## Support
-
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
-
-## Stay in touch
-
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
-
-## License
-
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+Để chạy bằng container, xem [hướng dẫn ở thư mục gốc](../README.md).
