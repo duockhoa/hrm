@@ -35,8 +35,8 @@ export default function HeaderApps({
 
   if (variant === "hero") {
     return (
-      <header className="relative z-20 px-4 pt-4 md:px-8 md:pt-6">
-        <div className="flex flex-col gap-4 rounded-[28px] border border-white/10 bg-[linear-gradient(180deg,rgba(5,19,44,0.56)_0%,rgba(5,19,44,0.2)_100%)] px-4 py-4 text-white shadow-[0_24px_80px_rgba(0,0,0,0.2)] backdrop-blur-md md:flex-row md:items-center md:justify-between md:px-6">
+      <header className="relative z-20 px-3 pt-[2dvh] md:px-8">
+        <div className="flex flex-col gap-2 rounded-[28px] border border-white/10 bg-[linear-gradient(180deg,rgba(5,19,44,0.56)_0%,rgba(5,19,44,0.2)_100%)] px-4 py-[1.5dvh] text-white shadow-[0_24px_80px_rgba(0,0,0,0.2)] backdrop-blur-md sm:flex-row sm:items-center sm:justify-between md:px-6">
           <div className="flex items-center justify-between gap-3 md:min-w-0">
             <Link href="/" className="flex min-w-0 items-center gap-3">
               <Image
@@ -46,7 +46,7 @@ export default function HeaderApps({
                 height={48}
                 className="h-auto w-[110px] md:w-[124px]"
               />
-              <div className="hidden min-[900px]:block">
+              <div className="hidden min-[1024px]:block">
                 <p className="text-sm text-white/65">DK Pharma</p>
                 <h1 className="text-xl font-semibold tracking-tight">
                   DK Quản Lý Tập Trung
@@ -54,13 +54,13 @@ export default function HeaderApps({
               </div>
             </Link>
 
-            <div className="md:hidden">
+            <div className="sm:hidden">
               <UserCard user={user} variant="hero" />
             </div>
           </div>
 
-          <div className="flex flex-col gap-3 md:flex-row md:items-center">
-            <div className="relative w-full md:w-[320px] lg:w-[360px]">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <div className="relative w-full sm:w-[28vw] sm:max-w-[360px]">
               <Input
                 type="text"
                 placeholder="Tìm kiếm ứng dụng"
@@ -71,7 +71,7 @@ export default function HeaderApps({
               <SearchIcon className="pointer-events-none absolute right-4 top-1/2 size-4 -translate-y-1/2 text-white/60" />
             </div>
 
-            <div className="hidden md:block">
+            <div className="hidden sm:block">
               <UserCard user={user} variant="hero" />
             </div>
           </div>

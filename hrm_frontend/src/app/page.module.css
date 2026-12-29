@@ -1,0 +1,27 @@
+.apps {
+  --tile: min(5rem, 18vw, 8.5dvh);
+  row-gap: min(2rem, 3dvh);
+}
+
+@media (width < 768px), (height < 600px) {
+  .dashboard {
+    display: none;
+  }
+}
+
+@media (height < 500px) {
+  .apps {
+    --tile: clamp(2rem, 10dvh, 3rem);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .launcher header > div {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .launcher header input {
+    height: 2rem;
+  }
+}

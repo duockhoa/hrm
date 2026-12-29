@@ -30,7 +30,7 @@ export default function ItemApp({
     <>
       <div
         className={cn(
-          "relative flex h-20 w-20 items-center justify-center rounded-[22px] border border-white/10 shadow-[0_12px_24px_rgba(0,0,0,0.28)]",
+          "relative flex size-[var(--tile)] items-center justify-center rounded-[28%] border border-white/10 shadow-[0_12px_24px_rgba(0,0,0,0.28)]",
           "transition duration-200 motion-reduce:transition-none",
           disabled
             ? "bg-gradient-to-b from-gray-500 to-gray-700 grayscale"
@@ -43,7 +43,7 @@ export default function ItemApp({
         )}
       >
         <span aria-hidden="true" className="contents">
-          {icon ?? <Clock3 className="size-10 text-white" strokeWidth={2.4} />}
+          {icon ?? <Clock3 className="size-1/2 text-white" strokeWidth={2.4} />}
         </span>
         {disabled ? (
           // Không chỉ dựa vào màu xám: thêm biểu tượng khóa để nhận biết trạng thái.
@@ -58,7 +58,7 @@ export default function ItemApp({
 
       <span
         className={cn(
-          "text-sm font-semibold leading-tight tracking-[0.01em] drop-shadow-[0_2px_8px_rgba(0,0,0,0.35)] md:text-[15px]",
+          "max-w-full text-[clamp(0.75rem,1.8dvh,0.9375rem)] [overflow-wrap:anywhere] font-semibold leading-tight tracking-[0.01em] drop-shadow-[0_2px_8px_rgba(0,0,0,0.35)]",
           disabled ? "text-gray-300" : "text-white",
         )}
       >
@@ -68,7 +68,7 @@ export default function ItemApp({
   );
 
   const wrapperClassName = cn(
-    "group flex w-[132px] flex-col items-center gap-3 rounded-2xl p-1 text-center",
+    "group flex w-full flex-col items-center gap-[1dvh] rounded-2xl text-center",
     disabled && "cursor-not-allowed opacity-80",
     className,
   );
