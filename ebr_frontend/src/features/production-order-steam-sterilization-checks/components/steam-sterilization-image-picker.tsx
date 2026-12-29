@@ -94,9 +94,6 @@ export default function SteamSterilizationImagePicker({
           <p className="font-medium text-gray-700">Đã chọn 1 ảnh mới</p>
         </div>
       )}
-      <p className="text-xs text-gray-500">
-        JPG, PNG, WEBP hoặc GIF; tối đa 20 MB/ảnh, một ảnh cho mỗi vị trí.
-      </p>
       {(file || savedPath) && (
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {file ? (
