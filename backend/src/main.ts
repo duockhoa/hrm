@@ -44,6 +44,7 @@ const corsOptions: CorsOptionsDelegate<Request> = (request, callback) => {
       : {}),
     exposedHeaders: [
       'Content-Disposition',
+      'Retry-After',
       'WWW-Authenticate',
       'MCP-Protocol-Version',
       'X-Total-Count',

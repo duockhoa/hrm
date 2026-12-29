@@ -16,6 +16,7 @@ import { setCookie } from "@/services/setcookie";
 import { useTokens } from "@/store/token.store";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { authLimitMessage } from "@/lib/auth-limit-message";
 import { useState } from "react";
 import { Spinner } from "@/components/ui/spinner";
 import { Eye, EyeClosed } from "lucide-react";
@@ -58,7 +59,10 @@ export default function LoginForm() {
       setIsLoading(false);
       toast.success("Đăng nhập thành công!");
     } catch (error) {
-      toast.error("Đăng nhập thất bại. Vui lòng kiểm tra lại thông tin.");
+      toast.error(
+        authLimitMessage(error, "login") ??
+          "Đăng nhập thất bại. Vui lòng kiểm tra lại thông tin.",
+      );
       setIsLoading(false);
       console.error("Login failed:", error);
     }

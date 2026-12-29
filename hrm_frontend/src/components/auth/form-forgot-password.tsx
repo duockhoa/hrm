@@ -15,6 +15,7 @@ import {
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
+import { authLimitMessage } from "@/lib/auth-limit-message";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Button } from "@/components/ui/button";
@@ -112,7 +113,7 @@ export default function FormForgotPassword() {
       toast.success("OTP đã được gửi tới email của bạn.");
     } catch (error) {
       toast.error(
-        getErrorMessage(error, "Không thể gửi OTP. Vui lòng thử lại."),
+        getErrorMessage(error, "send", "Không thể gửi OTP. Vui lòng thử lại."),
       );
     } finally {
       setIsLoading(false);
@@ -127,7 +128,9 @@ export default function FormForgotPassword() {
       setStep("reset");
       toast.success("OTP hợp lệ. Vui lòng đặt mật khẩu mới.");
     } catch (error) {
-      toast.error(getErrorMessage(error, "OTP không hợp lệ hoặc đã hết hạn."));
+      toast.error(
+        getErrorMessage(error, "verify", "OTP không hợp lệ hoặc đã hết hạn."),
+      );
     } finally {
       setIsLoading(false);
     }
@@ -143,6 +146,7 @@ export default function FormForgotPassword() {
       toast.error(
         getErrorMessage(
           error,
+          "verify",
           "Không thể đặt lại mật khẩu. Vui lòng yêu cầu OTP mới.",
         ),
       );
@@ -166,7 +170,7 @@ export default function FormForgotPassword() {
       setStep("otp");
       toast.success("OTP mới đã được gửi tới email của bạn.");
     } catch (error) {
-      toast.error(getErrorMessage(error, "Không thể gửi lại OTP."));
+      toast.error(getErrorMessage(error, "send", "Không thể gửi lại OTP."));
     } finally {
       setIsResending(false);
     }
@@ -453,7 +457,14 @@ function StepIndicator({ step }: { step: ResetStep }) {
   );
 }
 
-function getErrorMessage(error: unknown, fallback: string) {
+function getErrorMessage(
+  error: unknown,
+  action: "send" | "verify",
+  fallback: string,
+) {
+  const limitMessage = authLimitMessage(error, action);
+  if (limitMessage) return limitMessage;
+
   if (axios.isAxiosError<{ message?: string | string[] }>(error)) {
     const message = error.response?.data?.message;
 
