@@ -1,4 +1,5 @@
 export enum EventNames {
+  PASSWORD_RESET = 'user.password-reset',
   USER_CREATED = 'user.created',
   USER_UPDATED = 'user.updated',
   USER_DELETED = 'user.deleted',

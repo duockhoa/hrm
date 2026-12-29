@@ -1,3 +1,4 @@
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Test, TestingModule } from '@nestjs/testing';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
@@ -32,6 +33,7 @@ describe('AuthService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AuthService,
+        EventEmitter2,
         {
           provide: JwtService,
           useValue: { sign: jest.fn(), verify: jest.fn() },
@@ -86,6 +88,7 @@ describe('AuthService', () => {
     );
     expect(jwtService.sign).toHaveBeenNthCalledWith(2, {
       token_use: 'access',
+      sid: 10,
       username: 'user@example.com',
       sub: 1,
     });
@@ -119,7 +122,7 @@ describe('AuthService', () => {
 
   it('refreshes an access token without roles or permissions', async () => {
     const jwtService = (service as any).jwtService as JwtService;
-    prisma.tokens.findUnique.mockResolvedValue({ user_id: 1 });
+    prisma.tokens.findUnique.mockResolvedValue({ id: 10, user_id: 1 });
     prisma.users.findUnique.mockResolvedValue({
       id: 1,
       username: 'user@example.com',
@@ -142,6 +145,7 @@ describe('AuthService', () => {
 
     expect(jwtService.sign).toHaveBeenCalledWith({
       token_use: 'access',
+      sid: 10,
       username: 'user@example.com',
       sub: 1,
     });
@@ -281,6 +285,11 @@ describe('AuthService', () => {
     expect(prisma.users.update).toHaveBeenCalledWith({
       where: { id: 1 },
       data: { password: expect.any(String) },
+    });
+    expect(prisma.tokens.deleteMany).toHaveBeenCalledWith({ where: { user_id: 1 } });
+    expect(prisma.userLoginSessions.updateMany).toHaveBeenCalledWith({
+      where: { user_id: 1, logout_at: null },
+      data: expect.objectContaining({ logout_reason: 'password_reset', logout_at: expect.any(Date) }),
     });
     const updateArg = prisma.users.update.mock.calls[0][0];
     await expect(

@@ -47,7 +47,7 @@ describe.each([
       });
     });
   const connect = (
-    token = jwt.sign({ sub: 1, token_use: 'access' }, { expiresIn: 60 }),
+    token = jwt.sign({ sub: 1, token_use: 'access', sid: 11 }, { expiresIn: 60 }),
     clientSessionId = randomUUID(),
   ) => {
     const socket = io(`${url}/${prefix}-presence`, {
@@ -100,6 +100,16 @@ describe.each([
     else process.env.JWT_SECRET = previousSecret;
   });
 
+  it('disconnects existing sockets on password reset', async () => {
+    const socket = connect();
+    const ready = event(socket, prefix + '-session:ready');
+    socket.connect();
+    await ready;
+    const disconnected = event(socket, 'disconnect');
+    app.get(EventEmitter2).emit(EventNames.PASSWORD_RESET, 1);
+    expect(await disconnected).toBe('io server disconnect');
+  });
+
   it('records an authenticated connection and its disconnect on the server', async () => {
     const socket = connect();
     const ready = event(socket, `${prefix}-session:ready`);
@@ -137,7 +147,7 @@ describe.each([
       const recipient = connect();
       const secondTab = connect();
       const otherUser = connect(
-        jwt.sign({ sub: 2, token_use: 'access' }, { expiresIn: 60 }),
+        jwt.sign({ sub: 2, token_use: 'access', sid: 11 }, { expiresIn: 60 }),
       );
       otherUser.auth = { ...otherUser.auth, userId: 1 };
       await Promise.all(
@@ -167,7 +177,7 @@ describe.each([
     ['forged', () => 'invalid', 'AUTH_INVALID'],
     [
       'expired',
-      () => jwt.sign({ sub: 1, token_use: 'access' }, { expiresIn: -1 }),
+      () => jwt.sign({ sub: 1, token_use: 'access', sid: 11 }, { expiresIn: -1 }),
       'AUTH_EXPIRED',
     ],
     [
@@ -250,7 +260,7 @@ describe.each([
 
   it('requests credential renewal when the access token expires', async () => {
     const socket = connect(
-      jwt.sign({ sub: 1, token_use: 'access' }, { expiresIn: 1 }),
+      jwt.sign({ sub: 1, token_use: 'access', sid: 11 }, { expiresIn: 1 }),
     );
     const ready = event(socket, `${prefix}-session:ready`);
     const expired = event(socket, 'auth:expired');

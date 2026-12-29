@@ -1,3 +1,6 @@
+import { OnEvent } from '@nestjs/event-emitter';
+import { EventNames } from 'src/event.interface';
+import { sessionId } from '../auth/jwt-payload';
 import { NetworkPoliciesService } from '../network-policies/network-policies.service';
 import { getClientIp } from '../network-policies/client-ip';
 import { Logger } from '@nestjs/common';
@@ -33,6 +36,13 @@ export class ProductionOrderWeighingRecordsGateway
     private readonly prisma: PrismaService,
     private readonly networkPolicies: NetworkPoliciesService,
   ) {}
+
+  @OnEvent(EventNames.PASSWORD_RESET)
+  disconnectUser(userId: number) {
+    for (const socket of this.server.sockets.values()) {
+      if (socket.data.userId === userId) socket.disconnect();
+    }
+  }
 
   afterInit(server: Namespace) {
     server.use((socket, next) => {
@@ -83,7 +93,9 @@ export class ProductionOrderWeighingRecordsGateway
       throw socketError('AUTH_INVALID');
     if (!Number.isSafeInteger(id) || id <= 0)
       throw socketError('RECORD_NOT_FOUND');
-    const user = await this.users.findById(userId);
+    const sid = sessionId(payload);
+    if (sid === null) throw socketError('AUTH_REFRESH_REQUIRED');
+    const user = await this.users.findById(userId, sid);
     if (!user) throw socketError('AUTH_INVALID');
     try {
       await this.networkPolicies.assertAllowed(user.network_policy_code, getClientIp(socket.request));
@@ -106,6 +118,7 @@ export class ProductionOrderWeighingRecordsGateway
         }),
     );
     if (!record) throw socketError('RECORD_NOT_FOUND');
+    socket.data.userId = userId;
     socket.data.recordId = id;
     socket.data.expiresAt = payload.exp * 1000;
   }

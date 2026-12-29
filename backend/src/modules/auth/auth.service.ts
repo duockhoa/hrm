@@ -1,3 +1,5 @@
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { EventNames } from 'src/event.interface';
 import { Injectable } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from 'src/prisma.service';
@@ -18,6 +20,7 @@ export class AuthService {
     private readonly jwtService: JwtService,
     private readonly prisma: PrismaService,
     private readonly emailService: EmailService,
+    private readonly events: EventEmitter2,
   ) {}
   async login(user: any, metadata: LoginMetadata = {}) {
     const payload = {
@@ -27,7 +30,7 @@ export class AuthService {
     const refreshToken = this.jwtService.sign({ ...payload, token_use: 'refresh' }, {
       expiresIn: Number(process.env.JWT_REFRESH_EXPIRES_IN) || 2592000,
     });
-    await this.prisma.$transaction(async (tx) => {
+    const sid = await this.prisma.$transaction(async (tx) => {
       const storedToken = await tx.tokens.create({
         data: {
           user_id: user.id,
@@ -45,8 +48,9 @@ export class AuthService {
           last_activity_at: new Date(),
         },
       });
+      return storedToken.id;
     });
-    const accessToken = this.jwtService.sign({ ...payload, token_use: 'access' });
+    const accessToken = this.jwtService.sign({ ...payload, sid, token_use: 'access' });
     return {
       accessToken,
       refreshToken,
@@ -80,6 +84,7 @@ export class AuthService {
     const newAccessToken = this.jwtService.sign({
       username: user.username,
       sub: user.id,
+      sid: storedToken.id,
       token_use: 'access',
     });
     return {
@@ -277,7 +282,7 @@ export class AuthService {
     const hashedPassword = await bcrypt.hash(newPassword, 10);
     const usedAt = new Date();
 
-    return this.prisma.$transaction(async (tx) => {
+    const changed = await this.prisma.$transaction(async (tx) => {
       const updatedOtp = await tx.passwordResetOTPs.updateMany({
         where: {
           id: validation.otpRecord.id,
@@ -296,6 +301,17 @@ export class AuthService {
         data: { password: hashedPassword },
       });
 
+      const user_id = validation.user.id;
+      await tx.userLoginSessions.updateMany({
+        where: { user_id, logout_at: null },
+        data: {
+          logout_at: usedAt,
+          last_activity_at: usedAt,
+          logout_reason: 'password_reset',
+        },
+      });
+      await tx.tokens.deleteMany({ where: { user_id } });
+
       await tx.passwordResetOTPs.updateMany({
         where: {
           user_id: validation.user.id,
@@ -307,6 +323,8 @@ export class AuthService {
 
       return true;
     });
+    if (changed) this.events.emit(EventNames.PASSWORD_RESET, validation.user.id);
+    return changed;
   }
 
   private async getValidResetPasswordOTP(email: string, otp: string) {

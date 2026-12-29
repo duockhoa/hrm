@@ -1,3 +1,4 @@
+import { AuthRateGuard, LimitAuth } from './auth-rate.guard';
 import {
   Body,
   Controller,
@@ -9,7 +10,6 @@ import {
 } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import { getClientIp } from '../network-policies/client-ip';
-import { UsersService } from '../users/users.service';
 import { UseGuards } from '@nestjs/common';
 import { LocalAuthGuard } from 'src/guards/local-auth.guard';
 import { RequestPasswordResetDto } from './dto/request-password-reset.dto';
@@ -24,8 +24,6 @@ import {
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
-import { CreateUserDto } from '../users/dto/create-user.dto';
-import { UserResponseDto } from '../users/dto/user-response.dto';
 import {
   AccessTokenResponseDto,
   LoginDto,
@@ -35,6 +33,7 @@ import {
 } from './dto/swagger-auth.dto';
 
 @Controller('auth')
+@UseGuards(AuthRateGuard)
 @ApiTags('Authentication')
 @UsePipes(
   new ValidationPipe({
@@ -43,28 +42,7 @@ import {
   }),
 )
 export class AuthController {
-  constructor(
-    private readonly authService: AuthService,
-    private readonly usersService: UsersService,
-  ) {}
-
-  @Post('register')
-  @ApiOperation({ summary: 'Đăng ký tài khoản mới' })
-  @ApiBody({ type: CreateUserDto })
-  @ApiCreatedResponse({ type: UserResponseDto })
-  @ApiBadRequestResponse({
-    description: 'Tên đăng nhập đã tồn tại hoặc dữ liệu không hợp lệ',
-  })
-  async register(@Body() userData: any) {
-    // Implement registration logic here
-    const { username } = userData;
-    const existingUser = await this.usersService.findByUsername(username);
-    if (existingUser) {
-      throw new HttpException('User already exists', 400);
-    }
-    const newUser = await this.usersService.createUser(userData);
-    return newUser;
-  }
+  constructor(private readonly authService: AuthService) {}
 
   @Post('refresh-token')
   @ApiOperation({
@@ -106,6 +84,7 @@ export class AuthController {
     return { message: 'Logged out successfully' };
   }
 
+  @LimitAuth('send')
   @Post('request-password-reset')
   @ApiOperation({ summary: 'Yêu cầu gửi OTP đặt lại mật khẩu' })
   @ApiCreatedResponse({ type: MessageResponseDto })
@@ -120,6 +99,7 @@ export class AuthController {
     return { message: 'Password reset OTP sent' };
   }
 
+  @LimitAuth('send')
   @Post('get-reset-password-otp')
   @ApiOperation({
     summary: 'Gửi OTP đặt lại mật khẩu (endpoint tương thích cũ)',
@@ -136,6 +116,7 @@ export class AuthController {
     return { message: 'Password reset OTP sent' };
   }
 
+  @LimitAuth('verify')
   @Post('verify-reset-password-otp')
   @ApiOperation({ summary: 'Xác thực OTP đặt lại mật khẩu' })
   @ApiCreatedResponse({ type: MessageResponseDto })
@@ -149,6 +130,7 @@ export class AuthController {
     return { message: 'OTP is valid' };
   }
 
+  @LimitAuth('verify')
   @Post('reset-password')
   @ApiOperation({ summary: 'Đặt lại mật khẩu bằng OTP hợp lệ' })
   @ApiCreatedResponse({ type: MessageResponseDto })
@@ -166,6 +148,7 @@ export class AuthController {
     return { message: 'Password reset successfully' };
   }
 
+  @LimitAuth('login')
   @UseGuards(LocalAuthGuard)
   @Post('login')
   @ApiOperation({ summary: 'Đăng nhập' })

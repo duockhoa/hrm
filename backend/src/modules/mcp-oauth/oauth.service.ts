@@ -1,3 +1,4 @@
+import { sessionId } from '../auth/jwt-payload';
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import OAuth2Server from '@node-oauth/oauth2-server';
@@ -469,9 +470,9 @@ export class OAuthService {
     };
   }
 
-  async identity(id: number): Promise<McpIdentity | null> {
+  async identity(id: number, sid?: number): Promise<McpIdentity | null> {
     const user = await this.prisma.users.findUnique({
-      where: { id },
+      where: { id, ...(sid !== undefined && { tokens: { some: { id: sid } } }) },
       include: permissionInclude,
     });
     if (!user || user.status !== 'active' || user.deleted_at) return null;
@@ -503,7 +504,9 @@ export class OAuthService {
         !Number.isInteger(Number(payload.sub))
       )
         throw new Error('Invalid access token');
-      const user = await this.identity(Number(payload.sub));
+      const sid = sessionId(payload);
+      if (sid === null) throw new Error('Missing session');
+      const user = await this.identity(Number(payload.sub), sid);
       if (user) return user;
     } catch {
       /* Return the same response for all invalid credentials. */

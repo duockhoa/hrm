@@ -252,26 +252,24 @@ Response:
 }
 ```
 
-### Đăng ký user
+### Account creation and session policy
 
-```http
-POST /auth/register
-```
+Public registration is disabled. Use POST /users with the users.create permission.
+Access JWTs require token_use=access and sid matching a token row owned by the
+user. Refresh legacy access JWTs through POST /auth/refresh-token. A successful
+OTP password reset revokes the user's login sessions and refresh tokens together.
 
-Auth: Public
+Limits per backend process (all attempts count, HTTP 429 with Retry-After):
 
-Body:
+| Operation | Per account | Per IP | Window |
+| --- | --- | --- | --- |
+| Login | 10 | 60 | 5 min |
+| Send OTP (both routes combined) | 3 | 30 | 15 min |
+| Verify OTP and reset password combined | 5 | 30 | 5 min |
 
-```json
-{
-  "username": "newuser",
-  "password": "password",
-  "name": "Nguyen Van A",
-  "email": "a@example.com",
-  "department": "QA",
-  "position": "Staff"
-}
-```
+Configure TRUSTED_PROXY_CIDRS for trusted reverse proxies. For multiple
+replicas enforce shared limits at the edge and propagate socket disconnects
+between replicas. The in-memory counters reset when the process restarts.
 
 ### Refresh access token
 

@@ -19,7 +19,7 @@ describe('Weighing record REST + socket integration', () => {
   const originalSecret = process.env.JWT_SECRET;
   const jwt = new JwtService({ secret: 'weighing-record-test-secret' });
   const token = (sub = 1, token_use = 'access', expiresIn = 60) =>
-    jwt.sign({ sub, token_use }, { expiresIn });
+    jwt.sign({ sub, token_use, sid: 11 }, { expiresIn });
   const users = {
     findById: jest.fn(async (id: number) =>
       id === 99

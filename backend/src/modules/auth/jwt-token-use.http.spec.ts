@@ -1,3 +1,5 @@
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { LocalAuthGuard } from 'src/guards/local-auth.guard';
 import {
   Controller,
   Get,
@@ -39,8 +41,29 @@ describe('JWT access and refresh separation over HTTP', () => {
     jwt.sign({
       sub: 1,
       username: 'old-username',
+      sid: 11,
       ...(tokenUse ? { token_use: tokenUse } : {}),
     });
+
+  it('limits login before password authentication', async () => {
+    for (let i = 0; i < 11; i++) {
+      await request(app.getHttpServer()).post('/auth/login')
+        .send({username: i % 2 ? 'Operator' : 'operator', password: 'test'})
+        .expect(i < 10 ? 403 : 429);
+    }
+  });
+
+  it.each([
+    ['request-password-reset', 'get-reset-password-otp', 3],
+    ['verify-reset-password-otp', 'reset-password', 5],
+  ] as const)('shares the %s budget with %s', async (first, second, limit) => {
+    for (let i = 0; i < limit; i++) {
+      await request(app.getHttpServer()).post('/auth/' + first)
+        .send({email: 'bad-address'}).expect(400);
+    }
+    await request(app.getHttpServer()).post('/auth/' + second)
+      .send({email: 'BAD-ADDRESS'}).expect('Retry-After', /^\d+$/).expect(429);
+  });
 
   beforeAll(async () => {
     process.env.JWT_SECRET = secret;
@@ -49,6 +72,7 @@ describe('JWT access and refresh separation over HTTP', () => {
       controllers: [AuthController, ProtectedController],
       providers: [
         AuthService,
+        EventEmitter2,
         JwtStrategy,
         { provide: JwtService, useValue: jwt },
         {
@@ -61,7 +85,7 @@ describe('JWT access and refresh separation over HTTP', () => {
         { provide: UsersService, useValue: { findById } },
         { provide: EmailService, useValue: {} },
       ],
-    }).compile();
+    }).overrideGuard(LocalAuthGuard).useValue({ canActivate: () => false }).compile();
     app = module.createNestApplication();
     await app.init();
   });
@@ -77,6 +101,23 @@ describe('JWT access and refresh separation over HTTP', () => {
     await app.close();
     if (originalSecret === undefined) delete process.env.JWT_SECRET;
     else process.env.JWT_SECRET = originalSecret;
+  });
+
+  it('does not expose public account registration', async () => {
+    await request(app.getHttpServer()).post('/auth/register').send({}).expect(404);
+  });
+
+  it('rejects old access tokens without a session', async () => {
+    await request(app.getHttpServer()).get('/jwt-test')
+      .auth(jwt.sign({sub: 1, token_use: 'access'}), { type: 'bearer' }).expect(401);
+    expect(findById).not.toHaveBeenCalled();
+  });
+
+  it('rejects access when the session no longer belongs to the user', async () => {
+    findById.mockResolvedValue(null);
+    await request(app.getHttpServer()).get('/jwt-test')
+      .auth(token('access'), { type: 'bearer' }).expect(401);
+    expect(findById).toHaveBeenCalledWith(1, 11);
   });
 
   it('accepts valid access tokens on protected APIs', async () => {

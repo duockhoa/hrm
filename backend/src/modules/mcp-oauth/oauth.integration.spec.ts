@@ -43,7 +43,7 @@ type TableName = (typeof names)[number];
 // Exercise the real OAuth library, Nest routes, storage adapter and MCP guard
 // without connecting to the developer's production data. CAS updates are atomic.
 function memoryDatabase() {
-  const rows = Object.fromEntries(names.map((name) => [name, []])) as Record<
+  const rows = Object.fromEntries(names.map((name) => [name, [] as Row[]])) as Record<
     TableName,
     Row[]
   >;
@@ -76,6 +76,8 @@ function memoryDatabase() {
         !(expected instanceof Date)
       ) {
         const comparison = expected as Row;
+        if ('some' in comparison && Array.isArray(actual))
+          return actual.some((item) => matches(item, comparison.some as Row));
         if ('gt' in comparison)
           return actual instanceof Date && actual > (comparison.gt as Date);
         if ('lt' in comparison) return Number(actual) < Number(comparison.lt);
@@ -242,6 +244,7 @@ describe('MCP OAuth authorization code + PKCE', () => {
     });
     fixture.rows.users.push({
       id: 1,
+      tokens: [{ id: 11 }],
       username: 'operator',
       name: 'Operator',
       password: hashSync('hrm-password', 4),
@@ -884,7 +887,7 @@ describe('MCP OAuth authorization code + PKCE', () => {
       .send({})
       .expect(401);
     const hrm = new JwtService().sign(
-      { sub: 1, token_use: 'access' },
+      { sub: 1, token_use: 'access', sid: 11 },
       { secret: process.env.JWT_SECRET, expiresIn: 60 },
     );
     await mcp(hrm).expect(401);
@@ -894,7 +897,7 @@ describe('MCP OAuth authorization code + PKCE', () => {
     const first = await tokens();
     const jwt = new JwtService();
     const access = jwt.sign(
-      { sub: 1, token_use: 'access' },
+      { sub: 1, token_use: 'access', sid: 11 },
       { secret: process.env.JWT_SECRET, expiresIn: 60 },
     );
     const refreshSession = jwt.sign(
@@ -915,10 +918,11 @@ describe('MCP OAuth authorization code + PKCE', () => {
     fixture.rows.users.push({
       ...fixture.rows.users[0],
       id: 2,
+      tokens: [{ id: 12 }],
       username: 'other-user',
     });
     const other = jwt.sign(
-      { sub: 2, token_use: 'access' },
+      { sub: 2, token_use: 'access', sid: 12 },
       { secret: process.env.JWT_SECRET, expiresIn: 60 },
     );
     await request(server())

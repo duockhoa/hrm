@@ -1,3 +1,4 @@
+import { sessionId } from '../auth/jwt-payload';
 import { Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { JwtService } from '@nestjs/jwt';
@@ -58,6 +59,17 @@ abstract class AppConnectionSessionsGateway
     private readonly sessions: AppConnectionSessionsService,
   ) {}
 
+  @WebSocketServer()
+  protected server?: PresenceNamespace;
+
+  @OnEvent(EventNames.PASSWORD_RESET)
+  disconnectUser(userId: number) {
+    if (!this.server) return;
+    for (const socket of this.server.sockets.values()) {
+      if (socket.data.userId === userId) socket.disconnect();
+    }
+  }
+
   afterInit(server: PresenceNamespace) {
     server.use((socket, next) => {
       this.authenticate(socket)
@@ -104,7 +116,9 @@ abstract class AppConnectionSessionsGateway
     ) {
       throw socketError('AUTH_INVALID');
     }
-    const user = await this.users.findById(userId);
+    const sid = sessionId(payload);
+    if (sid === null) throw socketError('AUTH_REFRESH_REQUIRED');
+    const user = await this.users.findById(userId, sid);
     if (!user) throw socketError('AUTH_INVALID');
     const application = await this.prisma.userApplications.findFirst({
       where: {
@@ -256,9 +270,6 @@ export class EbrConnectionSessionsGateway extends AppConnectionSessionsGateway {
 export class WmsConnectionSessionsGateway extends AppConnectionSessionsGateway {
   protected readonly applicationKey = 'wms' as const;
   protected readonly eventPrefix = 'wms-session';
-
-  @WebSocketServer()
-  private server?: PresenceNamespace;
 
   @OnEvent(EventNames.WMS_NOTIFICATIONS_CHANGED)
   notifyUsers(userIds: number[]) {

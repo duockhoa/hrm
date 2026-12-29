@@ -61,9 +61,12 @@ export class UsersService {
     );
   }
 
-  findById(id: number) {
+  findById(id: number, sid?: number) {
     return this.prisma.users.findUnique({
-      where: { id: id },
+      where: {
+        id,
+        ...(sid !== undefined && { tokens: { some: { id: sid } } }),
+      },
       include: {
         userRoles: {
           include: {
