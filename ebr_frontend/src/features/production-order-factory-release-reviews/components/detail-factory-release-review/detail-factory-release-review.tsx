@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Pencil, Trash2 } from "lucide-react";
+import { Download, Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import useSWR, { mutate as mutateGlobal } from "swr";
 import DetailPanelHeader from "@/components/detail-panel-header/detail-panel-header";
@@ -125,6 +125,9 @@ export default function FactoryReleaseReviewDetail({
         subtitle={formatDateTime(data.created_at)}
         actions={
           <>
+            <Button size="sm" type="button" variant="outline" disabled>
+              <Download className="size-4" /> Tải xuống
+            </Button>
             <Button size="sm" type="button" onClick={() => setIsEditing(true)}>
               <Pencil className="size-4" /> Sửa
             </Button>
